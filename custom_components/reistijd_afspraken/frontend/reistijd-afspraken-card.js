@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.3.0";
+const VERSIE = "0.3.1";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -70,8 +70,40 @@ class ReistijdAfsprakenCard extends HTMLElement {
   }
 
   static getStubConfig(hass) {
-    const e = Object.keys(hass.states).find((k) => k.startsWith("sensor.") && Array.isArray(hass.states[k].attributes.afspraken));
+    // Liefst de sensor van deze integratie, anders een sensor met het attribuut 'afspraken'.
+    const reg = hass.entities || {};
+    const metAfspraken = Object.keys(hass.states).filter((k) => k.startsWith("sensor.") && Array.isArray(hass.states[k].attributes.afspraken));
+    const e = metAfspraken.find((k) => reg[k] && reg[k].platform === DOMEIN) || metAfspraken[0];
     return { entity: e || "sensor.reistijd_volgende_afspraak" };
+  }
+
+  // Visuele editor: Home Assistant bouwt het formulier zelf uit dit schema.
+  static getConfigForm() {
+    const T = {
+      nl: {
+        entity: ["Sensor", "De sensor 'Volgende afspraak' van Reistijd naar afspraken."],
+        lijst: ["Lijst met afspraken", "Knoppen bovenaan om tussen afspraken te wisselen."],
+        kaart_hoogte: ["Hoogte van de kaart", "In pixels."],
+        hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute."],
+      },
+      en: {
+        entity: ["Sensor", "The 'Next appointment' sensor of Reistijd naar afspraken."],
+        lijst: ["List of appointments", "Buttons at the top to switch between appointments."],
+        kaart_hoogte: ["Map height", "In pixels."],
+        hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute."],
+      },
+    };
+    const taal = () => ((document.querySelector("home-assistant") || {}).hass?.locale?.language || "nl").startsWith("nl") ? T.nl : T.en;
+    return {
+      schema: [
+        { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: DOMEIN } } },
+        { name: "lijst", selector: { boolean: {} } },
+        { name: "kaart_hoogte", selector: { number: { min: 200, max: 800, step: 10, mode: "box", unit_of_measurement: "px" } } },
+        { name: "hs_route", selector: { boolean: {} } },
+      ],
+      computeLabel: (s) => (taal()[s.name] || [s.name])[0],
+      computeHelper: (s) => (taal()[s.name] || [])[1],
+    };
   }
 
   setConfig(config) {
