@@ -80,6 +80,24 @@ async def _installeer(hass, opties=OPTIES, route=None):
     return entry, tt, pdok
 
 
+def _blokken(opties):
+    """Platte opties → formulier met de inklapbare blokken 'werk' en 'extra'."""
+    werk = ("werk_agendas", "geen_werk_entiteit")
+    basis = ("persoon", "agendas", "thuis_zone", "marge")
+    return {
+        **{k: v for k, v in opties.items() if k in basis},
+        "werk": {k: v for k, v in opties.items() if k in werk},
+        "extra": {k: v for k, v in opties.items() if k not in basis + werk},
+    }
+
+
+def _voorstel(schema, naam):
+    for veld in schema.schema:
+        if str(veld) == naam:
+            return (veld.description or {}).get("suggested_value")
+    return None
+
+
 async def test_config_flow(hass: HomeAssistant, basis):
     res = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert res["type"] is FlowResultType.FORM and res["step_id"] == "user"
@@ -89,14 +107,56 @@ async def test_config_flow(hass: HomeAssistant, basis):
     with patch(f"{CC}.config_flow.tomtom.bereken_route", AsyncMock(return_value=_route())):
         res = await hass.config_entries.flow.async_configure(res["flow_id"], {"api_key": f" {SLEUTEL} "})
     assert res["step_id"] == "instellingen"
-    fout = {**OPTIES, "spitstijden": "spits"}
+    assert _voorstel(res["data_schema"], "persoon") == "person.sander"  # de enige persoon
+    fout = _blokken({**OPTIES, "spitstijden": "spits"})
     res = await hass.config_entries.flow.async_configure(res["flow_id"], fout)
-    assert res["errors"] == {"spitstijden": "spitstijden"}
+    assert res["errors"] == {"base": "spitstijden"}
     with patch(f"{CC}.async_setup_entry", return_value=True):
-        res = await hass.config_entries.flow.async_configure(res["flow_id"], OPTIES)
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], _blokken(OPTIES))
     assert res["type"] is FlowResultType.CREATE_ENTRY
     assert res["data"] == {"api_key": SLEUTEL}
-    assert res["options"]["agendas"] == ["calendar.prive"]
+    assert res["options"] == OPTIES  # plat bewaard, precies zoals ingevuld
+
+
+async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
+    """Wie alleen persoon en agenda kiest, krijgt dezelfde standaardwerking."""
+    res = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    with patch(f"{CC}.config_flow.tomtom.bereken_route", AsyncMock(return_value=_route())):
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], {"api_key": SLEUTEL})
+    with patch(f"{CC}.async_setup_entry", return_value=True):
+        res = await hass.config_entries.flow.async_configure(
+            res["flow_id"], {"persoon": "person.sander", "agendas": ["calendar.prive"], "werk": {}, "extra": {}}
+        )
+    assert res["type"] is FlowResultType.CREATE_ENTRY
+    assert res["options"] == {
+        "persoon": "person.sander",
+        "agendas": ["calendar.prive"],
+        "thuis_zone": "zone.home",
+        "marge": 10,
+        "spitstijden": "07:00-09:00, 16:00-18:30",
+        "ndw": True,
+        "flitsers": True,
+        "uitgesloten_titels": "thuis werken, thuiswerken",
+        "dagen_vooruit": 31,
+        "interval_minuten": 10,
+    }
+
+
+async def test_opties_blijven_gelijk(hass: HomeAssistant, basis):
+    """Bestaande (platte) opties staan in de blokken en komen ongewijzigd terug."""
+    opties = {**OPTIES, "weer_entiteit": "weather.thuis", "marge_entiteit": "input_number.marge",
+              "ritten_importeren_van": "sensor.rit_ervaring"}
+    entry, _, _ = await _installeer(hass, opties)
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    blokken = {str(k): v for k, v in res["data_schema"].schema.items()}
+    assert _voorstel(blokken["extra"].schema, "weer_entiteit") == "weather.thuis"
+    assert blokken["werk"].options["collapsed"] is False  # werkagenda's ingesteld: blok staat open
+    with patch(f"{CC}.async_setup_entry", return_value=True):
+        res = await hass.config_entries.options.async_configure(
+            res["flow_id"], _blokken({k: v for k, v in opties.items() if k != "ritten_importeren_van"})
+        )
+    assert res["type"] is FlowResultType.CREATE_ENTRY
+    assert dict(entry.options) == opties
 
 
 async def test_sensor_zelfde_attributen_en_geen_sleutel(hass: HomeAssistant, basis):

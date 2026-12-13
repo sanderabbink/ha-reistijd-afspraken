@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -71,56 +72,103 @@ def _entiteit(domein: str | list[str], meerdere: bool = False) -> selector.Entit
     return selector.EntitySelector(selector.EntitySelectorConfig(domain=domein, multiple=meerdere))
 
 
-def _instellingen_schema(hass: HomeAssistant, huidig: Mapping[str, Any], eerste_keer: bool) -> vol.Schema:
+def _getal(minimum: int, maximum: int, eenheid: str) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=minimum, max=maximum, step=1, unit_of_measurement=eenheid, mode=selector.NumberSelectorMode.BOX
+        )
+    )
+
+
+# Velden per inklapbaar blok; wat niet in een blok staat, staat bovenaan (het minimum om te beginnen).
+WERK = "werk"
+EXTRA = "extra"
+BLOKKEN = {
+    WERK: (CONF_WERK_AGENDAS, CONF_GEEN_WERK),
+    EXTRA: (
+        CONF_MARGE_ENTITEIT,
+        CONF_SPITSTIJDEN,
+        CONF_WEER,
+        CONF_NDW,
+        CONF_FLITSERS,
+        CONF_UITSLUITEN,
+        CONF_DAGEN,
+        CONF_INTERVAL,
+        CONF_RITTEN_IMPORT,
+    ),
+}
+
+
+def _plat(invoer: Mapping[str, Any]) -> dict[str, Any]:
+    """Formulier met blokken → platte opties (zo staan ze in de config entry)."""
+    uit = {k: v for k, v in invoer.items() if k not in BLOKKEN}
+    for blok in BLOKKEN:
+        uit.update(invoer.get(blok) or {})
+    return uit
+
+
+def _voorstel_persoon(hass: HomeAssistant, user_id: str | None) -> str | None:
+    """De persoon van wie instelt, of de enige persoon."""
+    personen = hass.states.async_all("person")
+    for p in personen:
+        if user_id and p.attributes.get("user_id") == user_id:
+            return p.entity_id
+    return personen[0].entity_id if len(personen) == 1 else None
+
+
+def _instellingen_schema(
+    hass: HomeAssistant, huidig: Mapping[str, Any], eerste_keer: bool, user_id: str | None = None
+) -> vol.Schema:
     def voorstel(k: str, standaard: Any = None) -> dict[str, Any]:
         waarde = huidig.get(k, standaard)
         return {"suggested_value": waarde} if waarde not in (None, "", []) else {}
 
-    velden: dict[Any, Any] = {
-        vol.Required(CONF_PERSOON, description=voorstel(CONF_PERSOON)): _entiteit("person"),
+    persoon = huidig.get(CONF_PERSOON) or (_voorstel_persoon(hass, user_id) if eerste_keer else None)
+    basis: dict[Any, Any] = {
+        vol.Required(CONF_PERSOON, description={"suggested_value": persoon} if persoon else {}): _entiteit("person"),
         vol.Required(CONF_AGENDAS, default=huidig.get(CONF_AGENDAS, [])): _entiteit("calendar", True),
+        vol.Required(CONF_THUIS, default=huidig.get(CONF_THUIS, "zone.home")): _entiteit("zone"),
+        vol.Required(CONF_MARGE, default=huidig.get(CONF_MARGE, STANDAARD_MARGE)): _getal(0, 120, "min"),
+    }
+    werk: dict[Any, Any] = {
         vol.Optional(CONF_WERK_AGENDAS, description=voorstel(CONF_WERK_AGENDAS)): _entiteit("calendar", True),
         vol.Optional(CONF_GEEN_WERK, description=voorstel(CONF_GEEN_WERK)): _entiteit(
             ["input_boolean", "switch", "binary_sensor"]
         ),
-        vol.Required(CONF_THUIS, default=huidig.get(CONF_THUIS, "zone.home")): _entiteit("zone"),
-        vol.Required(CONF_MARGE, default=huidig.get(CONF_MARGE, STANDAARD_MARGE)): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0, max=120, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
-        vol.Optional(CONF_MARGE_ENTITEIT, description=voorstel(CONF_MARGE_ENTITEIT)): _entiteit(
-            ["input_number", "number"]
-        ),
+    }
+    extra: dict[Any, Any] = {
+        vol.Optional(CONF_WEER, description=voorstel(CONF_WEER)): _entiteit("weather"),
         vol.Required(
             CONF_SPITSTIJDEN, default=huidig.get(CONF_SPITSTIJDEN, STANDAARD_SPITSTIJDEN)
         ): selector.TextSelector(),
-        vol.Optional(CONF_WEER, description=voorstel(CONF_WEER)): _entiteit("weather"),
+        vol.Optional(CONF_MARGE_ENTITEIT, description=voorstel(CONF_MARGE_ENTITEIT)): _entiteit(
+            ["input_number", "number"]
+        ),
         vol.Required(CONF_NDW, default=huidig.get(CONF_NDW, True)): selector.BooleanSelector(),
         vol.Required(CONF_FLITSERS, default=huidig.get(CONF_FLITSERS, True)): selector.BooleanSelector(),
         vol.Required(
             CONF_UITSLUITEN, default=huidig.get(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)
         ): selector.TextSelector(),
-        vol.Required(CONF_DAGEN, default=huidig.get(CONF_DAGEN, STANDAARD_DAGEN)): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=1, max=62, step=1, unit_of_measurement="d", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
-        vol.Required(CONF_INTERVAL, default=huidig.get(CONF_INTERVAL, STANDAARD_INTERVAL)): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=5, max=60, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-            )
-        ),
+        vol.Required(CONF_DAGEN, default=huidig.get(CONF_DAGEN, STANDAARD_DAGEN)): _getal(1, 62, "d"),
+        vol.Required(CONF_INTERVAL, default=huidig.get(CONF_INTERVAL, STANDAARD_INTERVAL)): _getal(5, 60, "min"),
     }
     if eerste_keer:
         voorstel_rit = "sensor.rit_ervaring" if hass.states.get("sensor.rit_ervaring") else None
-        velden[
+        extra[
             vol.Optional(
                 CONF_RITTEN_IMPORT,
                 description={"suggested_value": voorstel_rit} if voorstel_rit else {},
             )
         ] = _entiteit("sensor")
-    return vol.Schema(velden)
+    # Blokken staan dicht, behalve als er al iets in staat (dan zie je meteen wat afwijkt).
+    werk_open = any(huidig.get(k) for k in BLOKKEN[WERK])
+    return vol.Schema(
+        {
+            **basis,
+            vol.Required(WERK): section(vol.Schema(werk), {"collapsed": not werk_open}),
+            vol.Required(EXTRA): section(vol.Schema(extra), {"collapsed": True}),
+        }
+    )
 
 
 def _controleer(invoer: dict[str, Any]) -> dict[str, str]:
@@ -130,7 +178,7 @@ def _controleer(invoer: dict[str, Any]) -> dict[str, str]:
     try:
         rekenen.parse_spitstijden(invoer.get(CONF_SPITSTIJDEN, ""))
     except ValueError:
-        fouten[CONF_SPITSTIJDEN] = "spitstijden"
+        fouten["base"] = "spitstijden"
     return fouten
 
 
@@ -164,11 +212,17 @@ class ReistijdConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 self._sleutel = sleutel
                 return await self.async_step_instellingen()
-        return self.async_show_form(step_id="user", data_schema=SLEUTEL_SCHEMA, errors=fouten)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=SLEUTEL_SCHEMA,
+            errors=fouten,
+            description_placeholders={"tomtom": "https://developer.tomtom.com"},
+        )
 
     async def async_step_instellingen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         fouten: dict[str, str] = {}
         if user_input is not None:
+            user_input = _plat(user_input)
             fouten = _controleer(user_input)
             if not fouten:
                 await self.async_set_unique_id(user_input[CONF_PERSOON])
@@ -182,7 +236,7 @@ class ReistijdConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="instellingen",
-            data_schema=_instellingen_schema(self.hass, user_input or {}, True),
+            data_schema=_instellingen_schema(self.hass, user_input or {}, True, self.context.get("user_id")),
             errors=fouten,
         )
 
@@ -220,6 +274,7 @@ class ReistijdOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         fouten: dict[str, str] = {}
         if user_input is not None:
+            user_input = _plat(user_input)
             fouten = _controleer(user_input)
             if not fouten:
                 # Velden die je leegmaakt, verdwijnen echt (geen oude waarde houden).

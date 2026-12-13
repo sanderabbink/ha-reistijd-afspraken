@@ -89,18 +89,40 @@ zelf, en anders OpenFreeMap.
 
 ## Installeren
 
+Je hebt nodig:
+
+- een **gratis TomTom-sleutel**: maak een account op [developer.tomtom.com](https://developer.tomtom.com),
+  open je *Dashboard* en kopieer de sleutel onder *Keys*. Het gratis tegoed is ruim genoeg;
+- een **agenda in Home Assistant** (Google, CalDAV, Outlook, …) met afspraken waarvan de locatie
+  een adres of plaats is;
+- een **persoon** met een locatie (de Companion-app), zodat de integratie weet waar je bent.
+
+Zo installeer je het:
+
 1. Marketplace → **Toevoegen via link** → `https://github.com/sanderabbink/ha-reistijd-afspraken`
-   (of in HACS als *custom repository*, categorie *Integration*).
+   (of in HACS als *custom repository*, categorie *Integration*) en download.
 2. Herstart Home Assistant.
 3. Instellingen → Apparaten en diensten → **Integratie toevoegen** → *Reistijd naar afspraken*.
-4. Vul je TomTom-sleutel in (aan te maken op developer.tomtom.com). Die wordt getest en
-   daarna afgeschermd bewaard; je kunt hem later wijzigen via *Opnieuw configureren*.
-5. Kies persoon, agenda's, (optioneel) werkagenda's met een schakelaar "geen werk", marge,
-   spitstijden en een weer-entiteit.
+4. Plak je TomTom-sleutel. Die wordt meteen getest en daarna afgeschermd bewaard.
+5. Kies **wie je bent** en **welke agenda's** je wilt gebruiken. Thuis en 10 minuten marge staan
+   al goed. Meer hoeft niet; de rest staat in twee blokken die je kunt openklappen:
+   - **Werk**: werkagenda's die overgeslagen worden als een schakelaar "geen werk" aan staat;
+   - **Meer instellingen**: spitstijden, een weer-entiteit voor regenmarge, NDW, flitsers,
+     titels die je wilt overslaan en hoe vaak er gerekend wordt.
+6. Zet de kaart op een dashboard: *Kaart toevoegen* → zoek **Reistijd naar afspraken**, of plak:
 
-## Overstappen vanaf scripts en automations
+   ```yaml
+   type: custom:reistijd-afspraken-card
+   entity: sensor.reistijd_volgende_afspraak
+   ```
 
-De integratie raakt je bestaande opzet niet aan. Zo stap je over wanneer je wilt:
+Alles is later aan te passen via *Configureren* bij de integratie; de sleutel via
+*Opnieuw configureren*.
+
+## Overstappen van een eigen opzet
+
+Heb je dit eerder zelf gebouwd met scripts, een template-sensor en automations (zoals de
+opzet waar deze integratie uit voortkomt)? De integratie raakt die niet aan. Zo stap je over:
 
 1. Installeer de integratie en kies bij het instellen **Ritten overnemen van** →
    `sensor.rit_ervaring`, zodat de geleerde ritten meekomen.
@@ -122,7 +144,7 @@ De integratie raakt je bestaande opzet niet aan. Zo stap je over wanneer je wilt
 - Naar TomTom gaan begin- en eindpunt van de ritten; naar PDOK alleen het adres uit je agenda.
   NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
 
-## Bekend in versie 0.1
+## Goed om te weten
 
 - Ritten worden herkend via de locatie van de persoon (zone-wissel "thuis" → weg en binnen 1 km
   van het adres).
@@ -135,8 +157,10 @@ Custom integration that computes the driving time with expected traffic to every
 appointment that has a location, and when to leave. Built for the Netherlands (PDOK geocoding,
 NDW measured travel times, OpenStreetMap speed cameras); only TomTom needs a (free) API key.
 Adds rush-hour, NDW and rain margins, learns a rush-hour factor from your own trips, and ships a
-Lovelace card (`custom:reistijd-afspraken-card`). Install via the Marketplace or HACS as a custom
-repository (category *Integration*), then add the integration in the UI.
+Lovelace card (`custom:reistijd-afspraken-card`) with rush-hour colouring and roadworks along
+the route. Install via the Marketplace or HACS as a custom repository (category *Integration*),
+then add the integration in the UI: paste a free TomTom key from developer.tomtom.com, pick a
+person and your calendars, done. Everything else has sensible defaults in collapsible sections.
 
 ## Licentie
 
