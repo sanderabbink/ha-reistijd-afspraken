@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.1.2";
+const VERSIE = "0.1.3";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -74,7 +74,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   }
 
   getCardSize() { return 7; }
-  getGridOptions() { return { columns: 12, min_columns: 6, rows: 7, min_rows: 5 }; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto", min_rows: 5 }; }
 
   set hass(hass) {
     this._hass = hass;
@@ -275,9 +275,26 @@ class ReistijdAfsprakenCard extends HTMLElement {
   async _stijl() {
     const H = this._hass, o = location.origin;
     const donker = H.themes && H.themes.darkMode;
+    const abs = (u) => (typeof u === "string" ? new URL(u, o + "/").href : u);
     try {
+      // HA's eigen kaartstijl gebruikt relatieve adressen; MapLibre wil volledige. We halen de stijl
+      // en de tilejson zelf op (met inlog) en maken alle adressen volledig.
       const t = await H.fetchWithAuth("/api/map_tiles/tilejson.json", { cache: "no-store" });
-      if (t.ok) return { stijl: `${o}/static/map/${donker ? "dark" : "light"}.json`, ha: true };
+      if (t.ok) {
+        const tj = await t.json();
+        const st = await (await fetch(`${o}/static/map/${donker ? "dark" : "light"}.json`)).json();
+        for (const bron of Object.values(st.sources || {})) {
+          if (bron.url && bron.url.includes("/api/map_tiles/tilejson.json")) {
+            delete bron.url;
+            Object.assign(bron, { ...tj, tiles: (tj.tiles || []).map(abs) });
+          } else if (bron.url) bron.url = abs(bron.url);
+          if (bron.tiles) bron.tiles = bron.tiles.map(abs);
+        }
+        if (st.glyphs) st.glyphs = abs(st.glyphs).replace(/%7B/g, "{").replace(/%7D/g, "}");
+        if (Array.isArray(st.sprite)) st.sprite = st.sprite.map((x) => ({ ...x, url: abs(x.url) }));
+        else if (st.sprite) st.sprite = abs(st.sprite);
+        return { stijl: st, ha: true };
+      }
     } catch (e) { /* HA-kaart niet beschikbaar */ }
     return { stijl: `https://tiles.openfreemap.org/styles/${donker ? "dark" : "liberty"}`, ha: false };
   }
