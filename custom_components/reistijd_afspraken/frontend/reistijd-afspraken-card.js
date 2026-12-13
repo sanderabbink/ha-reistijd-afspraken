@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.3.1";
+const VERSIE = "0.3.2";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -58,6 +58,8 @@ function laadMaplibre() {
   return maplibreBelofte;
 }
 
+const STANDAARD = { kaart_hoogte: 340, lijst: true, hs_route: false };
+
 class ReistijdAfsprakenCard extends HTMLElement {
   constructor() {
     super();
@@ -77,38 +79,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return { entity: e || "sensor.reistijd_volgende_afspraak" };
   }
 
-  // Visuele editor: Home Assistant bouwt het formulier zelf uit dit schema.
-  static getConfigForm() {
-    const T = {
-      nl: {
-        entity: ["Sensor", "De sensor 'Volgende afspraak' van Reistijd naar afspraken."],
-        lijst: ["Lijst met afspraken", "Knoppen bovenaan om tussen afspraken te wisselen."],
-        kaart_hoogte: ["Hoogte van de kaart", "In pixels."],
-        hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute."],
-      },
-      en: {
-        entity: ["Sensor", "The 'Next appointment' sensor of Reistijd naar afspraken."],
-        lijst: ["List of appointments", "Buttons at the top to switch between appointments."],
-        kaart_hoogte: ["Map height", "In pixels."],
-        hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute."],
-      },
-    };
-    const taal = () => ((document.querySelector("home-assistant") || {}).hass?.locale?.language || "nl").startsWith("nl") ? T.nl : T.en;
-    return {
-      schema: [
-        { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: DOMEIN } } },
-        { name: "lijst", selector: { boolean: {} } },
-        { name: "kaart_hoogte", selector: { number: { min: 200, max: 800, step: 10, mode: "box", unit_of_measurement: "px" } } },
-        { name: "hs_route", selector: { boolean: {} } },
-      ],
-      computeLabel: (s) => (taal()[s.name] || [s.name])[0],
-      computeHelper: (s) => (taal()[s.name] || [])[1],
-    };
+  static getConfigElement() {
+    return document.createElement("reistijd-afspraken-card-editor");
   }
 
   setConfig(config) {
     if (!config || !config.entity) throw new Error("Kies een entity (de sensor met het attribuut 'afspraken').");
-    this._config = { kaart_hoogte: 340, lijst: true, hs_route: false, ...config };
+    this._config = { ...STANDAARD, ...config };
     this._tekenBasis();
   }
 
@@ -459,6 +436,65 @@ class ReistijdAfsprakenCard extends HTMLElement {
       return `<circle cx="${x}" cy="${y}" r="${f.properties.soort === "flitser" ? 0.9 : 1.6}" fill="${k}" stroke="#fff" stroke-width=".4"/>`; }).join("");
     doos.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%">${lijnen}${pts}</svg>`;
   }
+}
+
+// Visuele editor: een ha-form waarin de standaardwaarden zichtbaar zijn (aan/340 px), zodat je
+// ziet wat de kaart nu doet. Alleen wat afwijkt van de standaard komt in de YAML.
+const EDITOR_TEKST = {
+  nl: {
+    entity: ["Sensor", "De sensor 'Volgende afspraak' van Reistijd naar afspraken."],
+    lijst: ["Lijst met afspraken", "Knoppen bovenaan om tussen afspraken te wisselen."],
+    kaart_hoogte: ["Hoogte van de kaart", "In pixels."],
+    hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute."],
+  },
+  en: {
+    entity: ["Sensor", "The 'Next appointment' sensor of Reistijd naar afspraken."],
+    lijst: ["List of appointments", "Buttons at the top to switch between appointments."],
+    kaart_hoogte: ["Map height", "In pixels."],
+    hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute."],
+  },
+};
+const EDITOR_SCHEMA = [
+  { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: DOMEIN } } },
+  { name: "lijst", selector: { boolean: {} } },
+  { name: "kaart_hoogte", selector: { number: { min: 200, max: 800, step: 10, mode: "box", unit_of_measurement: "px" } } },
+  { name: "hs_route", selector: { boolean: {} } },
+];
+
+class ReistijdAfsprakenCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._teken();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._teken();
+  }
+
+  _teken() {
+    if (!this._hass || !this._config) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      const t = () => ((this._hass.locale && this._hass.locale.language) || "nl").startsWith("nl") ? EDITOR_TEKST.nl : EDITOR_TEKST.en;
+      this._form.computeLabel = (s) => (t()[s.name] || [s.name])[0];
+      this._form.computeHelper = (s) => (t()[s.name] || [])[1];
+      this._form.addEventListener("value-changed", (e) => {
+        const nieuw = { ...this._config, ...e.detail.value };
+        for (const [k, v] of Object.entries(STANDAARD)) if (nieuw[k] === v || nieuw[k] === undefined || nieuw[k] === "") delete nieuw[k];
+        this._config = nieuw;
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: nieuw }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = EDITOR_SCHEMA;
+    this._form.data = { ...STANDAARD, ...this._config };
+  }
+}
+
+if (!customElements.get("reistijd-afspraken-card-editor")) {
+  customElements.define("reistijd-afspraken-card-editor", ReistijdAfsprakenCardEditor);
 }
 
 if (!customElements.get("reistijd-afspraken-card")) {
