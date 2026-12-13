@@ -216,7 +216,7 @@ class ReistijdConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=SLEUTEL_SCHEMA,
             errors=fouten,
-            description_placeholders={"tomtom": "https://developer.tomtom.com"},
+            description_placeholders={"tomtom": "https://my.tomtom.com"},
         )
 
     async def async_step_instellingen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

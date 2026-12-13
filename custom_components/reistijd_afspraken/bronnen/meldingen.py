@@ -240,7 +240,7 @@ async def haal_tomtom(
                     _GEEN_TRAFFIC_GEMELD = True
                     _LOGGER.warning(
                         "TomTom weigert de meldingen (HTTP %s): zet de Traffic API aan voor je sleutel op "
-                        "developer.tomtom.com (Dashboard → Keys). Rijtijden werken wel; NDW-meldingen ook",
+                        "my.tomtom.com. Rijtijden werken wel; NDW-meldingen ook",
                         resp.status,
                     )
                 return []

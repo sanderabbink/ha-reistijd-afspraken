@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "TomTom key",
-        "description": "Driving times with traffic need a free TomTom key (everything else is open data: PDOK, NDW and OpenStreetMap).\n\n1. Create a free account at [developer.tomtom.com]({tomtom}).\n2. Open your Dashboard → *Keys* and create a key (or edit the default key). Enable **Routing API** and **Traffic API**: the first for driving times, the second for incidents and traffic jams on the map.\n3. Paste the key below. The free allowance is plenty for daily use.",
+        "description": "Driving times with traffic need a free TomTom key (everything else is open data: PDOK, NDW and OpenStreetMap).\n\n1. Sign in or create a free account at [my.tomtom.com]({tomtom}).\n2. Create an API key with **Routing API** and **Traffic API** enabled: the first for driving times, the second for incidents and traffic jams on the map.\n3. Paste the key below. The free allowance is plenty for daily use.",
         "data": {
           "api_key": "TomTom API key"
         },
