@@ -7,6 +7,10 @@ Alleen TomTom heeft een (gratis) sleutel nodig.
 
 *English summary at the bottom.*
 
+![Kaart: route naar de volgende afspraak met vertrektijd, rijtijd en drukte](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg)
+
+<sub>Voorbeeld met verzonnen afspraken (Utrecht → Amersfoort).</sub>
+
 ## Wat het doet
 
 - Leest de afspraken van de komende 31 dagen (max. 25) die een tijd en een locatie hebben.
@@ -53,6 +57,19 @@ entity: sensor.reistijd_volgende_afspraak
 
 De kaart toont vertrek, rijtijd (met spits-, NDW- en regenmarge), aankomst (live als je onderweg
 bent), de wegen, de route op de kaart met de drukke stukken in kleur, de NDW-stukken en flitsers.
+
+<table><tr>
+<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-donker.jpg" alt="Kaart in donker thema" width="560"></td>
+<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-mobiel.png" alt="Kaart op een smal scherm" width="200"></td>
+</tr><tr><td>Donker thema</td><td>Smal scherm (telefoon)</td></tr></table>
+
+Zo lees je de kaart:
+
+- **Blauwe lijn**: de route van TomTom; groene stip = vertrek, rode stip = bestemming.
+- **Geel, oranje, rood**: stukken met vertraging volgens TomTom (licht → zwaar); donkerrood is een afsluiting.
+- **Stippellijn naast de route**: stukken waar NDW meet; rood als NDW duidelijk meer meet dan TomTom verwacht.
+- **Gele stipjes**: vaste flitsers en trajectcontroles uit OpenStreetMap.
+- Met meer dan één afspraak staan ze bovenaan als knoppen; tik er een aan om die route te zien.
 De routelijn komt van de integratie zelf (websocket); de kaart kent de TomTom-sleutel niet en
 gebruikt geen externe routeplanner. Als achtergrond gebruikt hij de kaart van Home Assistant
 zelf, en anders OpenFreeMap.
