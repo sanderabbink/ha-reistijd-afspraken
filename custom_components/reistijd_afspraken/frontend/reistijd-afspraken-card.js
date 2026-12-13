@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.1.3";
+const VERSIE = "0.1.4";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -275,7 +275,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
   async _stijl() {
     const H = this._hass, o = location.origin;
     const donker = H.themes && H.themes.darkMode;
-    const abs = (u) => (typeof u === "string" ? new URL(u, o + "/").href : u);
+    // Volledig adres maken, maar {z}/{x}/{y}/{fontstack}/{range} niet laten coderen door URL().
+    const abs = (u) => (typeof u === "string"
+      ? new URL(u, o + "/").href.replace(/%7B/gi, "{").replace(/%7D/gi, "}") : u);
     try {
       // HA's eigen kaartstijl gebruikt relatieve adressen; MapLibre wil volledige. We halen de stijl
       // en de tilejson zelf op (met inlog) en maken alle adressen volledig.
@@ -290,7 +292,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
           } else if (bron.url) bron.url = abs(bron.url);
           if (bron.tiles) bron.tiles = bron.tiles.map(abs);
         }
-        if (st.glyphs) st.glyphs = abs(st.glyphs).replace(/%7B/g, "{").replace(/%7D/g, "}");
+        if (st.glyphs) st.glyphs = abs(st.glyphs);
         if (Array.isArray(st.sprite)) st.sprite = st.sprite.map((x) => ({ ...x, url: abs(x.url) }));
         else if (st.sprite) st.sprite = abs(st.sprite);
         return { stijl: st, ha: true };
