@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.3.3";
+const VERSIE = "0.3.4";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -166,6 +166,15 @@ class ReistijdAfsprakenCard extends HTMLElement {
         @container (max-width: 560px) { .hoofd { grid-template-columns: 1fr; } }
         .kaart { position: relative; height: ${h}px; border-radius: 12px; overflow: hidden; background: var(--secondary-background-color); }
         .kaart > div { position: absolute; inset: 0; }
+        .kaart > .melding { inset: auto; position: absolute; z-index: 3; right: 10px; top: 10px; max-width: 60%; padding: 10px 14px;
+                 border-radius: 10px; background: rgba(18,20,24,.94); border: 1px solid rgba(255,255,255,.1);
+                 box-shadow: 0 2px 8px rgba(0,0,0,.5); font-size: 15px; line-height: 1.35; color: #e3e6ea; display: none; }
+        .kaart > .melding .kop { font-size: 12px; color: #9aa1a9; }
+        .kaart > .legenda { inset: auto; position: absolute; z-index: 2; left: 10px; bottom: 10px; width: max-content; max-width: calc(100% - 54px);
+                 display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 14px; border-radius: 999px; background: rgba(18,20,24,.94);
+                 border: 1px solid rgba(255,255,255,.1); box-shadow: 0 2px 8px rgba(0,0,0,.5); font-size: 13px; color: #cfd3d8; pointer-events: none; }
+        .kaart > .legenda span { display: flex; align-items: center; gap: 5px; }
+        .kaart > .legenda i { display: inline-block; }
         .info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
         .rij { display: flex; gap: 10px; align-items: center; min-width: 0; }
         .bol { width: 34px; height: 34px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
@@ -295,12 +304,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
       geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } }));
     // Werkzaamheden en afsluitingen: gestreepte lijn aan de andere kant van de route.
     const werk = ((d && d.meldingen) || []).filter((m) => m.tot > m.van).map((m) => ({ type: "Feature",
-      properties: { k: m.niveau >= 3 ? KLEUR[4] : KLEUR[2] }, geometry: { type: "LineString", coordinates: stuk(m.van, m.tot) } }));
+      properties: { k: KLEUR[Math.min(4, Math.max(1, m.niveau || 1))] }, geometry: { type: "LineString", coordinates: stuk(m.van, m.tot) } }));
     const meld = ((d && d.meldingen) || []).map((m) => ({ ...m, ll: [m.lijn[0][1], m.lijn[0][0]] }));
     const punt = (lo, la, soort) => ({ type: "Feature", properties: { soort }, geometry: { type: "Point", coordinates: [lo, la] } });
-    const pt = [punt(a.van.lon, a.van.lat, "start"), punt(a.naar.lon, a.naar.lat, "doel"),
-      ...((d && d.flitsers) || []).map((f) => punt(f.lon, f.lat, "flitser"))];
-    return { ll, meld, werk: { type: "FeatureCollection", features: werk },
+    const pt = [punt(a.van.lon, a.van.lat, "start"), punt(a.naar.lon, a.naar.lat, "doel")];
+    const flits = (d && d.flitsers) || [];
+    const druk = feats.length > 1;
+    return { ll, meld, flits, druk, werk: { type: "FeatureCollection", features: werk },
       lijnen: { type: "FeatureCollection", features: feats }, ndw: { type: "FeatureCollection", features: ndw },
       punten: { type: "FeatureCollection", features: pt } };
   }
@@ -345,7 +355,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         m.getSource("ndw").setData(g.ndw);
         m.getSource("werk").setData(g.werk);
         m.getSource("punten").setData(g.punten);
-        this._meldMarkers(m, g.meld);
+        this._meldMarkers(m, g);
         this._kaartSleutel = sleutel;
         return;
       }
@@ -387,34 +397,92 @@ class ReistijdAfsprakenCard extends HTMLElement {
         paint: { "line-color": "#000", "line-opacity": 0.35, "line-width": ["+", ["get", "b"], 3] } });
       m.addLayer({ id: "lijn", type: "line", source: "lijnen", layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": ["get", "k"], "line-width": ["get", "b"] } });
-      m.addLayer({ id: "ndw", type: "line", source: "ndw", paint: { "line-color": ["get", "k"], "line-width": 2, "line-dasharray": [1, 1.5], "line-offset": 6 } });
-      m.addLayer({ id: "werk", type: "line", source: "werk", paint: { "line-color": ["get", "k"], "line-width": 3, "line-dasharray": [2, 1.5], "line-offset": -7 } });
+      m.addLayer({ id: "ndw", type: "line", source: "ndw", paint: { "line-color": ["get", "k"], "line-width": 2, "line-dasharray": [1, 1.5], "line-offset": -6 } });
+      m.addLayer({ id: "werk", type: "line", source: "werk", paint: { "line-color": ["get", "k"], "line-width": 4, "line-dasharray": [1.6, 1], "line-offset": 7 }, layout: { "line-cap": "butt", "line-join": "round" } });
       m.addLayer({ id: "punt", type: "circle", source: "punten", paint: {
         "circle-radius": ["match", ["get", "soort"], "flitser", 4, 7],
         "circle-color": ["match", ["get", "soort"], "start", "#7fb38f", "doel", "#c96b6b", "#d8b45a"],
         "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
       this._pas(m, g.ll);
-      this._meldMarkers(m, g.meld);
+      this._meldMarkers(m, g);
       // Bronvermelding ingeklapt (het ⓘ-knopje blijft); anders bedekt hij op een kleine kaart de route.
       doos.querySelectorAll(".maplibregl-compact-show").forEach((e) => e.classList.remove("maplibregl-compact-show"));
     });
     new ResizeObserver(() => m.resize()).observe(doos);
   }
 
-  _meldMarkers(m, meld) {
-    // Icoontjes voor meldingen langs de route (werkzaamheden, afsluitingen, ongevallen).
+  _meldMarkers(m, g) {
+    // Icoontjes langs de route zoals in de oorspronkelijke popup: begin en einde van werkzaamheden
+    // (met de lengte), ongevallen en andere meldingen, en flitsers. Tik erop voor een infovenster.
     (this._markers || []).forEach((x) => x.remove());
     this._markers = [];
-    const ml = window.maplibregl;
-    if (!ml) return;
-    for (const x of (meld || []).slice(0, 25)) {
-      const el = document.createElement("div");
-      const kl = KLEUR[Math.min(4, Math.max(1, x.niveau >= 3 ? 4 : x.niveau + 1))];
-      el.title = `${x.weg ? x.weg + " · " : ""}${x.tekst}${x.vertraging ? ` +${x.vertraging} min` : ""} · ${wanneer(x)} (${x.bron})`;
-      el.style.cssText = `width:22px;height:22px;border-radius:50%;background:${kl};border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:help`;
-      el.innerHTML = `<ha-icon icon="${x.icoon || "mdi:alert"}" style="--mdc-icon-size:13px;color:#fff"></ha-icon>`;
-      this._markers.push(new ml.Marker({ element: el }).setLngLat(x.ll).addTo(m));
+    const ml = window.maplibregl, doos = this.shadowRoot.querySelector(".kaart");
+    if (!ml || !doos) return;
+    const ll = g.ll;
+    const meter = (van, tot) => {
+      let t = 0;
+      for (let q = Math.max(1, van + 1); q <= Math.min(ll.length - 1, tot); q++) {
+        const [x0, y0] = ll[q - 1], [x1, y1] = ll[q];
+        t += Math.hypot((x1 - x0) * Math.cos((y0 * Math.PI) / 180) * 111320, (y1 - y0) * 110540);
+      }
+      return t;
+    };
+    const lengte = (L) => (L >= 1000 ? nl(L / 1000, 1) + " km" : Math.round(L / 10) * 10 + " m");
+    const bron = (b) => (b === "NDW" ? "NDW (Rijkswaterstaat)" : b === "Melvin" ? "Melvin (NDW)" : b);
+    const items = [];
+    for (const x of (g.meld || []).slice(0, 25)) {
+      const kl = KLEUR[Math.min(4, Math.max(1, x.niveau || 1))];
+      const kop = `${esc(x.weg || "Onderweg")}${x.nu && !x.eind ? " · nu, kan bij vertrek anders zijn" : ""}${x.bron ? " · bron: " + esc(bron(x.bron)) : ""}`;
+      const rest = `${esc(x.tekst)}${x.vertraging ? ` · +${x.vertraging} min` : ""} · ${wanneer(x)}`;
+      const L = x.tot > x.van ? meter(x.van, x.tot) : 0;
+      const plek = (k) => ll[Math.min(ll.length - 1, Math.max(0, k))] || x.ll;
+      if (L >= 150) {
+        const wat = x.werk ? "werkzaamheden" : "melding";
+        items.push({ c: plek(x.van), kl, ic: x.werk ? "mdi:cone" : x.icoon || "mdi:alert", kop, tekst: `<b>Begin ${wat}</b> · ${lengte(L)}<br>${rest}` });
+        items.push({ c: plek(x.tot), kl, ic: x.werk ? "mdi:cone-off" : "mdi:flag-checkered", kop, tekst: `<b>Einde ${wat}</b> · ${lengte(L)}<br>${rest}` });
+      } else {
+        items.push({ c: x.tot >= x.van && x.van != null ? plek(x.van) : x.ll, kl, ic: x.werk ? "mdi:cone" : x.icoon || "mdi:alert", kop,
+          tekst: `<b>${esc(x.tekst)}</b>${x.vertraging ? ` · +${x.vertraging} min` : ""}<br>${wanneer(x)}` });
+      }
     }
+    for (const f of (g.flits || []).slice(0, 40)) {
+      const mx = f.max ? ` · ${esc(f.max)} km/u` : "";
+      const traject = f.soort === "traject";
+      items.push({ c: [f.lon, f.lat], kl: "#9b8cff", ic: traject ? "mdi:timer-outline" : "mdi:camera", klein: true,
+        kop: "Onderweg · bron: OpenStreetMap",
+        tekst: `<b>${traject ? "Trajectcontrole" : "Vaste flitser"}</b>${mx}<div style="font-size:12px;color:#9aa1a9;margin-top:3px">Mobiele controles staan hier niet in.</div>` });
+    }
+    let info = doos.querySelector(".melding");
+    if (!info) {
+      info = document.createElement("div");
+      info.className = "melding";
+      doos.appendChild(info);
+      m.on("click", () => { info.style.display = "none"; });
+    }
+    info.style.display = "none";
+    for (const x of items) {
+      const el = document.createElement("div"), gr = x.klein ? 24 : 30;
+      el.style.cssText = `width:${gr}px;height:${gr}px;border-radius:50%;background:#1b1e22;border:2px solid ${x.kl};box-shadow:0 0 6px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;cursor:pointer`;
+      el.innerHTML = `<ha-icon icon="${x.ic}" style="--mdc-icon-size:${x.klein ? 13 : 17}px;color:${x.kl};display:flex"></ha-icon>`;
+      const toon = (ev) => {
+        ev.stopPropagation();
+        info.innerHTML = `<div class="kop">${x.kop}</div>${x.tekst}`;
+        clearTimeout(info._t);
+        info.style.display = "block";
+        info._t = setTimeout(() => { info.style.display = "none"; }, 8000);
+      };
+      el.addEventListener("click", toon);
+      this._markers.push(new ml.Marker({ element: el }).setLngLat(x.c).addTo(m));
+    }
+    // Legenda linksonder: alleen wat er op deze kaart te zien is.
+    let lg = doos.querySelector(".legenda");
+    if (!lg) { lg = document.createElement("div"); lg.className = "legenda"; doos.appendChild(lg); }
+    const delen = [];
+    if ((g.werk.features || []).length) delen.push(`<span><i style="width:14px;height:4px;background:repeating-linear-gradient(90deg,${KLEUR[1]} 0 5px,transparent 5px 8px)"></i>werk</span>`);
+    if (g.druk) [[1, "iets drukker"], [2, "druk"], [3, "erg druk"]].forEach(([n, t]) => delen.push(`<span><i style="width:12px;height:5px;border-radius:2px;background:${KLEUR[n]}"></i>${t}</span>`));
+    if ((g.flits || []).length) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;border:2px solid #9b8cff;box-sizing:border-box"></i>flitser</span>`);
+    lg.innerHTML = delen.join("");
+    lg.style.display = delen.length ? "flex" : "none";
   }
 
   _pas(m, ll) {

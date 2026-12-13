@@ -593,6 +593,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "bron",
             "vertraging",
             "lijn",
+            "nu",
         )
         return {"drukte": samen, "meldingen": [{v: m.get(v) for v in velden} for m in op[:30]]}
 
