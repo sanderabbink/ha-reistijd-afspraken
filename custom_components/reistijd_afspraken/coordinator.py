@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import tempfile
 import time
 from datetime import datetime, timedelta
@@ -153,16 +154,19 @@ class OpenData:
     async def async_ververs_trajecten(self) -> None:
         """Meetlocatietabel van NDW (± 13 MB) ophalen en de reistijd-trajecten bewaren."""
         sessie = async_get_clientsession(self.hass)
-        with tempfile.TemporaryDirectory(prefix=f"{DOMAIN}_") as map_:
+        # Tijdelijke map aanmaken en opruimen buiten de event loop (blokkerende schijfacties).
+        map_ = await self.hass.async_add_executor_job(tempfile.mkdtemp, "", f"{DOMAIN}_")
+        try:
             pad = Path(map_) / "measurement.xml.gz"
-            try:
-                await ndw.download(sessie, ndw.MEETLOCATIES_URL, pad)
-                trajecten = await self.hass.async_add_executor_job(
-                    ndw.lees_gz, pad, ndw.lees_meetlocaties, self._thuis(), 200
-                )
-            except Exception as err:  # noqa: BLE001 - open data mag nooit iets breken
-                _LOGGER.warning("NDW-trajecten ophalen mislukt: %s", err)
-                return
+            await ndw.download(sessie, ndw.MEETLOCATIES_URL, pad)
+            trajecten = await self.hass.async_add_executor_job(
+                ndw.lees_gz, pad, ndw.lees_meetlocaties, self._thuis(), 200
+            )
+        except Exception as err:  # noqa: BLE001 - open data mag nooit iets breken
+            _LOGGER.warning("NDW-trajecten ophalen mislukt: %s", err)
+            return
+        finally:
+            await self.hass.async_add_executor_job(shutil.rmtree, map_, True)
         if not trajecten:
             _LOGGER.warning("NDW-meetlocatietabel bevatte geen reistijd-trajecten")
             return

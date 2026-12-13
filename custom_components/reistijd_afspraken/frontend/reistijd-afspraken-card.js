@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.1.1";
+const VERSIE = "0.1.2";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -312,11 +312,16 @@ class ReistijdAfsprakenCard extends HTMLElement {
       return;
     }
     const { stijl } = await this._stijl();
-    const H = this._hass, o = location.origin;
+    const o = location.origin;
     const m = new ml.Map({
       container: doos, style: stijl, attributionControl: { compact: true },
-      transformRequest: (url) => (url.startsWith(o + "/api/") && H.auth && H.auth.data
-        ? { url, headers: { Authorization: "Bearer " + H.auth.data.access_token } } : { url }),
+      transformRequest: (url) => {
+        // HA's kaartstijl gebruikt relatieve adressen (/api/map_tiles/...): eerst volledig maken.
+        const vol = new URL(url, location.href).href;
+        const A = this._hass && this._hass.auth;
+        return vol.startsWith(o + "/api/") && A && A.data
+          ? { url: vol, headers: { Authorization: "Bearer " + A.data.access_token } } : { url: vol };
+      },
     });
     this._kaart = m;
     m.on("load", () => {

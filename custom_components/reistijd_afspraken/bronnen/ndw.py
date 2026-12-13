@@ -10,6 +10,7 @@ Meet NDW meer, dan komt het verschil erbij (liever te vroeg dan te laat).
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import math
 from collections import defaultdict
@@ -116,14 +117,18 @@ def lees_gz(pad: Path, lezer: Any, *args: Any) -> Any:
 
 
 async def download(sessie: aiohttp.ClientSession, url: str, pad: Path, timeout: float = 300) -> None:
-    """Download naar een bestand in blokken (blokkerende schrijfacties zijn klein)."""
+    """Download naar een bestand in blokken; alle schijfacties lopen buiten de event loop."""
+    lus = asyncio.get_running_loop()
     tijdelijk = pad.with_suffix(pad.suffix + ".tmp")
     async with sessie.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
         resp.raise_for_status()
-        with tijdelijk.open("wb") as f:
-            async for blok in resp.content.iter_chunked(1 << 16):
-                f.write(blok)
-    tijdelijk.replace(pad)
+        f = await lus.run_in_executor(None, tijdelijk.open, "wb")
+        try:
+            async for blok in resp.content.iter_chunked(1 << 18):
+                await lus.run_in_executor(None, f.write, blok)
+        finally:
+            await lus.run_in_executor(None, f.close)
+    await lus.run_in_executor(None, tijdelijk.replace, pad)
 
 
 class _Raster:
