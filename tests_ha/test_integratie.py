@@ -187,3 +187,20 @@ async def test_rit_wordt_gelogd(hass: HomeAssistant, basis, freezer):
     assert len(events) == 1 and events[0].data["werkelijk"] == 45
     st = hass.states.get(rit_sensor)
     assert st.state == "2" and st.attributes["lopende_rit"] is None
+
+
+async def test_afspraken_blijven_als_agenda_nog_opstart(hass: HomeAssistant, basis):
+    """Na een herstart is de agenda even 'unavailable': de vorige afspraken moeten blijven staan."""
+    entry, _, _ = await _installeer(hass)
+    c = entry.runtime_data
+    hass.states.async_set("calendar.prive", "unavailable")
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(40))) as tt:
+        await c.async_refresh()
+        tt.assert_not_called()
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    assert st.state == "39" and len(st.attributes["afspraken"]) == 1
+    # Zonder bekende thuislocatie ook niets wissen.
+    hass.states.async_set("calendar.prive", "off")
+    hass.states.async_remove("zone.home")
+    await c.async_refresh()
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").state == "39"

@@ -284,12 +284,21 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 pass
         return int(self._opt(CONF_MARGE, STANDAARD_MARGE))
 
-    def agendas(self) -> list[str]:
+    def gewenste_agendas(self) -> list[str]:
+        """Ingestelde agenda's; werkagenda's alleen als de 'geen werk'-schakelaar niet aan staat."""
         lijst = list(self._opt(CONF_AGENDAS, []))
         geen_werk = self._opt(CONF_GEEN_WERK)
         if not geen_werk or not self.hass.states.is_state(geen_werk, STATE_ON):
             lijst += [a for a in self._opt(CONF_WERK_AGENDAS, []) if a not in lijst]
-        return [a for a in lijst if (st := self.hass.states.get(a)) and st.state not in ("unavailable", "unknown")]
+        return lijst
+
+    def agendas(self) -> list[str]:
+        """Ingestelde agenda's die nu beschikbaar zijn."""
+        return [
+            a
+            for a in self.gewenste_agendas()
+            if (st := self.hass.states.get(a)) and st.state not in ("unavailable", "unknown")
+        ]
 
     def vensters(self) -> list[rekenen.Venster]:
         try:
@@ -308,10 +317,15 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         forceer, self._forceer = self._forceer, False
         nu = dt_util.now()
         vorige = (self.data or {}).get("afspraken", self._vorige)
+        gewenst = self.gewenste_agendas()
         kalenders = self.agendas()
         thuis = self.thuis()
-        if not kalenders or thuis is None:
+        if not gewenst:
             return {"afspraken": [], "bijgewerkt": nu.isoformat()}
+        # Tijdens het opstarten zijn agenda's of de thuislocatie vaak nog niet beschikbaar: dan de
+        # vorige afspraken houden in plaats van ze te wissen. Na het opstarten volgt een nieuwe ronde.
+        if thuis is None or not kalenders or (len(kalenders) < len(gewenst) and not self.hass.is_running):
+            return {"afspraken": vorige, "bijgewerkt": (self.data or {}).get("bijgewerkt", nu.isoformat())}
 
         try:
             agenda = await self.hass.services.async_call(

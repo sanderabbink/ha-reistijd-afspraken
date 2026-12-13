@@ -7,8 +7,8 @@ from pathlib import Path
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
+from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
@@ -59,6 +59,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> 
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_opties_gewijzigd))
+
+    if not hass.is_running:
+        # Agenda's (bijv. Google) zijn pas na het opstarten beschikbaar: dan meteen opnieuw rekenen.
+        async def _na_opstarten(_event: Event) -> None:
+            await coordinator.async_request_refresh()
+
+        entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _na_opstarten))
     return True
 
 
