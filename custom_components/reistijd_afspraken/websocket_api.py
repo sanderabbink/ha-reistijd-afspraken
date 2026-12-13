@@ -6,6 +6,7 @@ TomTom-sleutel te kennen of een externe routeplanner te hoeven gebruiken.
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
@@ -17,6 +18,7 @@ from .bronnen import tomtom
 from .const import DOMAIN
 from .coordinator import ReistijdCoordinator, sleutel
 
+_LOGGER = logging.getLogger(__name__)
 LIVE_MIN_INTERVAL = 60  # s tussen twee live-routes per afspraak
 
 
@@ -48,16 +50,24 @@ def _zoek(
         vol.Optional("entry_id"): str,
     }
 )
-@callback
-def ws_route(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
-    """Routelijn en details van één afspraak."""
+@websocket_api.async_response
+async def ws_route(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Routelijn en details van één afspraak, met drukte per stuk en meldingen langs de route."""
     gevonden = _zoek(hass, msg.get("entry_id"), msg["titel"], msg["start"])
     if gevonden is None:
         connection.send_error(msg["id"], "niet_gevonden", "Afspraak niet gevonden")
         return
     c, afspraak = gevonden
     details = c.details.get(sleutel(msg["titel"], msg["start"]), {})
-    connection.send_result(msg["id"], {"afspraak": afspraak, **details})
+    try:
+        extra = await c.async_kaart(afspraak)
+    except Exception:
+        _LOGGER.exception("Drukte en meldingen voor de kaart mislukt")
+        extra = {}
+    connection.send_result(
+        msg["id"],
+        {"afspraak": afspraak, **{k: v for k, v in details.items() if k not in ("voortgang", "wegnummers")}, **extra},
+    )
 
 
 _live_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}

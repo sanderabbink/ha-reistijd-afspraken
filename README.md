@@ -29,6 +29,14 @@ Alleen TomTom heeft een (gratis) sleutel nodig.
   rond de rit 15 % van de rustige rijtijd (3–15 min), bij sneeuw of hagel 30 % (5–25 min).
 - **Zuinig**: afspraken verder dan 6 uur weg worden eens per uur opnieuw berekend, verder dan een
   week eens per dag. Lukt een berekening niet, dan blijft de vorige uitkomst staan.
+- **Drukte per stuk route** (op de kaart): ook voor ritten later in de week. Uit de verwachte
+  snelheid op A- en N-wegen (A-weg onder 70/45/25 km/u, N-weg onder 45/28/15 km/u), uit een
+  vergelijking met dezelfde route 's nachts (1,25× / 1,6× / 2,2× zo lang) en uit de files van
+  TomTom; het drukste telt. De nachtroute wordt een week onthouden (één extra TomTom-vraag per
+  bestemming per week, alleen als je de kaart opent).
+- **Wegwerkzaamheden en meldingen** (op de kaart): elk uur het actuele beeld en de
+  Melvin-afsluitingen van NDW, plus de meldingen van TomTom rond de route als je de kaart opent.
+  Alleen wat op je route ligt, in jouw rijrichting, en geldt tussen vertrek en aankomst.
 - Startpunt: binnen 2 uur voor de afspraak je huidige plek, anders thuis. Adressen binnen 300 m van
   huis worden overgeslagen.
 
@@ -66,7 +74,11 @@ bent), de wegen, de route op de kaart met de drukke stukken in kleur, de NDW-stu
 Zo lees je de kaart:
 
 - **Blauwe lijn**: de route van TomTom; groene stip = vertrek, rode stip = bestemming.
-- **Geel, oranje, rood**: stukken met vertraging volgens TomTom (licht → zwaar); donkerrood is een afsluiting.
+- **Geel, oranje, rood**: iets drukker, druk, erg druk (verwachte drukte op het tijdstip van de rit,
+  of een file volgens TomTom); donkerrood is een afsluiting.
+- **Gestreepte lijn aan de andere kant**: wegwerkzaamheden of een afsluiting (oranje, rood) op dat
+  stuk, met een icoontje aan het begin; beweeg erover voor de tijden. In het infopaneel staan ze
+  onder *Onderweg*, en de wegknoppen (A12, N317) kleuren mee met de drukte.
 - **Stippellijn naast de route**: stukken waar NDW meet; rood als NDW duidelijk meer meet dan TomTom verwacht.
 - **Gele stipjes**: vaste flitsers en trajectcontroles uit OpenStreetMap.
 - Met meer dan één afspraak staan ze bovenaan als knoppen; tik er een aan om die route te zien.
@@ -111,7 +123,6 @@ De integratie raakt je bestaande opzet niet aan. Zo stap je over wanneer je wilt
 
 ## Bekend in versie 0.1
 
-- NDW-meldingen (Melvin, wegwerkzaamheden) staan nog niet op de kaart.
 - Ritten worden herkend via de locatie van de persoon (zone-wissel "thuis" → weg en binnen 1 km
   van het adres).
 

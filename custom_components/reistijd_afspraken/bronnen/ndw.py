@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import io
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
@@ -108,6 +109,12 @@ def lees_reistijden(bestand: IO[bytes]) -> dict[str, float]:
             tijden[site_id] = duur
         el.clear()
     return tijden
+
+
+def lees_gz_data(data: bytes, lezer: Any, *args: Any) -> Any:
+    """Zelfde als lees_gz, maar voor een .gz-bestand dat al in het geheugen staat (blokkerend)."""
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
+        return lezer(f, *args)
 
 
 def lees_gz(pad: Path, lezer: Any, *args: Any) -> Any:

@@ -154,8 +154,43 @@ async def test_websocket_route(hass: HomeAssistant, basis, hass_ws_client):
     assert len(res["result"]["punten"]) == 37
     assert res["result"]["secties"][0]["soort"] == "JAM"
     assert res["result"]["afspraak"]["minuten"] == 39
+    assert "voortgang" not in res["result"]
     await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": "x", "start": a["start"]})
     assert not (await ws.receive_json())["success"]
+
+
+async def test_kaart_drukte_en_werkzaamheden(hass: HomeAssistant, basis, hass_ws_client):
+    entry, _, _ = await _installeer(hass)
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    punten = [(THUIS[0] + i * 0.001, THUIS[1] - i * 0.01) for i in range(37)]
+    nu = basis["start"].timestamp()
+    # Werkzaamheden van NDW op routepunt 20-25, in de rijrichting, tijdens de rit.
+    entry.runtime_data.opendata.meldingen = [
+        {"id": "w1", "bron": "Melvin", "tekst": "Rijstrook dicht, wegwerkzaamheden", "niveau": 1, "icoon": "mdi:cone",
+         "werk": True, "begin": nu - 86400, "eind": nu + 86400, "lijn": punten[20:26], "voorkeur": True},
+        # zelfde stuk, maar in de tegenrichting: niet tonen
+        {"id": "w2", "bron": "NDW", "tekst": "Afgesloten", "niveau": 3, "icoon": "mdi:cancel", "werk": True,
+         "begin": nu - 86400, "eind": nu + 86400, "lijn": punten[30:24:-1], "voorkeur": True},
+        # al voorbij vóór vertrek: niet tonen
+        {"id": "w3", "bron": "NDW", "tekst": "Afgesloten", "niveau": 3, "icoon": "mdi:cancel", "werk": True,
+         "begin": nu - 86400 * 3, "eind": nu - 86400, "lijn": punten[2:6], "voorkeur": True},
+    ]
+    nacht = _route(16, 16)  # 's nachts de helft zo lang: overal druk (factor 2)
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=nacht)) as tt,
+        patch(f"{CC}.coordinator.meldingen.haal_tomtom", AsyncMock(return_value=[])),
+    ):
+        ws = await hass_ws_client(hass)
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"]})
+        res = (await ws.receive_json())["result"]
+        assert tt.call_args.kwargs["vertrek"].hour == 3  # nachtroute
+        await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"]})
+        assert (await ws.receive_json())["success"]
+        tt.assert_called_once()  # nachtroute onthouden
+    assert res["drukte"]["nacht"] is True
+    assert [s["niveau"] for s in res["drukte"]["stukken"]] == [2]
+    (m,) = res["meldingen"]
+    assert m["tekst"].startswith("Rijstrook dicht") and (m["van"], m["tot"]) == (20, 25)
 
 
 async def test_kaart_wordt_geserveerd(hass: HomeAssistant, basis, hass_client):

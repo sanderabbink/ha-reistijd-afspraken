@@ -16,5 +16,6 @@ def geen_open_data_downloads():
     with (
         patch("custom_components.reistijd_afspraken.coordinator.OpenData.async_ververs_trajecten"),
         patch("custom_components.reistijd_afspraken.coordinator.OpenData.async_ververs_flitsers"),
+        patch("custom_components.reistijd_afspraken.coordinator.OpenData.async_ververs_meldingen"),
     ):
         yield

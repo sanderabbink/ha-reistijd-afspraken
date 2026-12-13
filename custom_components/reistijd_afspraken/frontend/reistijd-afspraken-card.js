@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.1.6";
+const VERSIE = "0.2.0";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -24,6 +24,13 @@ const dag = (d) => {
   if (x.toDateString() === n.toDateString()) return "vandaag";
   if (x.toDateString() === m.toDateString()) return "morgen";
   return x.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
+};
+const dagtijd = (t) => new Date(t * 1000).toLocaleDateString("nl-NL", { weekday: "short" }) + " " + hm(t * 1000);
+const wanneer = (m) => {
+  const nu = Date.now() / 1000;
+  if (m.begin && m.begin > nu) return dagtijd(m.begin) + (m.eind ? " – " + dagtijd(m.eind) : "");
+  if (m.eind) return "tot " + dagtijd(m.eind);
+  return "nu";
 };
 const nl = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -231,6 +238,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const wegen = [...new Set((a.straten || []).map((x) => x.split(" - ")[0].trim()).filter(Boolean))];
     const groot = wegen.filter((x) => /^[ANE]\d+/.test(x));
     const flits = (d && d.flitsers) || [];
+    const wegDrukte = (d && d.drukte && d.drukte.wegen) || {};
+    const meld = (d && d.meldingen) || [];
+    const ernstig = meld.reduce((x, m) => Math.max(x, m.niveau || 1), 0);
+    const meldRij = meld.length ? this._rij(meld.some((m) => m.werk) ? "mdi:cone" : "mdi:alert",
+      KLEUR[Math.min(3, Math.max(1, ernstig))], "Onderweg", meld.length === 1 ? esc(meld[0].tekst) : `${meld.length} meldingen`,
+      meld.slice(0, 4).map((m) => `${m.weg ? `<b>${esc(m.weg)}</b> · ` : ""}${esc(m.tekst)}${m.vertraging ? ` +${m.vertraging} min` : ""} · ${wanneer(m)}`)
+        .concat(meld.length > 4 ? [`en nog ${meld.length - 4}`] : []).join("<br>")) : "";
     let aankomst = this._rij("mdi:flag-checkered", "#7fb38f", "Je bent er", hm(a.aankomst || a.start), `${a.marge ?? 10} min voor de afspraak`);
     if (this._live) {
       const marge = Math.round((new Date(a.start) - new Date(this._live.aankomst)) / 60000);
@@ -245,10 +259,11 @@ class ReistijdAfsprakenCard extends HTMLElement {
       ${this._rij("mdi:car-clock", dr ? dr.k : KLEUR[0], "Rijtijd", `${a.minuten} min · ${nl(a.km)} km`,
         [dr ? `${dr.t}${dr.x ? `, +${dr.x} min t.o.v. rustig (${a.minuten_rustig} min)` : ""}` : "", extra.join(" · ")].filter(Boolean).join("<br>"))}
       ${aankomst}
+      ${meldRij}
       ${flits.length ? this._rij("mdi:cctv", KLEUR[1], "Flitsers onderweg", `${flits.length}`,
         flits.filter((f) => f.max).slice(0, 4).map((f) => (f.soort === "traject" ? "trajectcontrole " : "") + f.max + " km/u").join(" · ")) : ""}
-      ${(groot.length ? groot : wegen.slice(0, 5)).length ? `<div class="wegen">${(groot.length ? groot : wegen.slice(0, 5)).map((w) => `<span class="weg">${esc(w)}</span>`).join("")}</div>` : ""}
-      <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${a.ndw_km ? " · NDW" : ""}</div>`;
+      ${(groot.length ? groot : wegen.slice(0, 5)).length ? `<div class="wegen">${(groot.length ? groot : wegen.slice(0, 5)).map((w) => `<span class="weg"${wegDrukte[w] ? ` style="background:${KLEUR[wegDrukte[w]]}40;box-shadow:inset 0 0 0 1px ${KLEUR[wegDrukte[w]]}"` : ""}>${esc(w)}</span>`).join("")}</div>` : ""}
+      <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${a.ndw_km || meld.some((m) => m.bron !== "TomTom") ? " · NDW" : ""}</div>`;
   }
 
   // ---------- kaart ----------
@@ -258,6 +273,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const ll = punten.map(([la, lo]) => [lo, la]);
     const stuk = (van, tot) => ll.slice(Math.max(0, van), Math.min(ll.length, tot + 1));
     const feats = [{ type: "Feature", properties: { k: KLEUR[0], b: 5 }, geometry: { type: "LineString", coordinates: ll } }];
+    for (const s of (d && d.drukte && d.drukte.stukken) || []) {
+      if (s.van >= s.tot) continue;
+      feats.push({ type: "Feature", properties: { k: KLEUR[Math.min(3, Math.max(1, s.niveau))], b: 5 }, geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } });
+    }
     for (const s of (d && d.secties) || []) {
       if (s.van >= s.tot) continue;
       const kl = s.soort === "ROAD_CLOSURE" ? KLEUR[4] : KLEUR[Math.min(4, Math.max(1, s.niveau || 1))];
@@ -265,10 +284,15 @@ class ReistijdAfsprakenCard extends HTMLElement {
     }
     const ndw = ((d && d.ndw) || []).map((s) => ({ type: "Feature", properties: { k: s.ndw > s.tomtom + 30 ? KLEUR[3] : "#7fb38f" },
       geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } }));
+    // Werkzaamheden en afsluitingen: gestreepte lijn aan de andere kant van de route.
+    const werk = ((d && d.meldingen) || []).filter((m) => m.tot > m.van).map((m) => ({ type: "Feature",
+      properties: { k: m.niveau >= 3 ? KLEUR[4] : KLEUR[2] }, geometry: { type: "LineString", coordinates: stuk(m.van, m.tot) } }));
+    const meld = ((d && d.meldingen) || []).map((m) => ({ ...m, ll: [m.lijn[0][1], m.lijn[0][0]] }));
     const punt = (lo, la, soort) => ({ type: "Feature", properties: { soort }, geometry: { type: "Point", coordinates: [lo, la] } });
     const pt = [punt(a.van.lon, a.van.lat, "start"), punt(a.naar.lon, a.naar.lat, "doel"),
       ...((d && d.flitsers) || []).map((f) => punt(f.lon, f.lat, "flitser"))];
-    return { ll, lijnen: { type: "FeatureCollection", features: feats }, ndw: { type: "FeatureCollection", features: ndw },
+    return { ll, meld, werk: { type: "FeatureCollection", features: werk },
+      lijnen: { type: "FeatureCollection", features: feats }, ndw: { type: "FeatureCollection", features: ndw },
       punten: { type: "FeatureCollection", features: pt } };
   }
 
@@ -310,7 +334,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
       if (m.getSource("lijnen")) {
         m.getSource("lijnen").setData(g.lijnen);
         m.getSource("ndw").setData(g.ndw);
+        m.getSource("werk").setData(g.werk);
         m.getSource("punten").setData(g.punten);
+        this._meldMarkers(m, g.meld);
         this._kaartSleutel = sleutel;
         return;
       }
@@ -346,21 +372,40 @@ class ReistijdAfsprakenCard extends HTMLElement {
     m.on("load", () => {
       m.addSource("lijnen", { type: "geojson", data: g.lijnen });
       m.addSource("ndw", { type: "geojson", data: g.ndw });
+      m.addSource("werk", { type: "geojson", data: g.werk });
       m.addSource("punten", { type: "geojson", data: g.punten });
       m.addLayer({ id: "rand", type: "line", source: "lijnen", layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#000", "line-opacity": 0.35, "line-width": ["+", ["get", "b"], 3] } });
       m.addLayer({ id: "lijn", type: "line", source: "lijnen", layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": ["get", "k"], "line-width": ["get", "b"] } });
       m.addLayer({ id: "ndw", type: "line", source: "ndw", paint: { "line-color": ["get", "k"], "line-width": 2, "line-dasharray": [1, 1.5], "line-offset": 6 } });
+      m.addLayer({ id: "werk", type: "line", source: "werk", paint: { "line-color": ["get", "k"], "line-width": 3, "line-dasharray": [2, 1.5], "line-offset": -7 } });
       m.addLayer({ id: "punt", type: "circle", source: "punten", paint: {
         "circle-radius": ["match", ["get", "soort"], "flitser", 4, 7],
         "circle-color": ["match", ["get", "soort"], "start", "#7fb38f", "doel", "#c96b6b", "#d8b45a"],
         "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
       this._pas(m, g.ll);
+      this._meldMarkers(m, g.meld);
       // Bronvermelding ingeklapt (het ⓘ-knopje blijft); anders bedekt hij op een kleine kaart de route.
       doos.querySelectorAll(".maplibregl-compact-show").forEach((e) => e.classList.remove("maplibregl-compact-show"));
     });
     new ResizeObserver(() => m.resize()).observe(doos);
+  }
+
+  _meldMarkers(m, meld) {
+    // Icoontjes voor meldingen langs de route (werkzaamheden, afsluitingen, ongevallen).
+    (this._markers || []).forEach((x) => x.remove());
+    this._markers = [];
+    const ml = window.maplibregl;
+    if (!ml) return;
+    for (const x of (meld || []).slice(0, 25)) {
+      const el = document.createElement("div");
+      const kl = KLEUR[Math.min(4, Math.max(1, x.niveau >= 3 ? 4 : x.niveau + 1))];
+      el.title = `${x.weg ? x.weg + " · " : ""}${x.tekst}${x.vertraging ? ` +${x.vertraging} min` : ""} · ${wanneer(x)} (${x.bron})`;
+      el.style.cssText = `width:22px;height:22px;border-radius:50%;background:${kl};border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:help`;
+      el.innerHTML = `<ha-icon icon="${x.icoon || "mdi:alert"}" style="--mdc-icon-size:13px;color:#fff"></ha-icon>`;
+      this._markers.push(new ml.Marker({ element: el }).setLngLat(x.ll).addTo(m));
+    }
   }
 
   _pas(m, ll) {

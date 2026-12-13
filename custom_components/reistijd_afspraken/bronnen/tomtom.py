@@ -40,6 +40,17 @@ class Route:
     punten: list[tuple[float, float]] = field(default_factory=list)
     voortgang: list[tuple[int, int]] = field(default_factory=list)
     secties: list[dict[str, Any]] = field(default_factory=list)
+    # (pointIndex, wegnummer of straat) per instructie: welke weg vanaf welk routepunt.
+    wegnummers: list[tuple[int, str]] = field(default_factory=list)
+
+    def weg_bij_index(self, index: int) -> str:
+        """Wegnummer (A12, N317) of straat op routepunt `index`."""
+        weg = ""
+        for i, w in self.wegnummers:
+            if i > index:
+                break
+            weg = w
+        return weg
 
     def tijd_bij_index(self, index: int) -> float:
         """Reistijd in seconden vanaf de start tot routepunt `index` (geïnterpoleerd)."""
@@ -77,10 +88,12 @@ def lees_route(data: Any) -> Route | None:
     km = round(float(s.get("lengthInMeters", 0) or 0) / 1000, 1)
 
     wegen: list[str] = []
+    wegnummers: list[tuple[int, str]] = []
     for instr in (rt.get("guidance") or {}).get("instructions", []) or []:
         w = _weg_van_instructie(instr)
         if w and w not in wegen:
             wegen.append(w)
+        wegnummers.append((int(instr.get("pointIndex", 0) or 0), w))
 
     punten = [
         (float(p["latitude"]), float(p["longitude"]))
@@ -102,7 +115,7 @@ def lees_route(data: Any) -> Route | None:
         for x in rt.get("sections", []) or []
         if x.get("sectionType") == "TRAFFIC"
     ]
-    return Route(minuten, rustig, km, wegen[:12], punten, voortgang, secties)
+    return Route(minuten, rustig, km, wegen[:12], punten, voortgang, secties, wegnummers)
 
 
 def grote_wegen(wegen: list[str], aantal: int = 3) -> str:
@@ -119,9 +132,11 @@ async def bereken_route(
     naar: tuple[float, float],
     *,
     aankomst: datetime | None = None,
+    vertrek: datetime | None = None,
     timeout: float = 20,
 ) -> Route:
-    """Vraag een route op. Met `aankomst` rekent TomTom terug (arriveAt), anders vertrek nu."""
+    """Vraag een route op. Met `aankomst` rekent TomTom terug (arriveAt), met `vertrek` vooruit
+    (departAt), anders vertrek nu."""
     url = ROUTE_URL.format(van=f"{van[0]:.6f},{van[1]:.6f}", naar=f"{naar[0]:.6f},{naar[1]:.6f}")
     params = {
         "key": sleutel,
@@ -137,6 +152,8 @@ async def bereken_route(
     }
     if aankomst is not None:
         params["arriveAt"] = aankomst.isoformat(timespec="seconds")
+    elif vertrek is not None:
+        params["departAt"] = vertrek.isoformat(timespec="seconds")
     else:
         params["departAt"] = "now"
     try:
