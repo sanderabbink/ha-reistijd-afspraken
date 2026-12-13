@@ -80,3 +80,31 @@ def test_tomtom_meldingen():
     assert m["werk"] and m["niveau"] == 2 and m["vertraging"] == 7 and m["lijn"][0] == (52.0, 5.2)
     assert meldingen.vak_rond(PUNTEN) is not None
     assert meldingen.vak_rond([(50.0, 3.0), (53.5, 7.2)]) is None  # heel NL: te groot voor één vraag
+
+
+class _Antwoord:
+    def __init__(self, status):
+        self.status = status
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
+class _Sessie:
+    def __init__(self, status):
+        self.status = status
+
+    def get(self, *a, **k):
+        return _Antwoord(self.status)
+
+
+async def test_tomtom_zonder_traffic_api_waarschuwt_een_keer(caplog):
+    meldingen._GEEN_TRAFFIC_GEMELD = False
+    vak = (5.0, 52.0, 5.4, 52.2)
+    assert await meldingen.haal_tomtom(_Sessie(403), "geheim", vak) == []
+    assert await meldingen.haal_tomtom(_Sessie(403), "geheim", vak) == []
+    berichten = [r.getMessage() for r in caplog.records if "Traffic API" in r.getMessage()]
+    assert len(berichten) == 1 and "geheim" not in berichten[0]

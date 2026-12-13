@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "TomTom-sleutel",
-        "description": "Voor de rijtijden met verkeer is een gratis TomTom-sleutel nodig (de rest is open data: PDOK, NDW en OpenStreetMap).\n\n1. Maak een gratis account op [developer.tomtom.com]({tomtom}).\n2. Open je Dashboard en kopieer de sleutel onder *Keys* (de standaardsleutel is goed).\n3. Plak hem hieronder. Het gratis tegoed is ruim genoeg voor dagelijks gebruik.",
+        "description": "Voor de rijtijden met verkeer is een gratis TomTom-sleutel nodig (de rest is open data: PDOK, NDW en OpenStreetMap).\n\n1. Maak een gratis account op [developer.tomtom.com]({tomtom}).\n2. Open je Dashboard → *Keys* en maak een sleutel aan (of bewerk de standaardsleutel). Zet daarbij **Routing API** en **Traffic API** aan: de eerste voor de rijtijden, de tweede voor meldingen en files op de kaart.\n3. Plak de sleutel hieronder. Het gratis tegoed is ruim genoeg voor dagelijks gebruik.",
         "data": {
           "api_key": "TomTom API-sleutel"
         },

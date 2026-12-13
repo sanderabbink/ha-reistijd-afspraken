@@ -96,7 +96,9 @@ zelf, en anders OpenFreeMap.
 Je hebt nodig:
 
 - een **gratis TomTom-sleutel**: maak een account op [developer.tomtom.com](https://developer.tomtom.com),
-  open je *Dashboard* en kopieer de sleutel onder *Keys*. Het gratis tegoed is ruim genoeg;
+  open je *Dashboard* → *Keys* en maak een sleutel aan (of bewerk de standaardsleutel) met
+  **Routing API** en **Traffic API** aangevinkt. Routing is voor de rijtijden, Traffic voor de
+  meldingen en files op de kaart. Het gratis tegoed is ruim genoeg;
 - een **agenda in Home Assistant** (Google, CalDAV, Outlook, …) met afspraken waarvan de locatie
   een adres of plaats is;
 - een **persoon** met een locatie (de Companion-app), zodat de integratie weet waar je bent.
@@ -163,7 +165,8 @@ NDW measured travel times, OpenStreetMap speed cameras); only TomTom needs a (fr
 Adds rush-hour, NDW and rain margins, learns a rush-hour factor from your own trips, and ships a
 Lovelace card (`custom:reistijd-afspraken-card`) with rush-hour colouring and roadworks along
 the route. Install via the Marketplace or HACS as a custom repository (category *Integration*),
-then add the integration in the UI: paste a free TomTom key from developer.tomtom.com, pick a
+then add the integration in the UI: paste a free TomTom key from developer.tomtom.com
+(with the Routing API and Traffic API enabled), pick a
 person and your calendars, done. Everything else has sensible defaults in collapsible sections.
 
 ## Licentie

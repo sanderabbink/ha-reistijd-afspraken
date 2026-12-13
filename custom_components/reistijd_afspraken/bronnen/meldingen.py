@@ -12,6 +12,7 @@ rijrichting, en geldt tussen vertrek en aankomst.
 from __future__ import annotations
 
 import io
+import logging
 import math
 from collections.abc import Iterable, Sequence
 from datetime import datetime
@@ -19,6 +20,8 @@ from typing import Any
 from xml.etree.ElementTree import iterparse
 
 import aiohttp
+
+_LOGGER = logging.getLogger(__name__)
 
 NDW_URLS = {
     "actueel": "https://opendata.ndw.nu/actueel_beeld.xml.gz",
@@ -216,6 +219,9 @@ def vak_rond(punten: Sequence[tuple[float, float]], marge: float = 0.01) -> tupl
     return (west, zuid, oost, noord) if km2 < TOMTOM_MAX_KM2 else None
 
 
+_GEEN_TRAFFIC_GEMELD = False
+
+
 async def haal_tomtom(
     sessie: aiohttp.ClientSession, sleutel: str, vak: tuple[float, float, float, float], timeout: float = 15
 ) -> list[dict[str, Any]]:
@@ -228,6 +234,16 @@ async def haal_tomtom(
     }
     try:
         async with sessie.get(TOMTOM_URL, params=params, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
+            if resp.status in (401, 403):
+                global _GEEN_TRAFFIC_GEMELD
+                if not _GEEN_TRAFFIC_GEMELD:
+                    _GEEN_TRAFFIC_GEMELD = True
+                    _LOGGER.warning(
+                        "TomTom weigert de meldingen (HTTP %s): zet de Traffic API aan voor je sleutel op "
+                        "developer.tomtom.com (Dashboard → Keys). Rijtijden werken wel; NDW-meldingen ook",
+                        resp.status,
+                    )
+                return []
             if resp.status >= 400:
                 return []
             return lees_tomtom(await resp.json(content_type=None))
