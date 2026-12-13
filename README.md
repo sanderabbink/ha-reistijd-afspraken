@@ -32,8 +32,7 @@ Alleen TomTom heeft een (gratis) sleutel nodig.
 - **Drukte per stuk route** (op de kaart): ook voor ritten later in de week. Uit de verwachte
   snelheid op A- en N-wegen (A-weg onder 70/45/25 km/u, N-weg onder 45/28/15 km/u), uit een
   vergelijking met dezelfde route 's nachts (1,25× / 1,6× / 2,2× zo lang) en uit de files van
-  TomTom; het drukste telt. Is de hele rit rustig (minder dan 3 min extra), dan kleuren alleen
-  echte files: anders lijken rotondes en stoplichten op een korte rit druk. De nachtroute wordt een week onthouden (één extra TomTom-vraag per
+  TomTom; het drukste telt. De nachtroute wordt een week onthouden (één extra TomTom-vraag per
   bestemming per week, alleen als je de kaart opent).
 - **Wegwerkzaamheden en meldingen** (op de kaart): elk uur het actuele beeld en de
   Melvin-afsluitingen van NDW, plus de meldingen van TomTom rond de route als je de kaart opent.

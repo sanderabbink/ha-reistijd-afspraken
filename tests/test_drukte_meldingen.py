@@ -21,10 +21,6 @@ def test_snelheid_op_snelweg():
     assert lv[5] == 0 and lv[30] == 2  # A-weg onder 45 km/u = druk
     assert drukte.stukken([0, 1, 1, 0, 3]) == [{"van": 1, "tot": 3, "niveau": 1}, {"van": 4, "tot": 4, "niveau": 3}]
     assert drukte.per_weg(_route(tijden), lv) == {"A12": 2}
-    # Hele rit rustig (1 min extra): geen geschatte drukte, files van TomTom wel.
-    assert max(drukte.niveaus(_route(tijden), extra_min=1)) == 0
-    file = _route(tijden, secties=[{"van": 3, "tot": 6, "soort": "JAM", "niveau": 2, "vertraging": 90}])
-    assert drukte.stukken(drukte.niveaus(file, extra_min=1)) == [{"van": 3, "tot": 6, "niveau": 2}]
 
 
 def test_stad_telt_niet_maar_nacht_wel():
