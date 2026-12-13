@@ -1,0 +1,78 @@
+"""Reistijd naar afspraken: rijtijd met verkeer voor afspraken met een locatie."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .const import DOMAIN, KAART_URL, SERVICE_HERBEREKENEN
+from .coordinator import OpenData, ReistijdCoordinator
+from .ritten_volger import RittenVolger
+from .websocket_api import registreer_websocket
+
+PLATFORMS = [Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type ReistijdConfigEntry = ConfigEntry[ReistijdCoordinator]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Eenmalig: kaart serveren, websocket-commando's en de dienst."""
+    hass.data.setdefault(DOMAIN, {})
+    pad = Path(__file__).parent / "frontend" / "reistijd-afspraken-card.js"
+    await hass.http.async_register_static_paths([StaticPathConfig(KAART_URL, str(pad), cache_headers=False)])
+    if "frontend" in hass.config.components:  # in tests (en zonder UI) is er geen frontend
+        add_extra_js_url(hass, KAART_URL)
+    registreer_websocket(hass)
+
+    async def herberekenen(call: ServiceCall) -> None:
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            await entry.runtime_data.async_herbereken_alles()
+
+    hass.services.async_register(DOMAIN, SERVICE_HERBEREKENEN, herberekenen)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> bool:
+    """Eén entry = één persoon met zijn agenda's."""
+    if "opendata" not in hass.data[DOMAIN]:
+        opendata = OpenData(hass)
+        await opendata.async_laden()
+        hass.data[DOMAIN]["opendata"] = opendata
+    opendata: OpenData = hass.data[DOMAIN]["opendata"]
+
+    coordinator = ReistijdCoordinator(hass, entry, opendata)
+    await coordinator.async_laden()
+    coordinator.ritten = RittenVolger(hass, entry, coordinator)
+    await coordinator.ritten.async_laden()
+    await coordinator.async_config_entry_first_refresh()
+    await coordinator.ritten.async_start()
+    entry.runtime_data = coordinator
+    opendata.koppel(entry.entry_id, coordinator)
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_opties_gewijzigd))
+    return True
+
+
+async def _opties_gewijzigd(hass: HomeAssistant, entry: ReistijdConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> bool:
+    """Opruimen."""
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if ok:
+        coordinator = entry.runtime_data
+        coordinator.ritten.stop()
+        await coordinator.async_opslaan_nu()
+        opendata: OpenData = hass.data[DOMAIN]["opendata"]
+        opendata.ontkoppel(entry.entry_id)
+    return ok

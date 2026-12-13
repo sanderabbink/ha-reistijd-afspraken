@@ -1,0 +1,128 @@
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from bronnen import rekenen
+from bronnen.tomtom import Route
+
+TZ = ZoneInfo("Europe/Amsterdam")
+VENSTERS = rekenen.parse_spitstijden("07:00-09:00, 16:00-18:30")
+
+
+def test_spitstijden_lezen():
+    assert VENSTERS == [(420, 540), (960, 1110)]
+    with pytest.raises(ValueError):
+        rekenen.parse_spitstijden("7-9")
+    with pytest.raises(ValueError):
+        rekenen.parse_spitstijden("09:00-07:00")
+
+
+def test_spits_grenzen_en_weekend():
+    vr = datetime(2026, 12, 18, 9, 0, tzinfo=TZ)  # vrijdag
+    assert rekenen.is_spits(vr, VENSTERS)
+    assert not rekenen.is_spits(vr + timedelta(minutes=1), VENSTERS)
+    assert not rekenen.is_spits(datetime(2026, 12, 19, 8, 0, tzinfo=TZ), VENSTERS)  # zaterdag
+
+
+def test_spits_extra_begrensd():
+    vr = datetime(2026, 12, 18, 8, 0, tzinfo=TZ)
+    assert rekenen.spits_extra(47, 32, vr, VENSTERS, None) == 15  # factor 2
+    assert rekenen.spits_extra(47, 32, vr, VENSTERS, 2.5) == 22
+    assert rekenen.spits_extra(120, 40, vr, VENSTERS, 3) == 30  # max 30
+    assert rekenen.spits_extra(30, 32, vr, VENSTERS, 2) == 0
+    assert rekenen.spits_extra(47, 32, vr.replace(hour=11), VENSTERS, 2) == 0
+
+
+def test_kerstdiner_gelijk_aan_huidige_sensor():
+    """Echte afspraak uit sensor.reistijd_volgende_afspraak (13-12-2026)."""
+    nu = datetime(2026, 12, 13, 20, 0, 0, 464760, tzinfo=TZ)
+    k = {"titel": "Kerstdiner Stadsvilla Sonsbeek", "start": "2026-12-18T17:00:00+01:00",
+         "locatie": "Tellegenlaan 3, 6814 BT Arnhem, Nederland"}
+    route = Route(32, 25, 35.5, ["Dorpsstraat", "Kerkweg", "N317", "N316", "A18", "A12", "N784", "Tellegenlaan"])
+    a = rekenen.bouw_afspraak(
+        k, route, nu=nu, marge=10, van=(52.0907, 5.1214),
+        naar={"lat": 51.98962, "lon": 5.90529, "naam": "Tellegenlaan 3, 6814BT Arnhem"},
+        vensters=VENSTERS, spitsfactor=None, tijdzone=TZ,
+    )
+    assert a["minuten"] == 39
+    assert a["spits_extra"] == 7
+    assert a["ndw_extra"] == 0 and a["regen_extra"] == 0
+    assert a["route"] == "A18; A12"
+    assert a["aankomst"] == "2026-12-18T16:50:00+01:00"
+    assert a["vertrek"] == "2026-12-18T16:11:00+01:00"
+    assert a["vanaf_huis"] is True
+    assert a["minuten_rustig"] == 25
+    assert list(a) == [
+        "titel", "start", "locatie", "minuten", "regen_extra", "minuten_tomtom", "spits_extra", "ndw_extra",
+        "ndw_km", "minuten_rustig", "berekend", "bron", "voorspeld", "vanaf_huis", "km", "route", "marge",
+        "van", "naar", "adres", "straten", "aankomst", "vertrek",
+    ]
+
+
+def test_ndw_wint_van_spits_als_groter():
+    nu = datetime(2026, 12, 18, 7, 0, tzinfo=TZ)
+    k = {"titel": "Werk", "start": "2026-12-18T08:30:00+01:00", "locatie": "x"}
+    a = rekenen.bouw_afspraak(
+        k, Route(40, 30, 50.0, ["A12"]), nu=nu, marge=10, van=(52, 6), naar={"lat": 52.1, "lon": 5.9},
+        vensters=VENSTERS, spitsfactor=1.5, ndw={"ok": True, "extra": 12, "km": 8}, tijdzone=TZ,
+    )
+    assert a["spits_extra"] == 5 and a["ndw_extra"] == 12 and a["ndw_km"] == 8
+    assert a["minuten"] == 52
+    assert a["vanaf_huis"] is False  # binnen 2 uur en niets meegegeven: zoals het oude script
+    b = rekenen.bouw_afspraak(
+        k, Route(40, 30, 50.0, ["A12"]), nu=nu, marge=10, van=(52, 6), naar={"lat": 52.1, "lon": 5.9},
+        vensters=VENSTERS, spitsfactor=1.5, tijdzone=TZ, vanaf_huis=True,
+    )
+    assert b["vanaf_huis"] is True
+
+
+def test_regenmarge():
+    vertrek = datetime(2026, 12, 18, 16, 11, tzinfo=TZ)
+    aankomst = datetime(2026, 12, 18, 16, 50, tzinfo=TZ)
+    uur = lambda h, **kw: {"datetime": datetime(2026, 12, 18, h, 0, tzinfo=TZ).isoformat(), **kw}  # noqa: E731
+    assert rekenen.regen_extra([uur(16, precipitation=0.1)], vertrek, aankomst, 32, 25) == 0
+    assert rekenen.regen_extra([uur(16, precipitation=0.5)], vertrek, aankomst, 32, 25) == 4  # ceil(3,75)
+    assert rekenen.regen_extra([uur(16, condition="pouring")], vertrek, aankomst, 10, 8) == 3  # minimaal 3
+    assert rekenen.regen_extra([uur(16, condition="snowy")], vertrek, aankomst, 32, 25) == 8
+    assert rekenen.regen_extra([uur(14, precipitation=5)], vertrek, aankomst, 32, 25) == 0  # te vroeg
+    assert rekenen.regen_extra([uur(17, precipitation=5)], vertrek, aankomst, 32, 25) == 0  # na aankomst
+    assert rekenen.regen_extra([uur(16, condition="hail")], vertrek, aankomst, 200, 150) == 25  # max
+
+
+def test_kandidaten():
+    nu = datetime(2026, 12, 13, 12, 0, tzinfo=TZ)
+    agenda = {
+        "calendar.a": {"events": [
+            {"summary": "B", "start": "2026-12-15T10:00:00+01:00", "location": "Arnhem"},
+            {"summary": "A", "start": "2026-12-14T10:00:00+01:00", "location": "Doetinchem"},
+            {"summary": "Hele dag", "start": "2026-12-14", "location": "Ergens"},
+            {"summary": "Zonder plek", "start": "2026-12-14T11:00:00+01:00", "location": ""},
+            {"summary": "Thuis werken", "start": "2026-12-14T09:00:00+01:00", "location": "Thuis"},
+            {"summary": "Al geweest", "start": "2026-12-13T09:00:00+01:00", "location": "Thuis"},
+        ]},
+        "calendar.b": {"events": [{"summary": "A", "start": "2026-12-14T10:00:00+01:00", "location": "Doetinchem"}]},
+    }
+    k = rekenen.kandidaten(agenda, nu, ["thuis werken", "thuiswerken"])
+    assert [x["titel"] for x in k] == ["A", "B"]
+
+
+def test_hergebruik():
+    nu = datetime(2026, 12, 13, 12, 0, tzinfo=TZ)
+    basis = {"bron": "TomTom", "straten": ["A12"]}
+
+    def vorig(start_over, leeftijd):
+        return {**basis, "start": (nu + start_over).isoformat(), "berekend": (nu - leeftijd).isoformat()}
+
+    assert rekenen.mag_hergebruiken(vorig(timedelta(days=8), timedelta(hours=20)), nu)
+    assert not rekenen.mag_hergebruiken(vorig(timedelta(days=8), timedelta(hours=24)), nu)
+    assert rekenen.mag_hergebruiken(vorig(timedelta(hours=7), timedelta(minutes=30)), nu)
+    assert not rekenen.mag_hergebruiken(vorig(timedelta(hours=7), timedelta(minutes=56)), nu)
+    assert not rekenen.mag_hergebruiken(vorig(timedelta(hours=5), timedelta(minutes=1)), nu)
+    assert not rekenen.mag_hergebruiken({**vorig(timedelta(days=8), timedelta(1)), "straten": []}, nu)
+    assert not rekenen.mag_hergebruiken(None, nu)
+
+
+def test_live_venster():
+    nu = datetime(2026, 12, 13, 12, 0, tzinfo=TZ)
+    assert rekenen.live_rekenen(nu + timedelta(minutes=100), 10, nu)
+    assert not rekenen.live_rekenen(nu + timedelta(minutes=101), 10, nu)

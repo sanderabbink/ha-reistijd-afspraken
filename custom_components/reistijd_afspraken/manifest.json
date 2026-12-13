@@ -1,0 +1,25 @@
+{
+  "domain": "reistijd_afspraken",
+  "name": "Reistijd naar afspraken",
+  "after_dependencies": [
+    "calendar",
+    "frontend",
+    "person",
+    "weather",
+    "zone"
+  ],
+  "codeowners": [
+    "@sanderabbink"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/sanderabbink/ha-reistijd-afspraken",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/sanderabbink/ha-reistijd-afspraken/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

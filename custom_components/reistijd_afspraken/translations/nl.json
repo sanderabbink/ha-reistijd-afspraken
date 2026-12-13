@@ -1,0 +1,167 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "TomTom-sleutel",
+        "description": "Alleen TomTom heeft een sleutel nodig. PDOK (adressen), NDW (gemeten reistijden) en OpenStreetMap (flitsers) zijn open data.",
+        "data": {
+          "api_key": "TomTom API-sleutel"
+        },
+        "data_description": {
+          "api_key": "Gratis aan te maken op developer.tomtom.com. Wordt afgeschermd in de integratie bewaard en nooit getoond of gelogd."
+        }
+      },
+      "instellingen": {
+        "title": "Instellingen",
+        "description": "Welke agenda's, wie je bent en hoeveel marge je wilt.",
+        "data": {
+          "persoon": "Persoon",
+          "agendas": "Agenda's",
+          "werk_agendas": "Werkagenda's",
+          "geen_werk_entiteit": "Schakelaar 'Geen werk'",
+          "thuis_zone": "Thuis",
+          "marge": "Marge",
+          "marge_entiteit": "Marge uit entiteit",
+          "spitstijden": "Spitstijden",
+          "weer_entiteit": "Weer voor regenmarge",
+          "ndw": "NDW-reistijden gebruiken",
+          "flitsers": "Flitsers tonen",
+          "uitgesloten_titels": "Titels overslaan",
+          "dagen_vooruit": "Dagen vooruit",
+          "interval_minuten": "Bijwerken elke",
+          "ritten_importeren_van": "Ritten overnemen van"
+        },
+        "data_description": {
+          "persoon": "Binnen 2 uur voor een afspraak reken je vanaf de plek van deze persoon; ook voor het bijhouden van ritten.",
+          "agendas": "Afspraken met een tijd en een locatie uit deze agenda's.",
+          "werk_agendas": "Worden overgeslagen als de schakelaar 'Geen werk' aan staat.",
+          "geen_werk_entiteit": "Optioneel, bijvoorbeeld input_boolean.geen_werk.",
+          "thuis_zone": "Startpunt als je meer dan 2 uur voor de afspraak vertrekt. Adressen binnen 300 m worden overgeslagen.",
+          "marge": "Zoveel minuten voor de afspraak wil je er zijn.",
+          "marge_entiteit": "Optioneel: neemt de marge uit een input_number (bijv. input_number.reistijd_marge) en gaat dan voor.",
+          "spitstijden": "Op werkdagen, bijvoorbeeld 07:00-09:00, 16:00-18:30. Vertrek je dan, dan komt de verwachte vertraging × (spitsfactor − 1) erbij (max. 30 min).",
+          "weer_entiteit": "Optioneel. Met een uurverwachting: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min).",
+          "ndw": "In de 90 min voor aankomst de gemeten reistijden van NDW naast TomTom leggen; meet NDW meer, dan komt het verschil erbij (max. 45 min).",
+          "flitsers": "Vaste flitsers en trajectcontroles uit OpenStreetMap langs de route, voor de kaart.",
+          "uitgesloten_titels": "Komma-gescheiden, bijvoorbeeld: thuis werken, thuiswerken.",
+          "dagen_vooruit": "Hoe ver vooruit in de agenda's (max. 25 afspraken). Verder dan een week weg: eens per dag herberekend; verder dan 6 uur: eens per uur.",
+          "interval_minuten": "Hoe vaak de integratie kijkt. Dichtbij afspraken worden dan opnieuw bij TomTom opgevraagd.",
+          "ritten_importeren_van": "Optioneel en eenmalig: neem de ritten over uit het attribuut 'ritten' van een bestaande sensor (bijv. sensor.rit_ervaring)."
+        }
+      },
+      "reauth_confirm": {
+        "title": "TomTom-sleutel vernieuwen",
+        "description": "TomTom weigert de bewaarde sleutel. Vul een geldige sleutel in.",
+        "data": {
+          "api_key": "TomTom API-sleutel"
+        },
+        "data_description": {
+          "api_key": "Gratis aan te maken op developer.tomtom.com. Wordt afgeschermd in de integratie bewaard en nooit getoond of gelogd."
+        }
+      },
+      "reconfigure": {
+        "title": "TomTom-sleutel wijzigen",
+        "description": "Vervang de bewaarde TomTom-sleutel.",
+        "data": {
+          "api_key": "TomTom API-sleutel"
+        },
+        "data_description": {
+          "api_key": "Gratis aan te maken op developer.tomtom.com. Wordt afgeschermd in de integratie bewaard en nooit getoond of gelogd."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "TomTom weigert deze sleutel.",
+      "cannot_connect": "TomTom is niet bereikbaar. Probeer het later opnieuw.",
+      "geen_agendas": "Kies minstens één agenda.",
+      "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30."
+    },
+    "abort": {
+      "already_configured": "Voor deze persoon is de integratie al ingesteld.",
+      "reauth_successful": "De sleutel is vernieuwd.",
+      "reconfigure_successful": "De sleutel is gewijzigd."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Instellingen",
+        "data": {
+          "persoon": "Persoon",
+          "agendas": "Agenda's",
+          "werk_agendas": "Werkagenda's",
+          "geen_werk_entiteit": "Schakelaar 'Geen werk'",
+          "thuis_zone": "Thuis",
+          "marge": "Marge",
+          "marge_entiteit": "Marge uit entiteit",
+          "spitstijden": "Spitstijden",
+          "weer_entiteit": "Weer voor regenmarge",
+          "ndw": "NDW-reistijden gebruiken",
+          "flitsers": "Flitsers tonen",
+          "uitgesloten_titels": "Titels overslaan",
+          "dagen_vooruit": "Dagen vooruit",
+          "interval_minuten": "Bijwerken elke"
+        },
+        "data_description": {
+          "persoon": "Binnen 2 uur voor een afspraak reken je vanaf de plek van deze persoon; ook voor het bijhouden van ritten.",
+          "agendas": "Afspraken met een tijd en een locatie uit deze agenda's.",
+          "werk_agendas": "Worden overgeslagen als de schakelaar 'Geen werk' aan staat.",
+          "geen_werk_entiteit": "Optioneel, bijvoorbeeld input_boolean.geen_werk.",
+          "thuis_zone": "Startpunt als je meer dan 2 uur voor de afspraak vertrekt. Adressen binnen 300 m worden overgeslagen.",
+          "marge": "Zoveel minuten voor de afspraak wil je er zijn.",
+          "marge_entiteit": "Optioneel: neemt de marge uit een input_number (bijv. input_number.reistijd_marge) en gaat dan voor.",
+          "spitstijden": "Op werkdagen, bijvoorbeeld 07:00-09:00, 16:00-18:30. Vertrek je dan, dan komt de verwachte vertraging × (spitsfactor − 1) erbij (max. 30 min).",
+          "weer_entiteit": "Optioneel. Met een uurverwachting: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min).",
+          "ndw": "In de 90 min voor aankomst de gemeten reistijden van NDW naast TomTom leggen; meet NDW meer, dan komt het verschil erbij (max. 45 min).",
+          "flitsers": "Vaste flitsers en trajectcontroles uit OpenStreetMap langs de route, voor de kaart.",
+          "uitgesloten_titels": "Komma-gescheiden, bijvoorbeeld: thuis werken, thuiswerken.",
+          "dagen_vooruit": "Hoe ver vooruit in de agenda's (max. 25 afspraken). Verder dan een week weg: eens per dag herberekend; verder dan 6 uur: eens per uur.",
+          "interval_minuten": "Hoe vaak de integratie kijkt. Dichtbij afspraken worden dan opnieuw bij TomTom opgevraagd."
+        }
+      }
+    },
+    "error": {
+      "geen_agendas": "Kies minstens één agenda.",
+      "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "volgende_afspraak": {
+        "name": "Volgende afspraak",
+        "state_attributes": {
+          "afspraken": {
+            "name": "Afspraken"
+          },
+          "bijgewerkt": {
+            "name": "Bijgewerkt"
+          }
+        }
+      },
+      "vertrek": {
+        "name": "Vertrek volgende afspraak"
+      },
+      "rit_ervaring": {
+        "name": "Rit-ervaring",
+        "unit_of_measurement": "ritten",
+        "state_attributes": {
+          "spitsfactor": {
+            "name": "Spitsfactor"
+          },
+          "ritten": {
+            "name": "Ritten"
+          },
+          "lopende_rit": {
+            "name": "Lopende rit"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "herberekenen": {
+      "name": "Herberekenen",
+      "description": "Bereken de reistijd naar alle afspraken nu opnieuw, ook wat anders nog even bewaard zou blijven."
+    }
+  }
+}

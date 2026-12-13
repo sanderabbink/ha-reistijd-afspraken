@@ -1,0 +1,167 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "TomTom key",
+        "description": "Only TomTom needs a key. PDOK (addresses), NDW (measured travel times) and OpenStreetMap (speed cameras) are open data.",
+        "data": {
+          "api_key": "TomTom API key"
+        },
+        "data_description": {
+          "api_key": "Free at developer.tomtom.com. Stored privately in the integration; never shown or logged."
+        }
+      },
+      "instellingen": {
+        "title": "Settings",
+        "description": "Which calendars, who you are and how much margin you want.",
+        "data": {
+          "persoon": "Person",
+          "agendas": "Calendars",
+          "werk_agendas": "Work calendars",
+          "geen_werk_entiteit": "'No work' switch",
+          "thuis_zone": "Home",
+          "marge": "Margin",
+          "marge_entiteit": "Margin from entity",
+          "spitstijden": "Rush hours",
+          "weer_entiteit": "Weather for rain margin",
+          "ndw": "Use NDW travel times",
+          "flitsers": "Show speed cameras",
+          "uitgesloten_titels": "Skip titles",
+          "dagen_vooruit": "Days ahead",
+          "interval_minuten": "Update every",
+          "ritten_importeren_van": "Import trips from"
+        },
+        "data_description": {
+          "persoon": "Within 2 hours of an appointment the route starts at this person's location; also used to log trips.",
+          "agendas": "Appointments with a time and a location from these calendars.",
+          "werk_agendas": "Skipped while the 'No work' switch is on.",
+          "geen_werk_entiteit": "Optional, e.g. input_boolean.geen_werk.",
+          "thuis_zone": "Start point when you leave more than 2 hours before the appointment. Addresses within 300 m are skipped.",
+          "marge": "Arrive this many minutes before the appointment.",
+          "marge_entiteit": "Optional: take the margin from an input_number; it takes precedence.",
+          "spitstijden": "On weekdays, e.g. 07:00-09:00, 16:00-18:30. Departing then adds the expected delay × (rush factor − 1), max. 30 min.",
+          "weer_entiteit": "Optional. Hourly forecast: rain adds 15 % (3–15 min), snow or hail 30 % (5–25 min).",
+          "ndw": "In the 90 min before arrival, compare NDW measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min).",
+          "flitsers": "Fixed speed cameras and section controls from OpenStreetMap along the route, for the card.",
+          "uitgesloten_titels": "Comma separated, e.g.: thuis werken, thuiswerken.",
+          "dagen_vooruit": "How far ahead to look (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
+          "interval_minuten": "How often the integration checks. Nearby appointments are requested from TomTom again.",
+          "ritten_importeren_van": "Optional, once: take trips from the 'ritten' attribute of an existing sensor (e.g. sensor.rit_ervaring)."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew TomTom key",
+        "description": "TomTom rejects the stored key. Enter a valid key.",
+        "data": {
+          "api_key": "TomTom API key"
+        },
+        "data_description": {
+          "api_key": "Free at developer.tomtom.com. Stored privately in the integration; never shown or logged."
+        }
+      },
+      "reconfigure": {
+        "title": "Change TomTom key",
+        "description": "Replace the stored TomTom key.",
+        "data": {
+          "api_key": "TomTom API key"
+        },
+        "data_description": {
+          "api_key": "Free at developer.tomtom.com. Stored privately in the integration; never shown or logged."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "TomTom rejects this key.",
+      "cannot_connect": "TomTom cannot be reached. Try again later.",
+      "geen_agendas": "Choose at least one calendar.",
+      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30."
+    },
+    "abort": {
+      "already_configured": "Already set up for this person.",
+      "reauth_successful": "The key has been renewed.",
+      "reconfigure_successful": "The key has been changed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "persoon": "Person",
+          "agendas": "Calendars",
+          "werk_agendas": "Work calendars",
+          "geen_werk_entiteit": "'No work' switch",
+          "thuis_zone": "Home",
+          "marge": "Margin",
+          "marge_entiteit": "Margin from entity",
+          "spitstijden": "Rush hours",
+          "weer_entiteit": "Weather for rain margin",
+          "ndw": "Use NDW travel times",
+          "flitsers": "Show speed cameras",
+          "uitgesloten_titels": "Skip titles",
+          "dagen_vooruit": "Days ahead",
+          "interval_minuten": "Update every"
+        },
+        "data_description": {
+          "persoon": "Within 2 hours of an appointment the route starts at this person's location; also used to log trips.",
+          "agendas": "Appointments with a time and a location from these calendars.",
+          "werk_agendas": "Skipped while the 'No work' switch is on.",
+          "geen_werk_entiteit": "Optional, e.g. input_boolean.geen_werk.",
+          "thuis_zone": "Start point when you leave more than 2 hours before the appointment. Addresses within 300 m are skipped.",
+          "marge": "Arrive this many minutes before the appointment.",
+          "marge_entiteit": "Optional: take the margin from an input_number; it takes precedence.",
+          "spitstijden": "On weekdays, e.g. 07:00-09:00, 16:00-18:30. Departing then adds the expected delay × (rush factor − 1), max. 30 min.",
+          "weer_entiteit": "Optional. Hourly forecast: rain adds 15 % (3–15 min), snow or hail 30 % (5–25 min).",
+          "ndw": "In the 90 min before arrival, compare NDW measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min).",
+          "flitsers": "Fixed speed cameras and section controls from OpenStreetMap along the route, for the card.",
+          "uitgesloten_titels": "Comma separated, e.g.: thuis werken, thuiswerken.",
+          "dagen_vooruit": "How far ahead to look (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
+          "interval_minuten": "How often the integration checks. Nearby appointments are requested from TomTom again."
+        }
+      }
+    },
+    "error": {
+      "geen_agendas": "Choose at least one calendar.",
+      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "volgende_afspraak": {
+        "name": "Next appointment",
+        "state_attributes": {
+          "afspraken": {
+            "name": "Appointments"
+          },
+          "bijgewerkt": {
+            "name": "Updated"
+          }
+        }
+      },
+      "vertrek": {
+        "name": "Departure next appointment"
+      },
+      "rit_ervaring": {
+        "name": "Trip experience",
+        "unit_of_measurement": "trips",
+        "state_attributes": {
+          "spitsfactor": {
+            "name": "Rush factor"
+          },
+          "ritten": {
+            "name": "Trips"
+          },
+          "lopende_rit": {
+            "name": "Trip in progress"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "herberekenen": {
+      "name": "Recalculate",
+      "description": "Recalculate the travel time to all appointments now, including those that would otherwise be reused."
+    }
+  }
+}

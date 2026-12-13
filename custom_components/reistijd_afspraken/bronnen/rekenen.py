@@ -1,0 +1,265 @@
+"""Rekenregels, één-op-één overgenomen uit script.reistijden_afspraken.
+
+Alle functies zijn puur (geen netwerk, geen Home Assistant), zodat ze los te testen zijn.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Iterable, Mapping
+from datetime import datetime, timedelta
+from typing import Any
+
+from .tomtom import Route, grote_wegen
+
+LIVE_VENSTER_MIN = 90  # vanaf 90 min voor aankomst: verkeer van nu en NDW
+HUIDIGE_PLEK_UREN = 2  # binnen 2 uur: vertrekken vanaf je huidige plek
+DICHT_BIJ_HUIS_KM = 0.3
+STANDAARD_SPITSFACTOR = 2.0
+SPITS_MAX_EXTRA = 30
+NDW_MAX_EXTRA = 45
+REGEN_DREMPEL_MM = 0.3
+REGEN_FRACTIE, REGEN_MIN, REGEN_MAX = 0.15, 3, 15
+SNEEUW_FRACTIE, SNEEUW_MIN, SNEEUW_MAX = 0.30, 5, 25
+SNEEUW = {"snowy", "snowy-rainy", "hail"}
+BRON = "TomTom"
+
+Venster = tuple[int, int]  # minuten na middernacht, (begin, eind)
+
+
+def parse_spitstijden(tekst: str) -> list[Venster]:
+    """'07:00-09:00, 16:00-18:30' -> [(420, 540), (960, 1110)]."""
+    vensters: list[Venster] = []
+    for deel in re.split(r"[,;]", tekst or ""):
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*", deel)
+        if not m:
+            if deel.strip():
+                raise ValueError(f"Ongeldige spitstijd: {deel.strip()!r}")
+            continue
+        h1, m1, h2, m2 = map(int, m.groups())
+        if h1 > 23 or h2 > 23 or m1 > 59 or m2 > 59:
+            raise ValueError(f"Ongeldige spitstijd: {deel.strip()!r}")
+        begin, eind = h1 * 60 + m1, h2 * 60 + m2
+        if eind <= begin:
+            raise ValueError(f"Eindtijd ligt voor begintijd: {deel.strip()!r}")
+        vensters.append((begin, eind))
+    return vensters
+
+
+def is_spits(moment: datetime, vensters: Iterable[Venster]) -> bool:
+    """Werkdag en binnen een van de vensters (grenzen tellen mee)."""
+    if moment.weekday() >= 5:
+        return False
+    hm = moment.hour * 60 + moment.minute
+    return any(b <= hm <= e for b, e in vensters)
+
+
+def begrens_factor(factor: float | None) -> float:
+    """Spitsfactor tussen 1 en 3; onbekend -> 2."""
+    if factor is None:
+        return STANDAARD_SPITSFACTOR
+    return min(max(float(factor), 1.0), 3.0)
+
+
+def spits_extra(
+    minuten: int,
+    rustig: int,
+    vertrek_lokaal: datetime,
+    vensters: Iterable[Venster],
+    factor: float | None,
+) -> int:
+    """Verwachte vertraging × (spitsfactor − 1), max. 30 min, alleen in de spits."""
+    if not (is_spits(vertrek_lokaal, vensters) and rustig > 0 and minuten > rustig):
+        return 0
+    f = begrens_factor(factor)
+    return min(round((minuten - rustig) * (f - 1)), SPITS_MAX_EXTRA)
+
+
+def regen_extra(
+    verwachting: Iterable[Mapping[str, Any]],
+    vertrek: datetime,
+    aankomst: datetime,
+    minuten: int,
+    rustig: int,
+) -> int:
+    """Regenmarge op basis van een uurverwachting (weather.get_forecasts, hourly).
+
+    Kijkt van een uur voor vertrek tot aankomst. ≥ 0,3 mm/u of 'pouring': 15 % van de
+    rustige rijtijd (3–15 min). Sneeuw, natte sneeuw of hagel: 30 % (5–25 min).
+    """
+    if minuten <= 0:
+        return 0
+    regen = sneeuw = False
+    for uur in verwachting or []:
+        t = _als_datetime(uur.get("datetime"))
+        if t is None or not (vertrek - timedelta(hours=1) < t <= aankomst):
+            continue
+        try:
+            mm = float(uur.get("precipitation") or 0)
+        except (TypeError, ValueError):
+            mm = 0.0
+        if mm >= REGEN_DREMPEL_MM or uur.get("condition") == "pouring":
+            regen = True
+        if uur.get("condition") in SNEEUW:
+            sneeuw = True
+    basis = rustig if rustig > 0 else minuten
+    if sneeuw:
+        return min(max(math.ceil(basis * SNEEUW_FRACTIE), SNEEUW_MIN), SNEEUW_MAX)
+    if regen:
+        return min(max(math.ceil(basis * REGEN_FRACTIE), REGEN_MIN), REGEN_MAX)
+    return 0
+
+
+def _als_datetime(waarde: Any) -> datetime | None:
+    if isinstance(waarde, datetime):
+        return waarde
+    if not isinstance(waarde, str) or not waarde:
+        return None
+    try:
+        return datetime.fromisoformat(waarde.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def kandidaten(
+    agenda: Mapping[str, Mapping[str, Any]],
+    nu: datetime,
+    uitgesloten: Iterable[str],
+    maximum: int = 25,
+) -> list[dict[str, str]]:
+    """Afspraken met een tijd en een locatie, in de toekomst, zonder dubbele (titel+start)."""
+    weg = {t.strip().lower() for t in uitgesloten if t.strip()}
+    gezien: set[str] = set()
+    lijst: list[dict[str, str]] = []
+    for gegevens in agenda.values():
+        for e in (gegevens or {}).get("events", []) or []:
+            loc = str(e.get("location") or "").strip()
+            titel = str(e.get("summary") or "Afspraak").strip()
+            start = str(e.get("start") or "")
+            if not loc or "T" not in start or titel.lower() in weg:
+                continue
+            begin = _als_datetime(start)
+            if begin is None or begin <= nu:
+                continue
+            sleutel = titel + start
+            if sleutel in gezien:
+                continue
+            gezien.add(sleutel)
+            lijst.append({"titel": titel, "start": start, "locatie": loc})
+    lijst.sort(key=lambda x: _als_datetime(x["start"]) or nu)
+    return lijst[:maximum]
+
+
+def zoek_vorige(vorige: Iterable[Mapping[str, Any]], kandidaat: Mapping[str, str]) -> dict[str, Any] | None:
+    """Dezelfde afspraak (titel, start, locatie) uit de vorige uitkomst."""
+    for v in vorige or []:
+        if (
+            v.get("titel") == kandidaat["titel"]
+            and v.get("start") == kandidaat["start"]
+            and v.get("locatie") == kandidaat["locatie"]
+        ):
+            return dict(v)
+    return None
+
+
+def mag_hergebruiken(vorig: Mapping[str, Any] | None, nu: datetime) -> bool:
+    """Zuinig rekenen: > 7 dagen weg eens per dag, > 6 uur weg eens per uur."""
+    if not vorig or not vorig.get("berekend") or vorig.get("bron") != BRON:
+        return False
+    if not vorig.get("straten"):
+        return False
+    start = _als_datetime(vorig.get("start"))
+    berekend = _als_datetime(vorig.get("berekend"))
+    if start is None or berekend is None:
+        return False
+    tot_start, leeftijd = start - nu, nu - berekend
+    if tot_start > timedelta(days=7) and leeftijd < timedelta(hours=23, minutes=55):
+        return True
+    return tot_start > timedelta(hours=6) and leeftijd < timedelta(minutes=55)
+
+
+def live_rekenen(start: datetime, marge: int, nu: datetime) -> bool:
+    """In de 90 min voor aankomst: verkeer van nu (departAt=now) en NDW."""
+    return start - timedelta(minutes=marge) - nu <= timedelta(minutes=LIVE_VENSTER_MIN)
+
+
+def vanaf_huidige_plek(start: datetime, nu: datetime) -> bool:
+    """Binnen 2 uur vertrek je waar je nu bent, anders van huis."""
+    return start - nu < timedelta(hours=HUIDIGE_PLEK_UREN)
+
+
+def bouw_afspraak(
+    kandidaat: Mapping[str, str],
+    route: Route,
+    *,
+    nu: datetime,
+    marge: int,
+    van: tuple[float, float],
+    naar: Mapping[str, Any],
+    vensters: Iterable[Venster],
+    spitsfactor: float | None,
+    ndw: Mapping[str, Any] | None = None,
+    verwachting: Iterable[Mapping[str, Any]] | None = None,
+    tijdzone: Any = None,
+    vanaf_huis: bool | None = None,
+) -> dict[str, Any]:
+    """Eén afspraak in precies het formaat van het attribuut `afspraken` van nu."""
+    start = _als_datetime(kandidaat["start"])
+    assert start is not None
+    aankomst = start - timedelta(minutes=marge)
+
+    vertrek_tt = aankomst - timedelta(minutes=route.minuten)
+    spits = spits_extra(
+        route.minuten,
+        route.rustig,
+        vertrek_tt.astimezone(tijdzone) if tijdzone else vertrek_tt,
+        vensters,
+        spitsfactor,
+    )
+    ndw_extra = int((ndw or {}).get("extra", 0)) if (ndw or {}).get("ok") else 0
+    ndw_km = int((ndw or {}).get("km", 0)) if (ndw or {}).get("ok") else 0
+    extra = max(spits, ndw_extra)
+    regen = regen_extra(
+        verwachting or [],
+        aankomst - timedelta(minutes=route.minuten + extra),
+        aankomst,
+        route.minuten,
+        route.rustig,
+    )
+    totaal = route.minuten + extra + regen
+    return {
+        "titel": kandidaat["titel"],
+        "start": kandidaat["start"],
+        "locatie": kandidaat["locatie"],
+        "minuten": totaal,
+        "regen_extra": regen,
+        "minuten_tomtom": route.minuten,
+        "spits_extra": spits,
+        "ndw_extra": ndw_extra,
+        "ndw_km": ndw_km,
+        "minuten_rustig": route.rustig if route.rustig > 0 else None,
+        "berekend": nu.isoformat(),
+        "bron": BRON,
+        "voorspeld": True,
+        # Startpunt thuis? (Het oude script keek alleen naar "meer dan 2 uur van tevoren berekend".)
+        "vanaf_huis": (not vanaf_huidige_plek(start, nu)) if vanaf_huis is None else vanaf_huis,
+        "km": route.km,
+        "route": grote_wegen(route.wegen),
+        "marge": marge,
+        "van": {"lat": round(van[0], 5), "lon": round(van[1], 5)},
+        "naar": {"lat": round(float(naar["lat"]), 5), "lon": round(float(naar["lon"]), 5)},
+        "adres": naar.get("naam", ""),
+        "straten": list(route.wegen),
+        "aankomst": aankomst.isoformat(),
+        "vertrek": (aankomst - timedelta(minutes=totaal)).isoformat(),
+    }
+
+
+def volgende(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> dict[str, Any] | None:
+    """De eerstvolgende afspraak die nog niet begonnen is."""
+    for a in afspraken:
+        start = _als_datetime(a.get("start"))
+        if start is not None and start > nu:
+            return dict(a)
+    return None

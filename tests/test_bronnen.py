@@ -1,0 +1,175 @@
+import gzip
+import io
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from bronnen import ndw, osm, pdok, ritten, tomtom
+from bronnen.tomtom import Route
+
+TZ = ZoneInfo("Europe/Amsterdam")
+
+
+def test_pdok():
+    assert pdok.schoon_adres("Tellegenlaan 3, 6814 BT Arnhem, Nederland") == "Tellegenlaan 3, 6814 BT Arnhem"
+    data = {"response": {"docs": [{"weergavenaam": "Tellegenlaan 3, 6814BT Arnhem",
+                                   "centroide_ll": "POINT(5.90529 51.98962)"}]}}
+    assert pdok.lees_antwoord(data) == {"lat": 51.98962, "lon": 5.90529, "naam": "Tellegenlaan 3, 6814BT Arnhem"}
+    assert pdok.lees_antwoord({"response": {"docs": []}}) is None
+    assert pdok.lees_antwoord("onzin") is None
+
+
+TT = {
+    "routes": [{
+        "summary": {"travelTimeInSeconds": 1920, "noTrafficTravelTimeInSeconds": 1500, "lengthInMeters": 35512},
+        "legs": [{"points": [{"latitude": 51.96, "longitude": 6.27}, {"latitude": 51.97, "longitude": 6.2},
+                             {"latitude": 51.98, "longitude": 6.0}, {"latitude": 51.99, "longitude": 5.9}]}],
+        "guidance": {"instructions": [{"street": "Dorpsstraat"}, {"roadNumbers": ["N317"], "street": "x"},
+                                      {"roadNumbers": ["A18"]}, {"roadNumbers": ["A18"]}, {"roadNumbers": ["A12"]}]},
+        "progress": [{"pointIndex": 0, "travelTimeInSeconds": 0}, {"pointIndex": 2, "travelTimeInSeconds": 1000},
+                     {"pointIndex": 3, "travelTimeInSeconds": 1920}],
+        "sections": [{"sectionType": "TRAFFIC", "startPointIndex": 1, "endPointIndex": 2, "simpleCategory": "JAM",
+                      "magnitudeOfDelay": 2, "delayInSeconds": 240}, {"sectionType": "TRAVEL_MODE"}],
+    }]
+}
+
+
+def test_tomtom_lezen():
+    r = tomtom.lees_route(TT)
+    assert (r.minuten, r.rustig, r.km) == (32, 25, 35.5)
+    assert r.wegen == ["Dorpsstraat", "N317", "A18", "A12"]
+    assert tomtom.grote_wegen(r.wegen) == "A18; A12"
+    assert tomtom.grote_wegen(["Dorpsstraat", "N317", "N316"]) == "N317; N316"
+    assert r.secties == [{"van": 1, "tot": 2, "soort": "JAM", "vertraging": 240, "niveau": 2, "snelheid": None}]
+    assert r.tijd_bij_index(1) == 500
+    assert r.tijd_bij_index(3) == 1920
+    assert tomtom.lees_route({"routes": []}) is None
+
+
+async def test_tomtom_sleutel_lekt_niet(aiohttp_server_fixture):
+    import aiohttp
+
+    server_url, monkey = aiohttp_server_fixture
+    geheim = "GEHEIM-SLEUTEL-1234567890"
+    async with aiohttp.ClientSession() as s:
+        monkey.setattr(tomtom, "ROUTE_URL", server_url + "/403/{van}:{naar}/json")
+        try:
+            await tomtom.bereken_route(s, geheim, (52, 6), (52.1, 6.1))
+        except tomtom.TomTomSleutelFout as e:
+            assert geheim not in str(e) and e.status == 403
+        else:
+            raise AssertionError("verwachtte TomTomSleutelFout")
+        monkey.setattr(tomtom, "ROUTE_URL", "http://127.0.0.1:9/{van}:{naar}/json")  # niemand luistert
+        try:
+            await tomtom.bereken_route(s, geheim, (52, 6), (52.1, 6.1), timeout=3)
+        except tomtom.TomTomFout as e:
+            assert geheim not in str(e) and e.__cause__ is None and e.__suppress_context__
+        monkey.setattr(tomtom, "ROUTE_URL", server_url + "/ok/{van}:{naar}/json")
+        r = await tomtom.bereken_route(s, geheim, (52, 6), (52.1, 6.1),
+                                       aankomst=datetime(2026, 12, 18, 16, 50, tzinfo=TZ))
+        assert r.minuten == 32
+
+
+MEETLOCATIES = b"""<?xml version="1.0"?><d2LogicalModel xmlns="http://datex2.eu/schema/2/2_0"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><payloadPublication><measurementSiteTable>
+<measurementSiteRecord id="RT1"><measurementSpecificCharacteristics><measurementSpecificCharacteristics>
+<specificMeasurementValueType>travelTimeInformation</specificMeasurementValueType></measurementSpecificCharacteristics>
+</measurementSpecificCharacteristics><measurementSiteLocation xsi:type="ItineraryByIndexedLocations">
+<locationContainedInItinerary index="0"><location><supplementaryPositionalDescription><affectedCarriagewayAndLanes>
+<lengthAffected>700</lengthAffected></affectedCarriagewayAndLanes></supplementaryPositionalDescription>
+<linearExtension><linearByCoordinatesExtension>
+<linearCoordinatesStartPoint><pointCoordinates><latitude>52.000</latitude><longitude>6.000</longitude></pointCoordinates></linearCoordinatesStartPoint>
+<linearCoordinatesEndPoint><pointCoordinates><latitude>52.000</latitude><longitude>6.010</longitude></pointCoordinates></linearCoordinatesEndPoint>
+</linearByCoordinatesExtension></linearExtension></location></locationContainedInItinerary>
+<locationContainedInItinerary index="1"><location><supplementaryPositionalDescription><affectedCarriagewayAndLanes>
+<lengthAffected>680</lengthAffected></affectedCarriagewayAndLanes></supplementaryPositionalDescription>
+<linearExtension><linearByCoordinatesExtension>
+<linearCoordinatesStartPoint><pointCoordinates><latitude>52.000</latitude><longitude>6.010</longitude></pointCoordinates></linearCoordinatesStartPoint>
+<linearCoordinatesEndPoint><pointCoordinates><latitude>52.000</latitude><longitude>6.020</longitude></pointCoordinates></linearCoordinatesEndPoint>
+</linearByCoordinatesExtension></linearExtension></location></locationContainedInItinerary>
+</measurementSiteLocation></measurementSiteRecord>
+<measurementSiteRecord id="LUS1"><measurementSpecificCharacteristics><measurementSpecificCharacteristics>
+<specificMeasurementValueType>trafficSpeed</specificMeasurementValueType></measurementSpecificCharacteristics>
+</measurementSpecificCharacteristics></measurementSiteRecord>
+</measurementSiteTable></payloadPublication></d2LogicalModel>"""
+
+REISTIJDEN = b"""<?xml version="1.0"?><d2LogicalModel xmlns="http://datex2.eu/schema/2/2_0"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><payloadPublication>
+<siteMeasurements><measurementSiteReference id="RT1"/><measuredValue index="1"><measuredValue>
+<basicData xsi:type="TravelTimeData"><travelTime><duration>150.0</duration></travelTime></basicData>
+<measuredValueExtension><measuredValueExtended><basicDataReferenceValue><travelTimeData><travelTime>
+<duration>60.0</duration></travelTime></travelTimeData></basicDataReferenceValue></measuredValueExtended>
+</measuredValueExtension></measuredValue></measuredValue></siteMeasurements>
+<siteMeasurements><measurementSiteReference id="KAPOT"/><measuredValue index="1"><measuredValue>
+<basicData xsi:type="TravelTimeData"><travelTime><duration>-1</duration></travelTime></basicData></measuredValue>
+</measuredValue></siteMeasurements></payloadPublication></d2LogicalModel>"""
+
+
+def test_ndw_lezen_en_vergelijken(tmp_path):
+    pad = tmp_path / "m.xml.gz"
+    pad.write_bytes(gzip.compress(MEETLOCATIES))
+    trajecten = ndw.lees_gz(pad, ndw.lees_meetlocaties, (52.0, 6.0), 200)
+    assert set(trajecten) == {"RT1"}
+    assert trajecten["RT1"] == (52.0, 6.0, 52.0, 6.02, 1380.0)  # begin eerste, eind laatste, lengtes opgeteld
+    assert ndw.lees_meetlocaties(io.BytesIO(MEETLOCATIES), (53.5, 6.0), 100) == {}  # buiten straal
+
+    tijden = ndw.lees_reistijden(io.BytesIO(REISTIJDEN))
+    assert tijden == {"RT1": 150.0}  # gemeten, niet de referentiewaarde; -1 valt weg
+
+    # Rechte route oost-west over het traject, 1 punt per ± 69 m, TomTom 5 s per punt.
+    punten = [(52.0, 5.99 + i * 0.001) for i in range(41)]
+    route = Route(4, 3, 2.8, ["A1"], punten, [(i, i * 5) for i in range(41)])
+    v = ndw.vergelijk(route, trajecten, tijden)
+    assert v["ok"] and v["km"] == 1
+    assert v["stukken"][0]["van"] == 10 and v["stukken"][0]["tot"] == 30
+    assert v["stukken"][0]["tomtom"] == 100
+    assert v["extra"] == 1  # 150 − 100 = 50 s -> 1 min (naar boven)
+
+    terug = Route(4, 3, 2.8, ["A1"], list(reversed(punten)), [(i, i * 5) for i in range(41)])
+    assert not ndw.vergelijk(terug, trajecten, tijden)["ok"]  # andere rijrichting telt niet
+
+    assert ndw.trajecten_uit_lijst(ndw.trajecten_als_lijst(trajecten)) == trajecten
+
+
+def test_ndw_extra_begrensd():
+    punten = [(52.0, 5.99 + i * 0.001) for i in range(41)]
+    route = Route(4, 3, 2.8, ["A1"], punten, [(i, i * 5) for i in range(41)])
+    trajecten = {"RT1": (52.0, 6.0, 52.0, 6.02, 1380.0)}
+    assert ndw.vergelijk(route, trajecten, {"RT1": 9999.0})["extra"] == 45
+
+
+def test_flitsers():
+    data = {"elements": [
+        {"type": "node", "lat": 52.0, "lon": 6.005, "tags": {"highway": "speed_camera", "maxspeed": "80"}},
+        {"type": "relation", "center": {"lat": 52.5, "lon": 6.0}, "tags": {"enforcement": "average_speed"}},
+        {"type": "node", "tags": {}},
+    ]}
+    f = osm.lees_flitsers(data)
+    assert f == [{"lat": 52.0, "lon": 6.005, "soort": "flitser", "max": "80"},
+                 {"lat": 52.5, "lon": 6.0, "soort": "traject", "max": None}]
+    punten = [(52.0, 5.99 + i * 0.001) for i in range(41)]
+    langs = osm.langs_route(f, punten)
+    assert len(langs) == 1 and langs[0]["index"] == 15
+
+
+def test_ritten():
+    vensters = [(420, 540), (960, 1110)]
+    nu = datetime(2026, 12, 10, 7, 59, tzinfo=TZ)
+    afspraak = {"titel": "Werk", "vanaf_huis": True, "vertrek": (nu + timedelta(minutes=10)).isoformat(),
+                "naar": {"lat": 52.0, "lon": 5.9}, "minuten": 47, "minuten_tomtom": 47, "minuten_rustig": 32,
+                "km": 53.4, "spits_extra": 11, "ndw_extra": 0}
+    assert ritten.rit_voor_vertrek([afspraak], nu)["titel"] == "Werk"
+    assert ritten.rit_voor_vertrek([afspraak], nu + timedelta(hours=1)) is None
+    assert ritten.rit_voor_vertrek([{**afspraak, "vanaf_huis": False}], nu) is None
+
+    rit = ritten.maak_rit(afspraak, nu, nu + timedelta(minutes=62), vensters)
+    # Zelfde rit als in sensor.rit_ervaring op 10-12-2026.
+    assert rit == {"datum": "2026-12-10", "vertrek": "07:59", "spits": True, "km": 53.4, "rustig": 32,
+                   "tomtom": 47, "werkelijk": 62, "spits_extra": 11, "ndw_extra": 0, "voorspeld": 47}
+    assert ritten.maak_rit(afspraak, nu, nu + timedelta(minutes=5), vensters) is None  # te snel
+    assert ritten.maak_rit(afspraak, nu, nu + timedelta(hours=3), vensters) is None  # te lang
+
+    assert ritten.spitsfactor([rit]) is None  # te weinig ritten -> integratie rekent met 2
+    assert ritten.spitsfactor([rit, rit, rit]) == 2.0  # (62-32)/(47-32)
+    rustig = {**rit, "werkelijk": 40}
+    assert ritten.spitsfactor([rustig] * 3) == 1.0  # (40-32)/15 = 0,53 -> minimaal 1
+    assert ritten.spitsfactor([{**rit, "spits": False}] * 5) is None

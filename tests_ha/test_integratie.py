@@ -1,0 +1,189 @@
+from datetime import timedelta
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant, ServiceResponse, SupportsResponse
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
+
+from custom_components.reistijd_afspraken.bronnen.tomtom import Route, TomTomSleutelFout
+from custom_components.reistijd_afspraken.const import DOMAIN, EVENT_RIT_GELOGD
+
+SLEUTEL = "GEHEIM-TOMTOM-SLEUTEL-123456"
+THUIS = (52.0907, 5.1214)
+NAAR = {"lat": 51.98962, "lon": 5.90529, "naam": "Tellegenlaan 3, 6814BT Arnhem"}
+CC = "custom_components.reistijd_afspraken"
+
+OPTIES = {
+    "persoon": "person.sander",
+    "agendas": ["calendar.prive"],
+    "werk_agendas": ["calendar.werk"],
+    "geen_werk_entiteit": "input_boolean.geen_werk",
+    "thuis_zone": "zone.home",
+    "marge": 10,
+    "spitstijden": "07:00-09:00, 16:00-18:30",
+    "ndw": True,
+    "flitsers": True,
+    "uitgesloten_titels": "thuis werken, thuiswerken",
+    "dagen_vooruit": 31,
+    "interval_minuten": 10,
+}
+
+
+def _route(minuten=32, rustig=25):
+    punten = [(THUIS[0] + i * 0.001, THUIS[1] - i * 0.01) for i in range(37)]
+    return Route(minuten, rustig, 35.5, ["Dorpsstraat", "N317", "A18", "A12"], punten,
+                 [(i, i * minuten * 60 // 36) for i in range(37)],
+                 [{"van": 3, "tot": 9, "soort": "JAM", "vertraging": 120, "niveau": 2, "snelheid": 40}])
+
+
+@pytest.fixture
+async def basis(hass: HomeAssistant, freezer):
+    # Maandag 14-12-2026 12:00; de afspraak is woensdag 17:00 (vertrek in de avondspits).
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-14T12:00:00+01:00")
+    hass.config.latitude, hass.config.longitude = THUIS
+    hass.states.async_set("zone.home", "0", {"latitude": THUIS[0], "longitude": THUIS[1], "radius": 100})
+    hass.states.async_set("person.sander", "home", {"latitude": THUIS[0], "longitude": THUIS[1]})
+    hass.states.async_set("calendar.prive", "off")
+    hass.states.async_set("calendar.werk", "off")
+    hass.states.async_set("input_boolean.geen_werk", "on")
+    start = (dt_util.now() + timedelta(days=2)).replace(hour=17, minute=0, second=0, microsecond=0)
+    aangeroepen = []
+
+    async def get_events(call) -> ServiceResponse:
+        aangeroepen.append(list(call.data["entity_id"]))
+        return {
+            "calendar.prive": {"events": [
+                {"summary": "Kerstdiner", "start": start.isoformat(), "end": start.isoformat(),
+                 "location": "Tellegenlaan 3, 6814 BT Arnhem, Nederland"},
+                {"summary": "Thuiswerken", "start": start.isoformat(), "end": start.isoformat(), "location": "Thuis"},
+            ]},
+        }
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    return {"start": start, "agenda_aanroepen": aangeroepen}
+
+
+async def _installeer(hass, opties=OPTIES, route=None):
+    entry = MockConfigEntry(domain=DOMAIN, title="Reistijd naar afspraken (Sander)", data={"api_key": SLEUTEL},
+                            options=opties, unique_id=opties["persoon"])
+    entry.add_to_hass(hass)
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=route or _route())) as tt,
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)) as pdok,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry, tt, pdok
+
+
+async def test_config_flow(hass: HomeAssistant, basis):
+    res = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert res["type"] is FlowResultType.FORM and res["step_id"] == "user"
+    with patch(f"{CC}.config_flow.tomtom.bereken_route", AsyncMock(side_effect=TomTomSleutelFout("nee", 403))):
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], {"api_key": "fout"})
+    assert res["errors"] == {"base": "invalid_auth"}
+    with patch(f"{CC}.config_flow.tomtom.bereken_route", AsyncMock(return_value=_route())):
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], {"api_key": f" {SLEUTEL} "})
+    assert res["step_id"] == "instellingen"
+    fout = {**OPTIES, "spitstijden": "spits"}
+    res = await hass.config_entries.flow.async_configure(res["flow_id"], fout)
+    assert res["errors"] == {"spitstijden": "spitstijden"}
+    with patch(f"{CC}.async_setup_entry", return_value=True):
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], OPTIES)
+    assert res["type"] is FlowResultType.CREATE_ENTRY
+    assert res["data"] == {"api_key": SLEUTEL}
+    assert res["options"]["agendas"] == ["calendar.prive"]
+
+
+async def test_sensor_zelfde_attributen_en_geen_sleutel(hass: HomeAssistant, basis):
+    entry, tt, pdok = await _installeer(hass)
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    assert st is not None, [s.entity_id for s in hass.states.async_all("sensor")]
+    assert st.state == "39"  # 32 + spits 7 (factor 2), net als nu
+    (a,) = st.attributes["afspraken"]  # 'Thuiswerken' overgeslagen
+    assert a["titel"] == "Kerstdiner" and a["spits_extra"] == 7 and a["route"] == "A18; A12"
+    assert a["adres"] == NAAR["naam"] and a["vanaf_huis"] is True
+    # Werkagenda niet gelezen, want 'geen werk' staat aan.
+    assert basis["agenda_aanroepen"][0] == ["calendar.prive"]
+    # arriveAt = start − marge
+    assert tt.call_args.kwargs["aankomst"] == basis["start"] - timedelta(minutes=10)
+    pdok.assert_called_once()
+    assert hass.states.get("sensor.reistijd_vertrek").state != "unknown"
+    for s in hass.states.async_all():
+        assert SLEUTEL not in str(s.attributes) and SLEUTEL not in s.state
+
+
+async def test_zuinig_hergebruik_en_herberekenen(hass: HomeAssistant, basis):
+    entry, tt, pdok = await _installeer(hass)
+    c = entry.runtime_data
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(40))) as tt2,
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)) as pdok2,
+    ):
+        await c.async_refresh()
+        tt2.assert_not_called()  # afspraak > 6 uur weg en < 55 min geleden berekend
+        await hass.services.async_call(DOMAIN, "herberekenen", blocking=True)
+        tt2.assert_called_once()
+        pdok2.assert_not_called()  # adres onthouden
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").state == "55"  # 40 + spits (40 − 25) × 1
+
+
+async def test_reauth_bij_ongeldige_sleutel(hass: HomeAssistant, basis):
+    entry, _, _ = await _installeer(hass)
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(side_effect=TomTomSleutelFout("nee", 403))),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        await hass.services.async_call(DOMAIN, "herberekenen", blocking=True)
+        await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress()
+    assert any(f["context"]["source"] == "reauth" for f in flows)
+
+
+async def test_websocket_route(hass: HomeAssistant, basis, hass_ws_client):
+    await _installeer(hass)
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"]})
+    res = await ws.receive_json()
+    assert res["success"], res
+    assert len(res["result"]["punten"]) == 37
+    assert res["result"]["secties"][0]["soort"] == "JAM"
+    assert res["result"]["afspraak"]["minuten"] == 39
+    await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": "x", "start": a["start"]})
+    assert not (await ws.receive_json())["success"]
+
+
+async def test_kaart_wordt_geserveerd(hass: HomeAssistant, basis, hass_client):
+    await _installeer(hass)
+    client = await hass_client()
+    resp = await client.get("/reistijd_afspraken/reistijd-afspraken-card.js")
+    assert resp.status == 200
+    assert "reistijd-afspraken-card" in await resp.text()
+
+
+async def test_rit_wordt_gelogd(hass: HomeAssistant, basis, freezer):
+    # Afspraak over ± 60 min: vertrek ± nu.
+    freezer.move_to(basis["start"] - timedelta(minutes=50))
+    opties = {**OPTIES, "ritten_importeren_van": "sensor.rit_ervaring"}
+    hass.states.async_set("sensor.rit_ervaring", "1", {"ritten": [{"datum": "2026-12-10", "vertrek": "07:59",
+        "spits": True, "km": 53.4, "rustig": 32, "tomtom": 47, "werkelijk": 62}]})
+    entry, _, _ = await _installeer(hass, opties, _route(40, 30))
+    rit_sensor = "sensor.reistijd_rit_ervaring"
+    assert hass.states.get(rit_sensor).state == "1"  # overgenomen
+    events = async_capture_events(hass, EVENT_RIT_GELOGD)
+
+    hass.states.async_set("person.sander", "not_home", {"latitude": THUIS[0] + 0.01, "longitude": THUIS[1]})
+    await hass.async_block_till_done()
+    assert hass.states.get(rit_sensor).attributes["lopende_rit"] == "Kerstdiner"
+    freezer.tick(timedelta(minutes=45))
+    hass.states.async_set("person.sander", "not_home", {"latitude": NAAR["lat"] + 0.002, "longitude": NAAR["lon"]})
+    await hass.async_block_till_done()
+
+    assert len(events) == 1 and events[0].data["werkelijk"] == 45
+    st = hass.states.get(rit_sensor)
+    assert st.state == "2" and st.attributes["lopende_rit"] is None

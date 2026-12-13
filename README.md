@@ -1,0 +1,114 @@
+# Reistijd naar afspraken
+
+Home Assistant-integratie die voor elke afspraak met een locatie in je agenda's uitrekent
+**hoe lang je rijdt en wanneer je weg moet**, met het verwachte verkeer. Gemaakt voor
+Nederland: adressen via PDOK, gemeten reistijden van NDW, flitsers uit OpenStreetMap.
+Alleen TomTom heeft een (gratis) sleutel nodig.
+
+*English summary at the bottom.*
+
+## Wat het doet
+
+- Leest de afspraken van de komende 31 dagen (max. 25) die een tijd en een locatie hebben.
+- Zoekt het adres op bij de **PDOK Locatieserver** (open data, adressen worden 30 dagen onthouden).
+- Vraagt de rijtijd bij **TomTom** zo dat je *marge* minuten (standaard 10) vóór de afspraak
+  aankomt (`arriveAt`). In de 90 minuten voor aankomst rekent hij met het verkeer van nu.
+- **Spitsmarge**: vertrek je op een werkdag in de spits (standaard 07:00–09:00 en 16:00–18:30),
+  dan komt de verwachte vertraging × (spitsfactor − 1) erbij, max. 30 min.
+- **Ritten leren**: vertrek je van huis rond de vertrektijd van een afspraak, dan meet de
+  integratie hoe lang je er echt over doet. Uit je eigen spitsritten leert hij de spitsfactor
+  (mediaan van de laatste 10, tussen 1 en 3; tot 3 ritten bekend zijn geldt 2).
+- **NDW**: in de 90 minuten voor aankomst legt hij de gemeten reistijden van NDW naast de
+  TomTom-tijd voor dezelfde stukken route. Meet NDW meer, dan komt het verschil erbij (max. 45 min).
+  Het grootste van spitsmarge en NDW-extra telt.
+- **Regenmarge** (optioneel, met een weer-entiteit met uurverwachting): bij ≥ 0,3 mm regen per uur
+  rond de rit 15 % van de rustige rijtijd (3–15 min), bij sneeuw of hagel 30 % (5–25 min).
+- **Zuinig**: afspraken verder dan 6 uur weg worden eens per uur opnieuw berekend, verder dan een
+  week eens per dag. Lukt een berekening niet, dan blijft de vorige uitkomst staan.
+- Startpunt: binnen 2 uur voor de afspraak je huidige plek, anders thuis. Adressen binnen 300 m van
+  huis worden overgeslagen.
+
+## Entiteiten
+
+| Entiteit | Inhoud |
+|---|---|
+| `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut **`afspraken`** met precies dezelfde velden als de oude `sensor.reistijd_volgende_afspraak` (titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km, regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, bron, berekend, voorspeld) en `bijgewerkt`. |
+| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak. |
+| `sensor.reistijd_rit_ervaring` | Aantal gelogde ritten; attributen `ritten` en `spitsfactor` (zoals de oude `sensor.rit_ervaring`). |
+
+Bij elke gelogde rit komt er een event `reistijd_afspraken_rit_gelogd`.
+Dienst: `reistijd_afspraken.herberekenen` rekent alles meteen opnieuw uit.
+
+## Kaart
+
+De integratie levert zelf een dashboardkaart mee; je hoeft niets apart te installeren.
+
+```yaml
+type: custom:reistijd-afspraken-card
+entity: sensor.reistijd_volgende_afspraak
+# hs_route: true     # toon de afspraak uit window.__hsRoute (voor een browser_mod-popup)
+# kaart_hoogte: 340
+# lijst: true
+```
+
+De kaart toont vertrek, rijtijd (met spits-, NDW- en regenmarge), aankomst (live als je onderweg
+bent), de wegen, de route op de kaart met de drukke stukken in kleur, de NDW-stukken en flitsers.
+De routelijn komt van de integratie zelf (websocket); de kaart kent de TomTom-sleutel niet en
+gebruikt geen externe routeplanner. Als achtergrond gebruikt hij de kaart van Home Assistant
+zelf, en anders OpenFreeMap.
+
+## Installeren
+
+1. Marketplace → **Toevoegen via link** → `https://github.com/sanderabbink/ha-reistijd-afspraken`
+   (of in HACS als *custom repository*, categorie *Integration*).
+2. Herstart Home Assistant.
+3. Instellingen → Apparaten en diensten → **Integratie toevoegen** → *Reistijd naar afspraken*.
+4. Vul je TomTom-sleutel in (aan te maken op developer.tomtom.com). Die wordt getest en
+   daarna afgeschermd bewaard; je kunt hem later wijzigen via *Opnieuw configureren*.
+5. Kies persoon, agenda's, (optioneel) werkagenda's met een schakelaar "geen werk", marge,
+   spitstijden en een weer-entiteit.
+
+## Overstappen vanaf scripts en automations
+
+De integratie raakt je bestaande opzet niet aan. Zo stap je over wanneer je wilt:
+
+1. Installeer de integratie en kies bij het instellen **Ritten overnemen van** →
+   `sensor.rit_ervaring`, zodat de geleerde ritten meekomen.
+2. Vergelijk een paar dagen de nieuwe sensor met `sensor.reistijd_volgende_afspraak`.
+3. Schakel daarna uit: het script `reistijden_afspraken` (en wat het aanroept), de automations
+   *NDW reistijden ophalen*, *NDW – wegwerkzaamheden en meldingen ophalen*,
+   *Flitsers (OpenStreetMap) wekelijks ophalen* en *Ritten naar afspraken bijhouden*.
+4. Zolang de oude `sensor.reistijd_volgende_afspraak` bestaat, heet de nieuwe
+   `sensor.reistijd_volgende_afspraak_2`. Verwijder de oude template-sensor en hernoem de nieuwe
+   naar `sensor.reistijd_volgende_afspraak`. Dan blijven automations en kaarten die die naam
+   gebruiken gewoon werken, want de attributen zijn gelijk.
+5. Gebruik in de routepopup de nieuwe kaart met `hs_route: true`; de TomTom-sleutel in
+   `input_text.tomtom_api_key` is dan niet meer nodig in de browser.
+
+## Privacy
+
+- De TomTom-sleutel staat alleen in de config entry, verschijnt niet in de status, de
+  diagnose of de logboeken.
+- Naar TomTom gaan begin- en eindpunt van de ritten; naar PDOK alleen het adres uit je agenda.
+  NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
+
+## Bekend in versie 0.1
+
+- NDW-meldingen (Melvin, wegwerkzaamheden) staan nog niet op de kaart.
+- Ritten worden herkend via de locatie van de persoon (zone-wissel "thuis" → weg en binnen 1 km
+  van het adres).
+
+---
+
+## English
+
+Custom integration that computes the driving time with expected traffic to every calendar
+appointment that has a location, and when to leave. Built for the Netherlands (PDOK geocoding,
+NDW measured travel times, OpenStreetMap speed cameras); only TomTom needs a (free) API key.
+Adds rush-hour, NDW and rain margins, learns a rush-hour factor from your own trips, and ships a
+Lovelace card (`custom:reistijd-afspraken-card`). Install via the Marketplace or HACS as a custom
+repository (category *Integration*), then add the integration in the UI.
+
+## Licentie
+
+MIT

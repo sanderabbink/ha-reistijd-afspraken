@@ -1,0 +1,43 @@
+"""Constanten voor Reistijd naar afspraken."""
+
+from __future__ import annotations
+
+DOMAIN = "reistijd_afspraken"
+NAAM = "Reistijd naar afspraken"
+
+# Config entry (data): alleen wat bij het instellen hoort en geheim is.
+CONF_API_KEY = "api_key"
+
+# Options: alles wat je later wilt kunnen aanpassen.
+CONF_AGENDAS = "agendas"
+CONF_WERK_AGENDAS = "werk_agendas"
+CONF_GEEN_WERK = "geen_werk_entiteit"
+CONF_PERSOON = "persoon"
+CONF_THUIS = "thuis_zone"
+CONF_MARGE = "marge"
+CONF_MARGE_ENTITEIT = "marge_entiteit"
+CONF_SPITSTIJDEN = "spitstijden"
+CONF_WEER = "weer_entiteit"
+CONF_NDW = "ndw"
+CONF_FLITSERS = "flitsers"
+CONF_UITSLUITEN = "uitgesloten_titels"
+CONF_DAGEN = "dagen_vooruit"
+CONF_INTERVAL = "interval_minuten"
+CONF_RITTEN_IMPORT = "ritten_importeren_van"
+
+STANDAARD_MARGE = 10
+STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"
+STANDAARD_UITSLUITEN = "thuis werken, thuiswerken"
+STANDAARD_DAGEN = 31
+STANDAARD_INTERVAL = 10
+MAX_AFSPRAKEN = 25
+
+# Ritten leren
+RIT_TIMEOUT_UUR = 3
+RIT_VENSTER_MIN = 30
+RITTEN_BEWAREN = 50
+
+EVENT_RIT_GELOGD = f"{DOMAIN}_rit_gelogd"
+SERVICE_HERBEREKENEN = "herberekenen"
+
+KAART_URL = f"/{DOMAIN}/reistijd-afspraken-card.js"

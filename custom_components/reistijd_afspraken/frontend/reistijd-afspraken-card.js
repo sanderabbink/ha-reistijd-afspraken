@@ -1,0 +1,372 @@
+/*
+ * Reistijd naar afspraken – kaart (custom:reistijd-afspraken-card)
+ *
+ * Toont de afspraken van de sensor met rijtijd, vertrek en route. De routelijn, drukte,
+ * NDW-stukken en flitsers komen via de websocket van de integratie: de kaart kent de
+ * TomTom-sleutel niet en gebruikt geen externe routeplanner.
+ *
+ * Opties:
+ *   entity:        sensor met het attribuut `afspraken` (verplicht)
+ *   hs_route:      true = toon de afspraak uit window.__hsRoute (zoals de oude popup pp_route)
+ *   kaart_hoogte:  hoogte van de kaart in px (standaard 340)
+ *   lijst:         false = geen lijst met afspraken tonen
+ */
+
+const VERSIE = "0.1.0";
+const DOMEIN = "reistijd_afspraken";
+const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
+const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
+const MAPLIBRE_CSS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css";
+
+const hm = (d) => new Date(d).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+const dag = (d) => {
+  const x = new Date(d), n = new Date(), m = new Date(Date.now() + 864e5);
+  if (x.toDateString() === n.toDateString()) return "vandaag";
+  if (x.toDateString() === m.toDateString()) return "morgen";
+  return x.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
+};
+const nl = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const drukte = (a) => {
+  const n = a.minuten_rustig, x = n ? a.minuten - n : 0, f = n ? x / n : 0;
+  if (!n) return null;
+  if (x >= 25 || f >= 0.6) return { k: KLEUR[3], t: "Erg druk", x };
+  if (x >= 10 || f >= 0.25) return { k: KLEUR[2], t: "Druk", x };
+  if (x >= 3) return { k: KLEUR[1], t: "Iets drukker", x };
+  return { k: "#7fb38f", t: "Rustig", x };
+};
+
+let maplibreBelofte = null;
+function laadMaplibre() {
+  if (window.maplibregl) return Promise.resolve(window.maplibregl);
+  if (!maplibreBelofte) {
+    maplibreBelofte = new Promise((ok, fout) => {
+      const s = document.createElement("script");
+      s.src = MAPLIBRE_JS;
+      s.onload = () => (window.maplibregl ? ok(window.maplibregl) : fout(new Error("geen maplibre")));
+      s.onerror = () => { maplibreBelofte = null; fout(new Error("maplibre niet te laden")); };
+      document.head.appendChild(s);
+    });
+  }
+  return maplibreBelofte;
+}
+
+class ReistijdAfsprakenCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._keuze = null;
+    this._details = {};
+    this._live = null;
+    this._kaart = null;
+    this._kaartSleutel = null;
+  }
+
+  static getStubConfig(hass) {
+    const e = Object.keys(hass.states).find((k) => k.startsWith("sensor.") && Array.isArray(hass.states[k].attributes.afspraken));
+    return { entity: e || "sensor.reistijd_volgende_afspraak" };
+  }
+
+  setConfig(config) {
+    if (!config || !config.entity) throw new Error("Kies een entity (de sensor met het attribuut 'afspraken').");
+    this._config = { kaart_hoogte: 340, lijst: true, hs_route: false, ...config };
+    this._tekenBasis();
+  }
+
+  getCardSize() { return 7; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: 7, min_rows: 5 }; }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._bijwerken();
+  }
+
+  connectedCallback() {
+    this._klok = setInterval(() => this._bijwerken(true), 30000);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._klok);
+    this._vingerafdruk = null;
+    if (this._kaart) { this._kaart.remove(); this._kaart = null; this._kaartSleutel = null; }
+  }
+
+  // ---------- gegevens ----------
+
+  _afspraken() {
+    const st = this._hass && this._hass.states[this._config.entity];
+    return (st && st.attributes.afspraken) || [];
+  }
+
+  _gekozen() {
+    const lijst = this._afspraken();
+    let sel = this._keuze;
+    if (this._config.hs_route && window.__hsRoute) sel = window.__hsRoute;
+    if (sel) {
+      const r = lijst.find((x) => x.titel === sel.titel && x.start === sel.start);
+      if (r) return r;
+    }
+    return lijst.find((x) => new Date(x.start) > Date.now()) || null;
+  }
+
+  async _haalDetails(a) {
+    const k = a.titel + "|" + a.start + "|" + a.berekend;
+    if (this._details[k] || !this._hass) return this._details[k];
+    try {
+      const d = await this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start });
+      this._details = { [k]: d };
+      return d;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async _haalLive(a) {
+    const v = new Date(a.vertrek).getTime(), s = new Date(a.start).getTime(), n = Date.now();
+    if (n < v - 20 * 60000 || n > s + 10 * 60000) { this._live = null; return; }
+    if (this._live && this._live.k === a.titel + a.start && n - this._live.t < 60000) return;
+    try {
+      const d = await this._hass.callWS({ type: `${DOMEIN}/live`, titel: a.titel, start: a.start });
+      this._live = d ? { ...d, k: a.titel + a.start, t: n } : null;
+    } catch (e) {
+      this._live = null;
+    }
+  }
+
+  // ---------- weergave ----------
+
+  _tekenBasis() {
+    const h = this._config.kaart_hoogte;
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; }
+        ha-card { overflow: hidden; }
+        .lijst { display: flex; gap: 8px; overflow-x: auto; padding: 12px 12px 0; }
+        .chip { flex: none; border: 1px solid var(--divider-color); border-radius: 12px; padding: 6px 10px; cursor: pointer;
+                background: var(--card-background-color); color: var(--primary-text-color); font: inherit; text-align: left; }
+        .chip.aan { border-color: var(--primary-color); box-shadow: 0 0 0 1px var(--primary-color) inset; }
+        .chip small { display: block; color: var(--secondary-text-color); font-size: 12px; }
+        .hoofd { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 12px; padding: 12px; }
+        @container (max-width: 560px) { .hoofd { grid-template-columns: 1fr; } }
+        .kaart { position: relative; height: ${h}px; border-radius: 12px; overflow: hidden; background: var(--secondary-background-color); }
+        .kaart > div { position: absolute; inset: 0; }
+        .info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+        .rij { display: flex; gap: 10px; align-items: center; min-width: 0; }
+        .bol { width: 34px; height: 34px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+        .bol ha-icon { --mdc-icon-size: 18px; }
+        .label { font-size: 12px; color: var(--secondary-text-color); }
+        .waarde { font-size: 16px; color: var(--primary-text-color); }
+        .sub { font-size: 12px; color: var(--secondary-text-color); }
+        .wegen { display: flex; flex-wrap: wrap; gap: 6px; }
+        .weg { padding: 3px 10px; border-radius: 999px; background: rgba(127,127,127,.15); font-size: 14px; font-weight: 500; }
+        .leeg { padding: 24px; color: var(--secondary-text-color); }
+        .bron { font-size: 11px; color: var(--secondary-text-color); }
+      </style>
+      <ha-card style="container-type: inline-size">
+        <div class="lijst" id="lijst"></div>
+        <div id="inhoud"></div>
+      </ha-card>`;
+    this._kaart = null;
+    this._kaartSleutel = null;
+  }
+
+  async _bijwerken(klok = false) {
+    if (!this._hass || !this._config) return;
+    const lijst = this._afspraken();
+    const a = this._gekozen();
+    this._tekenLijst(lijst, a);
+    const inhoud = this.shadowRoot.getElementById("inhoud");
+    if (!a) {
+      inhoud.innerHTML = `<div class="leeg">Geen afspraken met een rijtijd.</div>`;
+      return;
+    }
+    const sleutel = a.titel + "|" + a.start + "|" + a.berekend;
+    if (!this.shadowRoot.getElementById("kaart") || this._huidig !== a.titel + a.start) {
+      inhoud.innerHTML = `<div class="hoofd"><div class="kaart"><div id="kaart"></div></div><div class="info" id="info"></div></div>`;
+      this._huidig = a.titel + a.start;
+      this._vingerafdruk = null;
+      if (this._kaart) { this._kaart.remove(); this._kaart = null; this._kaartSleutel = null; }
+    }
+    // Alleen opnieuw tekenen als de afspraak veranderde of de klok tikt (niet bij elke HA-update).
+    const vingerafdruk = sleutel + "|" + a.minuten + "|" + a.vertrek;
+    if (!klok && this._vingerafdruk === vingerafdruk) return;
+    this._vingerafdruk = vingerafdruk;
+    await this._haalLive(a);
+    const d = await this._haalDetails(a);
+    this._tekenInfo(a, d);
+    this._tekenKaart(a, d, sleutel);
+  }
+
+  _tekenLijst(lijst, gekozen) {
+    const el = this.shadowRoot.getElementById("lijst");
+    if (!this._config.lijst || this._config.hs_route || lijst.length < 2) { el.innerHTML = ""; el.style.display = "none"; return; }
+    el.style.display = "";
+    el.innerHTML = lijst.map((a, i) => {
+      const aan = gekozen && a.titel === gekozen.titel && a.start === gekozen.start;
+      return `<button class="chip${aan ? " aan" : ""}" data-i="${i}">${esc(a.titel)}<small>${dag(a.start)} ${hm(a.start)} · ${a.minuten} min</small></button>`;
+    }).join("");
+    el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      const a = lijst[Number(b.dataset.i)];
+      this._keuze = { titel: a.titel, start: a.start };
+      this._bijwerken();
+    }));
+  }
+
+  _rij(ic, kl, label, waarde, sub) {
+    return `<div class="rij"><div class="bol" style="background:${kl}26"><ha-icon icon="${ic}" style="color:${kl}"></ha-icon></div>
+      <div style="min-width:0"><div class="label">${label}</div><div class="waarde">${waarde}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div></div>`;
+  }
+
+  _tekenInfo(a, d) {
+    const info = this.shadowRoot.getElementById("info");
+    if (!info) return;
+    const over = (new Date(a.vertrek).getTime() - Date.now()) / 60000;
+    const kv = over < 0 ? KLEUR[3] : over < 60 ? KLEUR[2] : "#7fb38f";
+    const tot = over < 0 ? "had al weg gemoeten" : over < 90 ? `over ${Math.round(over)} min` : dag(a.vertrek);
+    const dr = drukte(a);
+    const extra = [];
+    if (a.spits_extra && a.spits_extra >= (a.ndw_extra || 0)) extra.push(`spits +${a.spits_extra}`);
+    if (a.ndw_extra && a.ndw_extra > (a.spits_extra || 0)) extra.push(`NDW +${a.ndw_extra} (${a.ndw_km} km gemeten)`);
+    if (a.regen_extra) extra.push(`regen +${a.regen_extra}`);
+    const wegen = [...new Set((a.straten || []).map((x) => x.split(" - ")[0].trim()).filter(Boolean))];
+    const groot = wegen.filter((x) => /^[ANE]\d+/.test(x));
+    const flits = (d && d.flitsers) || [];
+    let aankomst = this._rij("mdi:flag-checkered", "#7fb38f", "Je bent er", hm(a.aankomst || a.start), `${a.marge ?? 10} min voor de afspraak`);
+    if (this._live) {
+      const marge = Math.round((new Date(a.start) - new Date(this._live.aankomst)) / 60000);
+      const kl = marge < 0 ? KLEUR[3] : marge < 5 ? KLEUR[2] : "#7fb38f";
+      aankomst = this._rij("mdi:map-marker-radius", kl, "Je bent er · live", hm(this._live.aankomst),
+        `nog ${this._live.minuten} min · ${nl(this._live.km)} km · ${marge < 0 ? -marge + " min te laat" : marge + " min voor de afspraak"}`);
+    }
+    info.innerHTML = `
+      <div><div class="waarde" style="font-size:18px;font-weight:500">${esc(a.titel)}</div>
+        <div class="sub">${dag(a.start)} ${hm(a.start)} · ${esc(a.adres || a.locatie)}</div></div>
+      ${this._rij("mdi:car-arrow-right", kv, "Vertrek", hm(a.vertrek), tot + (a.vanaf_huis ? "" : " · vanaf je huidige plek"))}
+      ${this._rij("mdi:car-clock", dr ? dr.k : KLEUR[0], "Rijtijd", `${a.minuten} min · ${nl(a.km)} km`,
+        [dr ? `${dr.t}${dr.x ? `, +${dr.x} min t.o.v. rustig (${a.minuten_rustig} min)` : ""}` : "", extra.join(" · ")].filter(Boolean).join("<br>"))}
+      ${aankomst}
+      ${flits.length ? this._rij("mdi:cctv", KLEUR[1], "Flitsers onderweg", `${flits.length}`,
+        flits.filter((f) => f.max).slice(0, 4).map((f) => (f.soort === "traject" ? "trajectcontrole " : "") + f.max + " km/u").join(" · ")) : ""}
+      ${(groot.length ? groot : wegen.slice(0, 5)).length ? `<div class="wegen">${(groot.length ? groot : wegen.slice(0, 5)).map((w) => `<span class="weg">${esc(w)}</span>`).join("")}</div>` : ""}
+      <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${a.ndw_km ? " · NDW" : ""}</div>`;
+  }
+
+  // ---------- kaart ----------
+
+  _geo(a, d) {
+    const punten = (d && d.punten && d.punten.length > 1) ? d.punten : [[a.van.lat, a.van.lon], [a.naar.lat, a.naar.lon]];
+    const ll = punten.map(([la, lo]) => [lo, la]);
+    const stuk = (van, tot) => ll.slice(Math.max(0, van), Math.min(ll.length, tot + 1));
+    const feats = [{ type: "Feature", properties: { k: KLEUR[0], b: 5 }, geometry: { type: "LineString", coordinates: ll } }];
+    for (const s of (d && d.secties) || []) {
+      if (s.van >= s.tot) continue;
+      const kl = s.soort === "ROAD_CLOSURE" ? KLEUR[4] : KLEUR[Math.min(4, Math.max(1, s.niveau || 1))];
+      feats.push({ type: "Feature", properties: { k: kl, b: 6 }, geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } });
+    }
+    const ndw = ((d && d.ndw) || []).map((s) => ({ type: "Feature", properties: { k: s.ndw > s.tomtom + 30 ? KLEUR[3] : "#7fb38f" },
+      geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } }));
+    const punt = (lo, la, soort) => ({ type: "Feature", properties: { soort }, geometry: { type: "Point", coordinates: [lo, la] } });
+    const pt = [punt(a.van.lon, a.van.lat, "start"), punt(a.naar.lon, a.naar.lat, "doel"),
+      ...((d && d.flitsers) || []).map((f) => punt(f.lon, f.lat, "flitser"))];
+    return { ll, lijnen: { type: "FeatureCollection", features: feats }, ndw: { type: "FeatureCollection", features: ndw },
+      punten: { type: "FeatureCollection", features: pt } };
+  }
+
+  async _stijl() {
+    const H = this._hass, o = location.origin;
+    const donker = H.themes && H.themes.darkMode;
+    try {
+      const t = await H.fetchWithAuth("/api/map_tiles/tilejson.json", { cache: "no-store" });
+      if (t.ok) return { stijl: `${o}/static/map/${donker ? "dark" : "light"}.json`, ha: true };
+    } catch (e) { /* HA-kaart niet beschikbaar */ }
+    return { stijl: `https://tiles.openfreemap.org/styles/${donker ? "dark" : "liberty"}`, ha: false };
+  }
+
+  async _tekenKaart(a, d, sleutel) {
+    const doos = this.shadowRoot.getElementById("kaart");
+    if (!doos || this._kaartSleutel === sleutel) return;
+    const g = this._geo(a, d);
+    if (this._kaart) {
+      const m = this._kaart;
+      if (m.getSource("lijnen")) {
+        m.getSource("lijnen").setData(g.lijnen);
+        m.getSource("ndw").setData(g.ndw);
+        m.getSource("punten").setData(g.punten);
+        this._kaartSleutel = sleutel;
+        return;
+      }
+      this._kaart.remove(); // nog aan het laden: opnieuw beginnen
+      this._kaart = null;
+    }
+    this._kaartSleutel = sleutel; // meteen claimen: geen tweede kaart tijdens het laden
+    let ml;
+    try {
+      ml = await laadMaplibre();
+      if (!this.shadowRoot.querySelector("link[data-ml]")) {
+        const l = document.createElement("link");
+        l.rel = "stylesheet"; l.href = MAPLIBRE_CSS; l.dataset.ml = "1";
+        this.shadowRoot.appendChild(l);
+      }
+    } catch (e) {
+      this._svg(doos, g);
+      return;
+    }
+    const { stijl } = await this._stijl();
+    const H = this._hass, o = location.origin;
+    const m = new ml.Map({
+      container: doos, style: stijl, attributionControl: { compact: true },
+      transformRequest: (url) => (url.startsWith(o + "/api/") && H.auth && H.auth.data
+        ? { url, headers: { Authorization: "Bearer " + H.auth.data.access_token } } : { url }),
+    });
+    this._kaart = m;
+    m.on("load", () => {
+      m.addSource("lijnen", { type: "geojson", data: g.lijnen });
+      m.addSource("ndw", { type: "geojson", data: g.ndw });
+      m.addSource("punten", { type: "geojson", data: g.punten });
+      m.addLayer({ id: "rand", type: "line", source: "lijnen", layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#000", "line-opacity": 0.35, "line-width": ["+", ["get", "b"], 3] } });
+      m.addLayer({ id: "lijn", type: "line", source: "lijnen", layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": ["get", "k"], "line-width": ["get", "b"] } });
+      m.addLayer({ id: "ndw", type: "line", source: "ndw", paint: { "line-color": ["get", "k"], "line-width": 2, "line-dasharray": [1, 1.5], "line-offset": 6 } });
+      m.addLayer({ id: "punt", type: "circle", source: "punten", paint: {
+        "circle-radius": ["match", ["get", "soort"], "flitser", 4, 7],
+        "circle-color": ["match", ["get", "soort"], "start", "#7fb38f", "doel", "#c96b6b", "#d8b45a"],
+        "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+      this._pas(m, g.ll);
+    });
+    new ResizeObserver(() => m.resize()).observe(doos);
+  }
+
+  _pas(m, ll) {
+    let [w, s, e, n] = [180, 90, -180, -90];
+    for (const [lo, la] of ll) { w = Math.min(w, lo); e = Math.max(e, lo); s = Math.min(s, la); n = Math.max(n, la); }
+    m.fitBounds([[w, s], [e, n]], { padding: 36, duration: 0, maxZoom: 15 });
+  }
+
+  _svg(doos, g) {
+    // Noodweergave zonder kaart: alleen de lijn, in de juiste verhoudingen.
+    const ll = g.ll;
+    let [w, s, e, n] = [180, 90, -180, -90];
+    for (const [lo, la] of ll) { w = Math.min(w, lo); e = Math.max(e, lo); s = Math.min(s, la); n = Math.max(n, la); }
+    const kx = Math.cos(((s + n) / 2) * Math.PI / 180), bx = Math.max((e - w) * kx, 1e-4), by = Math.max(n - s, 1e-4);
+    const sc = 90 / Math.max(bx, by), xy = ([lo, la]) => [5 + (lo - w) * kx * sc + (90 - bx * sc) / 2, 5 + (n - la) * sc + (90 - by * sc) / 2];
+    const pad = (c) => c.map(xy).map((p) => p.map((x) => x.toFixed(2)).join(",")).join(" ");
+    const lijnen = g.lijnen.features.map((f) => `<polyline points="${pad(f.geometry.coordinates)}" fill="none" stroke="${f.properties.k}" stroke-width="${f.properties.b / 3}" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
+    const pts = g.punten.features.map((f) => { const [x, y] = xy(f.geometry.coordinates); const k = f.properties.soort === "start" ? "#7fb38f" : f.properties.soort === "doel" ? "#c96b6b" : "#d8b45a";
+      return `<circle cx="${x}" cy="${y}" r="${f.properties.soort === "flitser" ? 0.9 : 1.6}" fill="${k}" stroke="#fff" stroke-width=".4"/>`; }).join("");
+    doos.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%">${lijnen}${pts}</svg>`;
+  }
+}
+
+if (!customElements.get("reistijd-afspraken-card")) {
+  customElements.define("reistijd-afspraken-card", ReistijdAfsprakenCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "reistijd-afspraken-card",
+    name: "Reistijd naar afspraken",
+    description: "Rijtijd, vertrek en route naar je afspraken (met verkeer, NDW en flitsers).",
+    preview: false,
+    documentationURL: "https://github.com/sanderabbink/ha-reistijd-afspraken",
+  });
+  console.info(`%c REISTIJD-AFSPRAKEN-CARD %c ${VERSIE} `, "background:#5b8def;color:#fff", "background:#333;color:#fff");
+}

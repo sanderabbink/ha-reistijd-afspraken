@@ -1,0 +1,5 @@
+{
+  "services": {
+    "herberekenen": { "service": "mdi:refresh" }
+  }
+}
