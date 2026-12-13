@@ -7,9 +7,9 @@ Alleen TomTom heeft een (gratis) sleutel nodig.
 
 *English summary at the bottom.*
 
-![Kaart: route naar de volgende afspraak met vertrektijd, rijtijd en drukte](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg)
+![Kaart: route naar de volgende afspraak met drukte, werkzaamheden, flitsers en een aangetikte melding](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg)
 
-<sub>Voorbeeld met verzonnen afspraken (Utrecht → Amersfoort).</sub>
+<sub>Voorbeeld met verzonnen afspraken en meldingen (Utrecht → Amersfoort); het venster bovenin verschijnt als je een icoontje aantikt.</sub>
 
 ## Wat het doet
 
@@ -64,7 +64,8 @@ entity: sensor.reistijd_volgende_afspraak
 ```
 
 De kaart toont vertrek, rijtijd (met spits-, NDW- en regenmarge), aankomst (live als je onderweg
-bent), de wegen, de route op de kaart met de drukke stukken in kleur, de NDW-stukken en flitsers.
+bent), meldingen onderweg, de wegen, en de route op de kaart met de drukte in kleur,
+wegwerkzaamheden, meldingen en flitsers.
 
 <table><tr>
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-donker.jpg" alt="Kaart in donker thema" width="560"></td>
@@ -76,11 +77,15 @@ Zo lees je de kaart:
 - **Blauwe lijn**: de route van TomTom; groene stip = vertrek, rode stip = bestemming.
 - **Geel, oranje, rood**: iets drukker, druk, erg druk (verwachte drukte op het tijdstip van de rit,
   of een file volgens TomTom); donkerrood is een afsluiting.
-- **Gestreepte lijn aan de andere kant**: wegwerkzaamheden of een afsluiting (oranje, rood) op dat
-  stuk, met een icoontje aan het begin; beweeg erover voor de tijden. In het infopaneel staan ze
+- **Gestreepte lijn rechts naast de route**: wegwerkzaamheden of een afsluiting, in de kleur van de
+  hinder, met een pylon aan het begin en een doorgestreepte pylon aan het einde.
+- **Rondjes met een icoon**: meldingen zoals een ongeval; paars met een camera of stopwatch zijn
+  vaste flitsers en trajectcontroles uit OpenStreetMap. **Tik erop** voor een venster met de weg,
+  de bron, de lengte en hoe lang het geldt.
+- **Dunne stippellijn links van de route**: stukken waar NDW meet (binnen 90 min voor vertrek);
+  rood als NDW duidelijk meer meet dan TomTom verwacht.
+- **Legenda** linksonder: alleen wat er op de kaart te zien is. In het infopaneel staan de meldingen
   onder *Onderweg*, en de wegknoppen (A12, N317) kleuren mee met de drukte.
-- **Stippellijn naast de route**: stukken waar NDW meet; rood als NDW duidelijk meer meet dan TomTom verwacht.
-- **Gele stipjes**: vaste flitsers en trajectcontroles uit OpenStreetMap.
 - Met meer dan één afspraak staan ze bovenaan als knoppen; tik er een aan om die route te zien.
 De routelijn komt van de integratie zelf (websocket); de kaart kent de TomTom-sleutel niet en
 gebruikt geen externe routeplanner. Als achtergrond gebruikt hij de kaart van Home Assistant
