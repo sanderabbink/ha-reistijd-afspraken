@@ -11,6 +11,8 @@ of later in de week rekenen we de drukte zelf uit, net als de oude routepopup:
 3. De verkeersstukken van TomTom zelf.
 
 Het drukste van de drie telt. Niveaus: 0 rustig, 1 iets drukker, 2 druk, 3 erg druk.
+Is de hele rit volgens TomTom rustig (minder dan 3 min extra), dan tellen 1 en 2 niet: anders
+kleuren rotondes en stoplichten op een korte rit door de stad ten onrechte oranje.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from .tomtom import Route
 VENSTER_M = 500  # halve breedte van het stuk waarover de snelheid wordt bepaald
 GRENZEN = {"A": (70, 45, 25), "N": (45, 28, 15)}
 FACTOREN = (1.25, 1.6, 2.2)
+RUSTIG_EXTRA_MIN = 3  # minder extra over de hele rit: geen geschatte drukte (zoals 'Rustig' op de kaart)
 WEG_MIN_M = 1000  # een weg krijgt een drukte-niveau als dat over minstens 1 km voorkomt
 
 
@@ -78,10 +81,12 @@ def _niveau_factor(f: float) -> int:
     return 3 if f >= FACTOREN[2] else 2 if f >= FACTOREN[1] else 1 if f >= FACTOREN[0] else 0
 
 
-def niveaus(route: Route, nacht: list[tuple[float, float]] | None = None) -> list[int]:
+def niveaus(route: Route, nacht: list[tuple[float, float]] | None = None, extra_min: float | None = None) -> list[int]:
     """Drukte-niveau (0-3) per routepunt.
 
     `nacht` is de tijdcurve van dezelfde route 's nachts (zie `tijdcurve`), of None.
+    `extra_min` is de verwachte vertraging over de hele rit (rijtijd − rustig); onder de 3 min
+    rekenen we geen eigen drukte uit, alleen de files van TomTom tellen dan.
     """
     n = len(route.punten)
     lv = [0] * n
@@ -90,8 +95,9 @@ def niveaus(route: Route, nacht: list[tuple[float, float]] | None = None) -> lis
     afst = afstanden(route.punten)
     totaal = afst[-1]
     curve = tijdcurve(route, afst)
+    schatten = extra_min is None or extra_min >= RUSTIG_EXTRA_MIN
 
-    if len(curve) > 1:
+    if schatten and len(curve) > 1:
         # 1. snelheid op A- en N-wegen
         for k in range(n):
             soort = wegsoort(route.weg_bij_index(k))
@@ -164,6 +170,8 @@ def per_weg(route: Route, lv: Sequence[int]) -> dict[str, int]:
     return uit
 
 
-def samenvatting(route: Route, nacht: list[tuple[float, float]] | None) -> dict[str, Any]:
-    lv = niveaus(route, nacht)
+def samenvatting(
+    route: Route, nacht: list[tuple[float, float]] | None, extra_min: float | None = None
+) -> dict[str, Any]:
+    lv = niveaus(route, nacht, extra_min)
     return {"stukken": stukken(lv), "wegen": per_weg(route, lv), "nacht": bool(nacht)}

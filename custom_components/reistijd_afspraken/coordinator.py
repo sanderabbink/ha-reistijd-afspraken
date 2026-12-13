@@ -567,7 +567,10 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {"drukte": {"stukken": [], "wegen": {}, "nacht": False}, "meldingen": []}
         route = self._route_uit(details)
         nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
-        samen = await self.hass.async_add_executor_job(drukte.samenvatting, route, nacht)
+        extra = None
+        if afspraak.get("minuten_tomtom") is not None and afspraak.get("minuten_rustig") is not None:
+            extra = float(afspraak["minuten_tomtom"]) - float(afspraak["minuten_rustig"])
+        samen = await self.hass.async_add_executor_job(drukte.samenvatting, route, nacht, extra)
 
         alle = list(self.opendata.meldingen) if self._opt(CONF_NDW, True) else []
         alle += await self._tomtom_meldingen(k, route.punten)
