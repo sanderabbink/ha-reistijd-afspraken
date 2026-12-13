@@ -12,7 +12,7 @@
  *   lijst:         false = geen lijst met afspraken tonen
  */
 
-const VERSIE = "0.3.4";
+const VERSIE = "0.3.5";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -170,8 +170,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
                  border-radius: 10px; background: rgba(18,20,24,.94); border: 1px solid rgba(255,255,255,.1);
                  box-shadow: 0 2px 8px rgba(0,0,0,.5); font-size: 15px; line-height: 1.35; color: #e3e6ea; display: none; }
         .kaart > .melding .kop { font-size: 12px; color: #9aa1a9; }
-        .kaart > .legenda { inset: auto; position: absolute; z-index: 2; left: 10px; bottom: 10px; width: max-content; max-width: calc(100% - 54px);
-                 display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 14px; border-radius: 999px; background: rgba(18,20,24,.94);
+        .kaart > .legenda { inset: auto; position: absolute; z-index: 2; left: 10px; bottom: 10px; width: max-content; max-width: calc(100% - 64px); box-sizing: border-box;
+                 display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px; border-radius: 14px; background: rgba(18,20,24,.94);
                  border: 1px solid rgba(255,255,255,.1); box-shadow: 0 2px 8px rgba(0,0,0,.5); font-size: 13px; color: #cfd3d8; pointer-events: none; }
         .kaart > .legenda span { display: flex; align-items: center; gap: 5px; }
         .kaart > .legenda i { display: inline-block; }
