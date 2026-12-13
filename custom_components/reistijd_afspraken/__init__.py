@@ -11,6 +11,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, KAART_URL, SERVICE_HERBEREKENEN
 from .coordinator import OpenData, ReistijdCoordinator
@@ -29,7 +30,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     pad = Path(__file__).parent / "frontend" / "reistijd-afspraken-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(KAART_URL, str(pad), cache_headers=False)])
     if "frontend" in hass.config.components:  # in tests (en zonder UI) is er geen frontend
-        add_extra_js_url(hass, KAART_URL)
+        # Versie in het adres, zodat browsers en de app na een update de nieuwe kaart ophalen.
+        versie = (await async_get_integration(hass, DOMAIN)).version
+        add_extra_js_url(hass, f"{KAART_URL}?v={versie}")
     registreer_websocket(hass)
 
     async def herberekenen(call: ServiceCall) -> None:
