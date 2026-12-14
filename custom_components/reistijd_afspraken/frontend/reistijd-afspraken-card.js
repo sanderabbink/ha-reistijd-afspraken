@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.6.0";
+const VERSIE = "0.6.1";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -600,7 +600,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     // Opbouw zoals de oorspronkelijke popup: Vertrek, Rijden, Verkeer, Onderweg, Je bent er, wegen.
     const overstap = Math.max(0, ritten.length - 1);
     const rijden = ov
-      ? this._rij("mdi:train-bus", OV_KLEUR, "Met het OV", `${a.minuten} min · ${ritten.length ? (overstap ? overstap + "× overstappen" : "direct") : nl(a.km) + " km"}`,
+      ? this._rij("mdi:train-bus", OV_KLEUR, "Met het OV", `${a.minuten} min · ${ritten.length ? (overstap ? overstap + "× overstappen" : "direct") : "lopen is het snelst · " + nl(a.km) + " km"}`,
         `vertrek ${hm(a.vertrek)}, aankomst ${hm(a.aankomst || a.start)} · volgens de dienstregeling` + (a.vanaf_huis ? " · vanaf thuis" : ""))
       : fiets
       ? this._rij("mdi:bicycle", FIETS_KLEUR, "Fietsen", `${a.minuten} min · ${nl(a.km)} km`, "zonder verkeer" + (a.vanaf_huis ? " · vanaf thuis" : ""))

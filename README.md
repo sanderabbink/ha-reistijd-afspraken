@@ -132,8 +132,10 @@ woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiet
   fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Is Valhalla niet bereikbaar, dan
   rekent TomTom de fietsroute.
 - **OV**: de reis komt van [Transitous](https://transitous.org), een open reisplanner met de
-  dienstregeling van heel Nederland. De integratie zoekt de reis die het laatst vertrekt en je nog
-  *marge* minuten voor de afspraak aflevert. Vertrek en aankomst zijn die van de reis zelf; in de
+  dienstregeling van heel Nederland. De integratie kiest de **kortste reis** die je nog *marge*
+  minuten voor de afspraak aflevert. Lopen telt mee: tot 30 minuten naar en van de halte, en als
+  helemaal lopen sneller is, wordt het lopen. Zijn twee reizen bijna even kort (binnen 2 minuten),
+  dan gaat die met de minste overstappen voor, en daarna die het laatst vertrekt. Vertrek en aankomst zijn die van de reis zelf; in de
   kaart staan alle delen: lopen, bus 8 naar Lunetten, IC6 naar Leeuwarden, met tijden en overstappen.
   Vertragingen van vandaag zitten er alleen in als Transitous ze heeft.
 
@@ -370,7 +372,8 @@ actions:
 - **Zuinig met TomTom**: afspraken verder dan 6 uur weg worden eens per uur opnieuw berekend,
   verder dan een week eens per dag. Lukt het niet, dan blijft de vorige uitkomst staan.
 - **Fiets en OV**: geen spits, NDW of regen. Fiets via Valhalla met de snelheid van je soort fiets;
-  OV via Transitous, aankomst uiterlijk *marge* minuten voor de afspraak.
+  OV via Transitous: de kortste reis (lopen telt mee) met aankomst uiterlijk *marge* minuten voor
+  de afspraak.
 </details>
 
 <details>
@@ -443,8 +446,9 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 Bicycle and public transport: put "fiets"/🚲 or "ov"/"trein"/🚆/🚌 in an appointment's title or
 description, or use the Auto/Fiets/OV button on the card. Bicycle routes come from Valhalla on
 OpenStreetMap (real cycle paths; pick regular bike, e-bike or road bike in the settings, TomTom as
-fallback); public transport from Transitous (the latest trip that still gets you there in time, with
-every leg, line and transfer shown on the card). Calendar items with an address but no route get a *Route berekenen* (calculate route)
+fallback); public transport from Transitous (the shortest trip that still gets you there in time, walking
+included: up to 30 minutes to and from stops, or all the way when that is faster; every leg, line
+and transfer is shown on the card). Calendar items with an address but no route get a *Route berekenen* (calculate route)
 button. Calendars are read every minute, so new appointments show up right away; the route follows
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
 leave now, traffic getting worse).

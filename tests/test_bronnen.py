@@ -251,6 +251,14 @@ def test_transitous_reis_kiezen_en_lezen():
     te_laat = {"startTime": "2026-12-15T07:30:00Z", "endTime": "2026-12-15T08:10:00Z", "legs": []}
     aankomst = datetime(2026, 12, 15, 8, 0, tzinfo=UTC)
     assert transitous.kies_reis([vroeg, goed, te_laat], aankomst) is goed
+    # De kortste reis wint, ook als die vroeger vertrekt; alleen lopen telt ook mee.
+    kort = {"startTime": "2026-12-15T06:40:00Z", "endTime": "2026-12-15T07:15:00Z", "transfers": 1, "legs": []}
+    assert transitous.kies_reis([vroeg, goed, kort, te_laat], aankomst) is kort
+    lopen = {"startTime": "2026-12-15T07:30:00Z", "endTime": "2026-12-15T08:00:00Z", "transfers": 0, "legs": []}
+    assert transitous.kies_reis([goed, kort, lopen], aankomst) is lopen
+    # Bijna even kort (binnen 2 min): minder overstappen gaat voor.
+    rustig = {"startTime": "2026-12-15T06:00:00Z", "endTime": "2026-12-15T06:36:00Z", "transfers": 0, "legs": []}
+    assert transitous.kies_reis([kort, rustig], aankomst) is rustig
     r = transitous.lees_reis(goed)
     assert (r.minuten, r.bron, r.wegen) == (47, "Transitous", ["IC6", "bus 4"])
     assert [d["soort"] for d in r.delen] == ["lopen", "trein", "bus"]

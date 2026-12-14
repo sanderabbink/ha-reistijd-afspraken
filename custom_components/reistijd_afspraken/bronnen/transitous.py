@@ -49,16 +49,31 @@ def _tijd(t: str | None) -> datetime | None:
         return None
 
 
+# Even kort (binnen zoveel seconden): dan liever minder overstappen en later vertrekken.
+GELIJK_S = 120
+
+
+def _duur(r: dict[str, Any]) -> float:
+    b, e = _tijd(r.get("startTime")), _tijd(r.get("endTime"))
+    return (e - b).total_seconds() if b and e else float(r.get("duration") or 1e9)
+
+
 def kies_reis(reizen: list[dict[str, Any]], aankomst: datetime | None) -> dict[str, Any] | None:
-    """Met een gewenste aankomst: de reis die het laatst vertrekt en op tijd is; anders de eerste."""
+    """De kortste reis die op tijd is (ook alleen lopen telt mee). Zijn er meer even kort, dan die
+    met de minste overstappen en daarna de laatste vertrektijd. Zonder gewenste aankomst: de reis
+    die het eerst aankomt. Is niets op tijd, dan de reis die het eerst aankomt."""
+    reizen = [r for r in reizen if _tijd(r.get("startTime")) and _tijd(r.get("endTime"))]
     if not reizen:
         return None
+    eerst = min(reizen, key=lambda r: (_tijd(r.get("endTime")), _duur(r)))
     if aankomst is None:
-        return min(reizen, key=lambda r: _tijd(r.get("endTime")) or datetime.max.replace(tzinfo=UTC))
-    op_tijd = [r for r in reizen if (e := _tijd(r.get("endTime"))) is not None and e <= aankomst]
-    if op_tijd:
-        return max(op_tijd, key=lambda r: _tijd(r.get("startTime")) or datetime.min.replace(tzinfo=UTC))
-    return min(reizen, key=lambda r: _tijd(r.get("endTime")) or datetime.max.replace(tzinfo=UTC))
+        return eerst
+    op_tijd = [r for r in reizen if _tijd(r.get("endTime")) <= aankomst]
+    if not op_tijd:
+        return eerst
+    kortst = min(_duur(r) for r in op_tijd)
+    bijna = [r for r in op_tijd if _duur(r) <= kortst + GELIJK_S]
+    return min(bijna, key=lambda r: (int(r.get("transfers") or 0), -_tijd(r.get("startTime")).timestamp()))
 
 
 def lees_reis(reis: dict[str, Any]) -> Route | None:
@@ -97,6 +112,8 @@ def lees_reis(reis: dict[str, Any]) -> Route | None:
         )
     if len(punten) < 2:
         return None
+    if not lijnen:  # alleen lopen
+        lijnen = ["lopen"]
     for d in delen:
         if d["van"] == "START":
             d["van"] = ""
@@ -121,6 +138,12 @@ async def bereken_ov(
         "toPlace": f"{naar[0]:.6f},{naar[1]:.6f}",
         "time": (aankomst or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "arriveBy": "true" if aankomst is not None else "false",
+        # Wat verder lopen mag (tot 30 min naar en van de halte), en helemaal lopen telt ook mee:
+        # zo komt de kortste reis er ook uit als een stuk lopen sneller is dan een bus.
+        "maxPreTransitTime": "1800",
+        "maxPostTransitTime": "1800",
+        "directModes": "WALK",
+        "maxDirectTime": "3600",
     }
     try:
         async with sessie.get(URL, params=params, headers=KOP, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
@@ -131,7 +154,7 @@ async def bereken_ov(
         raise
     except (TimeoutError, aiohttp.ClientError, ValueError) as err:
         raise TransitousFout(f"Transitous niet bereikbaar ({type(err).__name__})") from None
-    reis = kies_reis((data or {}).get("itineraries") or [], aankomst)
+    reis = kies_reis([*((data or {}).get("itineraries") or []), *((data or {}).get("direct") or [])], aankomst)
     route = lees_reis(reis) if reis else None
     if route is None:
         raise TransitousFout("Geen OV-reis gevonden")
