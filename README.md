@@ -95,17 +95,20 @@ toont alleen wat er op de kaart staat.
 ```yaml
 type: custom:reistijd-afspraken-card
 entity: sensor.reistijd_volgende_afspraak
-weergave: kaart      # kaart = kaart met informatie; lijst = alleen een lijst, tik voor de kaart in een popup
-lijst: true          # knoppen bovenaan om tussen afspraken te wisselen (bij weergave: kaart)
-kaart_formaat: vast  # vast | verhouding | scherm
-kaart_hoogte: 340    # bij vast: hoogte in pixels
-kaart_verhouding: "16:9"  # bij verhouding: breedte:hoogte, schaalt mee met de breedte
-kaart_scherm: 50     # bij scherm: hoogte in % van de schermhoogte
-hs_route: false      # volg de afspraak uit window.__hsRoute (voor een browser_mod-popup)
+display: map              # map = map with details; list = only a list, tap for the map in a large popup
+show_list: true           # buttons at the top to switch between appointments (display: map)
+map_size: fixed           # fixed | ratio | screen
+map_height: 340           # with fixed: height in pixels
+map_aspect_ratio: "16:9"  # with ratio: width:height, scales with the width
+map_screen_height: 50     # with screen: height in % of the screen height
+hs_route: false           # follow the appointment from window.__hsRoute (browser_mod popup)
 ```
 
-Alles is ook in de visuele editor in te stellen. Bij `weergave: lijst` gebruikt de popup dezelfde
-hoogte-instelling.
+Alles is ook in de visuele editor in te stellen. Bij `display: list` opent een tik op een afspraak
+een grote popup, zoals `large: true` bij browser_mod (op een telefoon schermvullend). Zonder eigen
+`map_size` neemt de kaart daarin 60 % van de schermhoogte.
+
+De opties hebben Engelse namen. Oudere Nederlandse namen (`lijst`, `kaart_hoogte`, …) blijven werken.
 
 De kaart haalt de route bij de integratie op; hij kent de TomTom-sleutel niet. Als achtergrond
 gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
