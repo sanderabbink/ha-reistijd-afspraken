@@ -27,6 +27,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   - [Met de fiets](#met-de-fiets)
   - [Agenda-items zonder route](#agenda-items-zonder-route)
   - [Hoogte en opties](#hoogte-en-opties)
+  - [Op een telefoon](#op-een-telefoon)
 - [Entiteiten en acties](#entiteiten-en-acties)
 - [Voorbeelden van automations](#voorbeelden-van-automations)
 - [Hoe de rijtijd wordt berekend](#hoe-de-rijtijd-wordt-berekend)
@@ -169,6 +170,21 @@ De hoogte van de kaart kan op drie manieren:
 Alles is in de visuele editor in te stellen; die toont alleen het veld dat bij je keuze hoort.
 In de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/) zie je meteen het effect.
 
+### Op een telefoon
+
+Op een telefoon (tot 600 px breed) kan de kaart zich anders gedragen. In de visuele editor staan
+deze opties onder **Telefoon**:
+
+| Optie | Standaard | Wat het doet |
+|---|---|---|
+| `mobile_display` | `same` | `map` of `list`: bijvoorbeeld op de computer de kaart en op je telefoon alleen de lijst |
+| `mobile_map_height` | – | Hoogte van de kaart op een telefoon in pixels (leeg = zelfde als op de computer) |
+| `mobile_popup` | `fullscreen` | De popup schermvullend, of `dialog`: een groot venster met een rand eromheen |
+| `mobile_popup_map_height` | `50` | Hoogte van de kaart in de popup, in % van het scherm; de gegevens staan eronder |
+
+De popup houdt op een telefoon rekening met de statusbalk, de notch en de balk onderin, zodat het
+kruisje om te sluiten altijd bereikbaar is.
+
 <details>
 <summary>Alle kaartopties (YAML)</summary>
 
@@ -183,6 +199,10 @@ map_height: 340           # with fixed: height in pixels
 map_aspect_ratio: "16:9"  # with ratio: width:height, scales with the width
 map_screen_height: 50     # with screen: height in % of the screen height
 hs_route: false           # follow the appointment from window.__hsRoute (browser_mod popup)
+mobile_display: same      # on a phone: same | map | list
+mobile_map_height: 260    # on a phone: map height in pixels (leave out = same as above)
+mobile_popup: fullscreen  # on a phone: fullscreen | dialog (large window with a margin)
+mobile_popup_map_height: 50  # on a phone: map height in the popup, % of the screen
 ```
 
 In de popup vult de kaart op een groot scherm de hoogte van het venster; daar telt `map_size` niet.
@@ -405,6 +425,8 @@ leave now, traffic getting worse).
 
 Card options: `travel_mode: appointment | car | bicycle`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`.
+On a phone (up to 600 px): `mobile_display: same | map | list`, `mobile_map_height` (px),
+`mobile_popup: fullscreen | dialog` and `mobile_popup_map_height` (%).
 Try them all in the [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/).
 
 ## Licentie

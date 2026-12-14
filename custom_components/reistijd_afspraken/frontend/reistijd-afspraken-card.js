@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.5.3";
+const VERSIE = "0.5.4";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -71,7 +71,11 @@ function laadMaplibre() {
   return maplibreBelofte;
 }
 
-const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, show_list: true, hs_route: false };
+const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, show_list: true, hs_route: false,
+  mobile_display: "same", mobile_popup: "fullscreen", mobile_popup_map_height: 50 };
+// Telefoon: tot 600 px breed (of liggend tot 500 px hoog).
+const MOBIEL = "(max-width: 600px), (max-height: 500px) and (max-width: 950px)";
+const isMobiel = () => window.matchMedia(MOBIEL).matches;
 // Welke hoogte-optie bij welk formaat hoort (de andere worden uit de YAML gehaald).
 const FORMAAT_VELD = { fixed: "map_height", ratio: "map_aspect_ratio", screen: "map_screen_height" };
 
@@ -147,9 +151,16 @@ class ReistijdAfsprakenCard extends HTMLElement {
     this._tekenBasis();
   }
 
+  // Weergave voor dit scherm: op een telefoon eventueel een andere (mobile_display).
+  _weergave() {
+    if (this._inPopup) return "map";
+    const m = this._config.mobile_display;
+    return m && m !== "same" && isMobiel() ? m : this._config.display;
+  }
+
   getCardSize() { return 7; }
   getGridOptions() {
-    const lijst = this._config && this._config.display === "list";
+    const lijst = this._config && this._weergave() === "list";
     return { columns: 12, min_columns: lijst ? 3 : 6, rows: "auto", min_rows: lijst ? 1 : 5 };
   }
 
@@ -161,10 +172,23 @@ class ReistijdAfsprakenCard extends HTMLElement {
 
   connectedCallback() {
     this._klok = setInterval(() => this._bijwerken(true), 30000);
+    // Telefoon gedraaid of venster smaller/breder: opnieuw tekenen als de weergave daardoor verandert.
+    this._mq = window.matchMedia(MOBIEL);
+    this._mqWeergave = this._config && this._weergave();
+    this._opMq = () => {
+      if (!this._config || this._inPopup || this._weergave() === this._mqWeergave) return;
+      this._mqWeergave = this._weergave();
+      if (this._kaart) { this._kaart.remove(); this._kaart = null; this._kaartSleutel = null; }
+      this._tekenBasis();
+      this._vingerafdruk = null;
+      this._bijwerken();
+    };
+    this._mq.addEventListener("change", this._opMq);
   }
 
   disconnectedCallback() {
     clearInterval(this._klok);
+    if (this._mq) this._mq.removeEventListener("change", this._opMq);
     this._sluitPopup();
     this._vingerafdruk = null;
     if (this._kaart) { this._kaart.remove(); this._kaart = null; this._kaartSleutel = null; }
@@ -201,7 +225,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       const r = await this._hass.callWS({ type: `${DOMEIN}/bereken`, titel: z.titel, start: z.start });
       if (r && r.afspraak) {
         this._keuze = { titel: z.titel, start: z.start };
-        if (this._config.display === "list") this._openPopup(r.afspraak);
+        if (this._weergave() === "list") this._openPopup(r.afspraak);
       } else this._fout[k] = REDEN[r && r.reden] || REDEN.geen_route;
     } catch (e) {
       this._fout[k] = REDEN.geen_route;
@@ -263,6 +287,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .hoofd { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 12px; padding: 12px; }
         @container (max-width: 560px) { .hoofd { grid-template-columns: 1fr; } }
         .kaart { position: relative; ${kaartHoogteCss(this._config)} border-radius: 12px; overflow: hidden; background: var(--secondary-background-color); }
+        ${Number(this._config.mobile_map_height) > 0 ? `@media ${MOBIEL} { :host(:not([popup])) .kaart { height: ${Math.round(Number(this._config.mobile_map_height))}px !important; aspect-ratio: auto !important; } }` : ""}
         .kaart > div { position: absolute; inset: 0; }
         .kaart > .melding { inset: auto; position: absolute; z-index: 3; right: 10px; top: 10px; max-width: 60%; padding: 10px 14px;
                  border-radius: 10px; background: rgba(18,20,24,.94); border: 1px solid rgba(255,255,255,.1);
@@ -307,6 +332,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
           :host([popup]) .hoofd { grid-template-columns: minmax(0, 1fr); padding: 0 0 12px; }
           :host([popup]) .kaart { height: 50vh !important; aspect-ratio: auto !important; }
         }
+        @media ${MOBIEL} {
+          :host([popup]) .kaart { height: ${Math.min(90, Math.max(20, Number(this._config.mobile_popup_map_height) || 50))}dvh !important; }
+        }
         .kopregel { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
         .wissel { display: inline-flex; flex: none; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
         .wissel button { display: flex; align-items: center; gap: 4px; border: none; background: none; color: var(--secondary-text-color);
@@ -331,7 +359,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
 
   async _bijwerken(klok = false) {
     if (!this._hass || !this._config) return;
-    if (this._config.display === "list") { this._tekenAlleenLijst(klok); return; }
+    if (this._weergave() === "list") { this._tekenAlleenLijst(klok); return; }
     const lijst = this._afspraken();
     const a = this._gekozen();
     this._tekenLijst(lijst, a);
@@ -418,7 +446,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   _openPopup(a) {
     this._sluitPopup();
     const laag = document.createElement("div");
-    laag.className = "reistijd-popup";
+    laag.className = "reistijd-popup" + (this._config.mobile_popup === "dialog" ? " venster" : "");
     laag.innerHTML = `<style>
       .reistijd-popup { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
         background: var(--mdc-dialog-scrim-color, rgba(0,0,0,.32)); animation: reistijd-in .15s ease-out; }
@@ -434,9 +462,16 @@ class ReistijdAfsprakenCard extends HTMLElement {
       .reistijd-popup .sub { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .reistijd-popup .inhoud { overflow: auto; flex: 1; padding: 4px 24px 24px;
         --ha-card-background: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0; }
-      @media all and (max-width: 450px), all and (max-height: 500px) {
-        .reistijd-popup .paneel { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
-        .reistijd-popup .inhoud { padding: 0 0 12px; }
+      @media ${MOBIEL} {
+        /* Telefoon: schermvullend, of een groot venster met wat rand (mobile_popup: dialog). Met ruimte voor
+           de statusbalk/notch en de balk onderin, zodat het kruisje altijd bereikbaar is. */
+        .reistijd-popup .paneel { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; box-sizing: border-box;
+          padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+        .reistijd-popup.venster .paneel { width: calc(100vw - 16px); height: auto; padding: 0;
+          max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+          border-radius: var(--ha-dialog-border-radius, 28px); }
+        .reistijd-popup .kop { padding: 8px 12px 4px 4px; }
+        .reistijd-popup .inhoud { padding: 0 12px 12px; }
       }
       @keyframes reistijd-in { from { opacity: 0; } }
     </style>
@@ -447,7 +482,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       <div class="inhoud"></div></div>`;
     const kaart = document.createElement("reistijd-afspraken-card");
     kaart.setAttribute("popup", "");
-    kaart.setConfig({ ...this._config, display: "map", show_list: false, hs_route: false });
+    kaart.setConfig({ ...this._config, display: "map", mobile_display: "same", show_list: false, hs_route: false });
     kaart._keuze = { titel: a.titel, start: a.start };
     kaart._vervoer = this._vervoer;
     kaart._inPopup = true;
@@ -831,6 +866,10 @@ const EDITOR_TEKST = {
     map_aspect_ratio: ["Verhouding", "Breedte:hoogte, bijvoorbeeld 16:9 of 4:3."],
     map_screen_height: ["Deel van het scherm", "Percentage van de schermhoogte."],
     hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute."],
+    mobile_display: ["Weergave op een telefoon", "Bijvoorbeeld op de computer de kaart en op je telefoon alleen de lijst."],
+    mobile_map_height: ["Hoogte van de kaart op een telefoon", "In pixels; 0 = zelfde als hierboven."],
+    mobile_popup: ["Popup op een telefoon", "Schermvullend of als groot venster met een rand eromheen."],
+    mobile_popup_map_height: ["Kaart in de popup op een telefoon", "Percentage van de schermhoogte; de gegevens staan eronder."],
   },
   en: {
     entity: ["Sensor", "The 'Next appointment' sensor of Reistijd naar afspraken."],
@@ -842,6 +881,10 @@ const EDITOR_TEKST = {
     map_aspect_ratio: ["Aspect ratio", "Width:height, for example 16:9 or 4:3."],
     map_screen_height: ["Share of screen", "Percentage of the screen height."],
     hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute."],
+    mobile_display: ["Display on a phone", "For example the map on a computer and only the list on your phone."],
+    mobile_map_height: ["Map height on a phone", "In pixels; 0 = same as above."],
+    mobile_popup: ["Popup on a phone", "Full screen or as a large window with a margin."],
+    mobile_popup_map_height: ["Map in the popup on a phone", "Percentage of the screen height; the details are below it."],
   },
 };
 const VERVOER_OPTIES = {
@@ -856,6 +899,14 @@ const FORMAAT_OPTIES = {
   nl: [["fixed", "Vaste hoogte"], ["ratio", "Verhouding"], ["screen", "Percentage van het scherm"]],
   en: [["fixed", "Fixed height"], ["ratio", "Aspect ratio"], ["screen", "Percentage of the screen"]],
 };
+const MOBIEL_WEERGAVE = {
+  nl: [["same", "Zelfde als hierboven"], ["map", "Kaart met informatie"], ["list", "Alleen een lijst (kaart in een popup)"]],
+  en: [["same", "Same as above"], ["map", "Map with details"], ["list", "List only (map in a popup)"]],
+};
+const MOBIEL_POPUP = {
+  nl: [["fullscreen", "Schermvullend"], ["dialog", "Groot venster met rand"]],
+  en: [["fullscreen", "Full screen"], ["dialog", "Large window with margin"]],
+};
 const editorSchema = (formaat, taal, weergave) => [
   { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: DOMEIN } } },
   { name: "travel_mode", selector: { select: { mode: "dropdown", options: VERVOER_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
@@ -869,6 +920,12 @@ const editorSchema = (formaat, taal, weergave) => [
       ? { name: "map_screen_height", selector: { number: { min: 10, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } }
       : { name: "map_height", selector: { number: { min: 150, max: 1200, step: 10, mode: "box", unit_of_measurement: "px" } } },
   ...(weergave === "list" ? [] : [{ name: "hs_route", selector: { boolean: {} } }]),
+  { type: "expandable", name: "", title: taal === "nl" ? "Telefoon" : "Phone", flatten: true, schema: [
+    { name: "mobile_display", selector: { select: { mode: "dropdown", options: MOBIEL_WEERGAVE[taal].map(([value, label]) => ({ value, label })) } } },
+    { name: "mobile_map_height", selector: { number: { min: 0, max: 1200, step: 10, mode: "box", unit_of_measurement: "px" } } },
+    { name: "mobile_popup", selector: { select: { mode: "dropdown", options: MOBIEL_POPUP[taal].map(([value, label]) => ({ value, label })) } } },
+    { name: "mobile_popup_map_height", selector: { number: { min: 20, max: 90, step: 5, mode: "slider", unit_of_measurement: "%" } } },
+  ] },
 ];
 
 class ReistijdAfsprakenCardEditor extends HTMLElement {
@@ -900,6 +957,7 @@ class ReistijdAfsprakenCardEditor extends HTMLElement {
         for (const [f, veld] of Object.entries(FORMAAT_VELD)) if (f !== formaat) delete nieuw[veld];
         if (nieuw.map_aspect_ratio !== undefined && !verhouding(nieuw.map_aspect_ratio)) delete nieuw.map_aspect_ratio;
         for (const [k, v] of Object.entries(STANDAARD)) if (nieuw[k] === v || nieuw[k] === undefined || nieuw[k] === "") delete nieuw[k];
+        if (!(Number(nieuw.mobile_map_height) > 0)) delete nieuw.mobile_map_height;
         this._config = nieuw;
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: nieuw }, bubbles: true, composed: true }));
       });
