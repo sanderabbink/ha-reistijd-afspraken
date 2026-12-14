@@ -82,6 +82,8 @@
     <div class="knoppen" id="thema"><button data-waarde="licht" data-t="licht"></button><button data-waarde="donker" data-t="donker"></button></div>
     <label class="veld"><span><span data-t="breedte"></span>: <b id="breed_w"></b></span>
       <input type="range" id="breed" min="300" max="1200" step="10" value="1200"></label>
+    <label class="veld"><span><span data-t="schaal"></span>: <b id="schaal_w">1</b></span>
+      <input type="range" id="schaal" min="0.8" max="1.6" step="0.1" value="1"></label>
     <label class="veld"><span data-t="moment"></span>
       <select id="moment"><option value="nu" data-t="m_nu"></option><option value="spits" data-t="m_spits"></option><option value="laat" data-t="m_laat"></option></select></label>
 
@@ -108,7 +110,7 @@
       kop_mobiel: "Telefoon", mobile_display: "Weergave op een telefoon", md_same: "Zelfde als hierboven", md_map: "Kaart met informatie", md_list: "Alleen een lijst",
       mobile_popup: "Popup op een telefoon", mp_full: "Schermvullend", mp_dialog: "Groot venster met rand",
       mobiel_uitleg: "Werkt als dit venster telefoonbreed is (tot 600 px). Er zijn ook opties voor de hoogte van de kaart; zie de README.",
-      kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte",
+      kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte", schaal: "Schaal van tekst en knoppen (--reistijd-schaal)",
       moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "Vandaag 17:30 (spits)", m_laat: "Had al weg gemoeten",
       kopieer: "Kopieer YAML", gekopieerd: "Gekopieerd ✓",
       uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen, flitsers en bruggen. Met de knop Auto/Fiets/OV wissel je van vervoer; bij de fiets (Tennistraining) zie je ook wind, regen en een brug die open gaat. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap, Transitous en Buienradar.",
@@ -123,7 +125,7 @@
       kop_mobiel: "Phone", mobile_display: "Display on a phone", md_same: "Same as above", md_map: "Map with details", md_list: "List only",
       mobile_popup: "Popup on a phone", mp_full: "Full screen", mp_dialog: "Large window with margin",
       mobiel_uitleg: "Applies when this window is phone-sized (up to 600 px). There are also map height options; see the README.",
-      kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width",
+      kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width", schaal: "Text and button scale (--reistijd-schaal)",
       moment: "Moment", m_nu: "In an hour and a half", m_spits: "Today 17:30 (rush hour)", m_laat: "Should have left already",
       kopieer: "Copy YAML", gekopieerd: "Copied ✓",
       uitleg: "Tap the icons on the route for details on roadworks, incidents, speed cameras and bridges. The Auto/Fiets/OV button switches between car, bicycle and public transport; by bicycle (Tennistraining) you also see wind, rain and a bridge opening. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom, NDW (Dutch road authority), OpenStreetMap, Transitous and Buienradar.",
@@ -301,6 +303,8 @@
     });
     $(id).addEventListener("change", () => teken());
   }
+  // Schaal: de CSS-variabele die je in je thema of met card-mod zet (bijv. 1.3 op een muurscherm).
+  $("schaal").addEventListener("input", (e) => { $("schaal_w").textContent = e.target.value; $("voorbeeld").style.setProperty("--reistijd-schaal", e.target.value); });
   $("kopieer").addEventListener("click", async () => {
     await navigator.clipboard.writeText($("yaml").textContent);
     $("kopieer").textContent = TEKST[staat.taal].gekopieerd;

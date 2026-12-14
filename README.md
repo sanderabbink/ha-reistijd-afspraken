@@ -213,6 +213,18 @@ De hoogte van de kaart kan op drie manieren:
 Alles is in de visuele editor in te stellen; die toont alleen het veld dat bij je keuze hoort.
 In de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/) zie je meteen het effect.
 
+**Groter op een muurscherm.** Met de CSS-variabele `--reistijd-schaal` (standaard 1) worden de
+tekst, iconen en knoppen groter of kleiner; de kaart zelf blijft scherp. Zet hem in je thema
+(`reistijd-schaal: 1.3`), of alleen voor deze kaart met card-mod:
+
+```yaml
+card_mod:
+  style: ":host { --reistijd-schaal: 1.3; }"
+```
+
+Heb je al een eigen schaalvariabele, verwijs er dan naar, bijvoorbeeld
+`reistijd-schaal: "var(--mijn-schaal)"` in je thema.
+
 ### Op een telefoon
 
 Op een telefoon (tot 600 px breed) kan de kaart zich anders gedragen. In de visuele editor staan
@@ -514,7 +526,8 @@ leave now, traffic getting worse).
 
 Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`.
-On a phone (up to 600 px): `mobile_display: same | map | list`, `mobile_map_height` (px),
+Scale text, icons and buttons (not the map) with the CSS variable `--reistijd-schaal` (default 1),
+e.g. `reistijd-schaal: 1.3` in your theme for a wall display. On a phone (up to 600 px): `mobile_display: same | map | list`, `mobile_map_height` (px),
 `mobile_popup: fullscreen | dialog` and `mobile_popup_map_height` (%).
 Try them all in the [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/).
 

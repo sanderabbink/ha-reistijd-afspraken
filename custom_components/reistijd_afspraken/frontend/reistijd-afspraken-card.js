@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.8.1";
+const VERSIE = "0.8.2";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -296,6 +296,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
       <style>
         :host { display: block; }
         ha-card { overflow: hidden; }
+        /* Schaal voor tekst, iconen en knoppen (niet de kaart zelf): zet --reistijd-schaal in je thema of
+           via card-mod, bijvoorbeeld 1.3 op een groot muurscherm. */
+        .lijst, .rijen, .info, .kaart > .legenda, .kaart > .melding { zoom: var(--reistijd-schaal, 1); }
         .lijst { display: flex; gap: 8px; overflow-x: auto; padding: 12px 12px 0; }
         .chip { flex: none; border: 1px solid var(--divider-color); border-radius: 12px; padding: 6px 10px; cursor: pointer;
                 background: var(--card-background-color); color: var(--primary-text-color); font: inherit; text-align: left; }
