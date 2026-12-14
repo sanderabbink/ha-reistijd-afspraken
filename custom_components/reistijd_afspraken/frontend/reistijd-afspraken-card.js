@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.6.1";
+const VERSIE = "0.6.2";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";

@@ -259,6 +259,14 @@ def test_transitous_reis_kiezen_en_lezen():
     # Bijna even kort (binnen 2 min): minder overstappen gaat voor.
     rustig = {"startTime": "2026-12-15T06:00:00Z", "endTime": "2026-12-15T06:36:00Z", "transfers": 0, "legs": []}
     assert transitous.kies_reis([kort, rustig], aankomst) is rustig
+    # Een lang stuk lopen tussen twee ritten in telt niet; lopen aan begin en eind wel.
+    def benen(*duur):
+        return [{"mode": "WALK" if i % 2 == 0 else "BUS", "duration": d * 60} for i, d in enumerate(duur)]
+
+    tussendoor = {**kort, "transfers": 1, "legs": benen(20, 10, 12, 10, 20)}
+    netjes = {**rustig, "legs": benen(25, 10, 3, 10, 25)}
+    assert transitous.kies_reis([tussendoor, netjes], aankomst) is netjes
+    assert transitous.kies_reis([tussendoor], aankomst) is tussendoor  # niets anders: dan toch deze
     r = transitous.lees_reis(goed)
     assert (r.minuten, r.bron, r.wegen) == (47, "Transitous", ["IC6", "bus 4"])
     assert [d["soort"] for d in r.delen] == ["lopen", "trein", "bus"]

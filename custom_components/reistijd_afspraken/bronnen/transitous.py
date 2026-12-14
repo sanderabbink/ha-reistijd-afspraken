@@ -49,6 +49,8 @@ def _tijd(t: str | None) -> datetime | None:
         return None
 
 
+# Lopen tussen twee ritten in (overstappen) mag hoogstens zo lang; echt lopen alleen aan begin en eind.
+MAX_OVERSTAP_LOPEN_S = 5 * 60
 # Even kort (binnen zoveel seconden): dan liever minder overstappen en later vertrekken.
 GELIJK_S = 120
 
@@ -58,13 +60,24 @@ def _duur(r: dict[str, Any]) -> float:
     return (e - b).total_seconds() if b and e else float(r.get("duration") or 1e9)
 
 
+def _langste_overstap(r: dict[str, Any]) -> float:
+    """Langste stuk lopen tussen twee ritten (niet het eerste of laatste deel)."""
+    benen = r.get("legs") or []
+    return max((float(b.get("duration") or 0) for b in benen[1:-1] if b.get("mode") == "WALK"), default=0.0)
+
+
 def kies_reis(reizen: list[dict[str, Any]], aankomst: datetime | None) -> dict[str, Any] | None:
-    """De kortste reis die op tijd is (ook alleen lopen telt mee). Zijn er meer even kort, dan die
+    """De kortste reis die op tijd is (ook alleen lopen telt mee; tussendoor alleen kort lopen
+    om over te stappen). Zijn er meer even kort, dan die
     met de minste overstappen en daarna de laatste vertrektijd. Zonder gewenste aankomst: de reis
     die het eerst aankomt. Is niets op tijd, dan de reis die het eerst aankomt."""
     reizen = [r for r in reizen if _tijd(r.get("startTime")) and _tijd(r.get("endTime"))]
     if not reizen:
         return None
+    # Tussendoor alleen korte stukjes lopen om over te stappen. Valt alles af, dan de reis
+    # met het kortste stuk lopen tussendoor.
+    goed = [r for r in reizen if _langste_overstap(r) <= MAX_OVERSTAP_LOPEN_S]
+    reizen = goed or [min(reizen, key=_langste_overstap)]
     eerst = min(reizen, key=lambda r: (_tijd(r.get("endTime")), _duur(r)))
     if aankomst is None:
         return eerst
