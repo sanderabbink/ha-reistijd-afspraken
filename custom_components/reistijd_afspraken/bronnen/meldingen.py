@@ -2,7 +2,8 @@
 
 Bronnen (open data van NDW, DATEX II versie 3):
 - actueel_beeld: actuele situaties van Rijkswaterstaat, provincies en gemeenten;
-- tijdelijke_verkeersmaatregelen_afsluitingen: de afsluitingen uit Melvin (ook gepland).
+- tijdelijke_verkeersmaatregelen_afsluitingen: de afsluitingen uit Melvin (ook gepland);
+- planningsfeed_brugopeningen: geplande brugopeningen voor het komende etmaal (ook voor de fiets).
 Daarnaast de TomTom-meldingen (Traffic Incident Details) in een vak rond de route.
 
 Een melding komt op de kaart als hij op de route ligt (begin en eind binnen 40 m), in jouw
@@ -26,7 +27,9 @@ _LOGGER = logging.getLogger(__name__)
 NDW_URLS = {
     "actueel": "https://opendata.ndw.nu/actueel_beeld.xml.gz",
     "melvin": "https://opendata.ndw.nu/tijdelijke_verkeersmaatregelen_afsluitingen.xml.gz",
+    "bruggen": "https://opendata.ndw.nu/planningsfeed_brugopeningen.xml.gz",
 }
+BRUG_ICOON = "mdi:bridge"
 TOMTOM_URL = "https://api.tomtom.com/traffic/services/5/incidentDetails"
 TOMTOM_VELDEN = (
     "{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,"
@@ -53,6 +56,7 @@ MAATREGEL: dict[str, tuple[str, int, str]] = {
     "slowTraffic": ("Langzaam verkeer", 1, "mdi:car-multiple"),
     "heavyTraffic": ("Druk verkeer", 1, "mdi:car-multiple"),
     "brokenDownVehicle": ("Pechgeval", 1, "mdi:car-emergency"),
+    "bridgeSwingInOperation": ("Brug open", 2, "mdi:bridge"),
 }
 # Soort situatie (xsi:type) → tekst, niveau, icoon
 SITUATIE: dict[str, tuple[str, int, str]] = {
@@ -116,7 +120,7 @@ def lees_situaties(data: bytes, bron: str) -> list[dict[str, Any]]:
                 m["eind"] = _tijd(t)
             elif n == "causeType":
                 m["oorzaak"] = t
-            elif n.endswith("ManagementType") or n in ("abnormalTrafficType", "obstructionType"):
+            elif (n.endswith("ManagementType") or n in ("abnormalTrafficType", "obstructionType")) and t:
                 m.setdefault("maatregel", t)
             elif n == "numberOfOperationalLanes":
                 m["open_stroken"] = t
@@ -149,11 +153,12 @@ def _ndw_tekst(m: dict[str, Any]) -> dict[str, Any]:
     lijn = max(m["lijnen"], key=len) if m["lijnen"] else [m["punt"]]
     return {
         "id": m["id"],
-        "bron": "NDW" if m["bron"] == "actueel" else "Melvin",
+        "bron": "Melvin" if m["bron"] == "melvin" else "NDW",
         "tekst": tekst,
         "niveau": niveau,
         "icoon": icoon,
         "werk": m.get("oorzaak") == "roadMaintenance" or icoon == "mdi:cone",
+        **({"tekst": "Brug open (gepland)"} if m["bron"] == "bruggen" and icoon == BRUG_ICOON else {}),
         "begin": m.get("begin"),
         "eind": m.get("eind"),
         "lijn": [(round(a, 5), round(b, 5)) for a, b in lijn],

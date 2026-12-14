@@ -22,7 +22,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .bronnen import drukte, meldingen, ndw, osm, pdok, rekenen, tomtom, transitous, valhalla
+from .bronnen import drukte, fietsweer, meldingen, ndw, osm, pdok, rekenen, tomtom, transitous, valhalla
 from .bronnen.geo import afstand_km
 from .const import (
     AUTO,
@@ -286,6 +286,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._tt_meldingen: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._alt: dict[str, tuple[float, tomtom.Route]] = {}
         self._valhalla: dict[str, tuple[float, tomtom.Route]] = {}
+        self._radar: dict[str, tuple[float, list[tuple[datetime, float]]]] = {}
         self._vorige: list[dict[str, Any]] = []
         self._forceer = False
         # Afspraken waarvoor je zelf op 'Route berekenen' drukte (ook als ze uitgesloten zijn,
@@ -571,6 +572,56 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return []
         return list(((antwoord or {}).get(weer) or {}).get("forecast") or [])
 
+    async def _fietsweer(
+        self, afspraak: dict[str, Any], route: tomtom.Route, verwachting: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Wind langs de route (en de extra fietstijd bij tegenwind) en regen rond de rit."""
+        nu = dt_util.now()
+        vertrek = datetime.fromisoformat(afspraak["vertrek"])
+        aankomst = datetime.fromisoformat(afspraak["aankomst"])
+        weer = self._opt(CONF_WEER)
+        staat = self.hass.states.get(weer) if weer else None
+        wind = fietsweer.wind_op(
+            vertrek + (aankomst - vertrek) / 2,
+            verwachting,
+            staat.attributes if staat else None,
+            staat.attributes.get("wind_speed_unit") if staat else None,
+            nu,
+        )
+        uit = dict(afspraak)
+        if wind and (w := fietsweer.wind_langs_route(
+            route.punten, *wind, str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE))
+        )):
+            w["extra"] = round(route.minuten * (w["factor"] - 1))
+            uit["wind"] = w
+            if w["extra"] > 0:  # tegenwind: eerder weg; wind mee laten we als speling
+                uit["wind_extra"] = w["extra"]
+                uit["minuten"] = afspraak["minuten"] + w["extra"]
+                uit["vertrek"] = (vertrek - timedelta(minutes=w["extra"])).isoformat()
+        radar: list[tuple[datetime, float]] = []
+        if vertrek - nu < timedelta(hours=2):
+            radar = await self._buienradar((afspraak["van"]["lat"], afspraak["van"]["lon"]), nu)
+        if regen := fietsweer.regen_tijdens(
+            datetime.fromisoformat(uit["vertrek"]), aankomst, radar, verwachting
+        ):
+            uit["regen"] = regen
+        return uit
+
+    async def _buienradar(self, punt: tuple[float, float], nu: datetime) -> list[tuple[datetime, float]]:
+        """Regen per 5 minuten voor de komende 2 uur (Buienradar), 5 minuten bewaard per plek."""
+        k = f"{punt[0]:.2f},{punt[1]:.2f}"
+        tijd, lijst = self._radar.get(k, (0.0, []))
+        if time.monotonic() - tijd < 300:
+            return lijst
+        try:
+            tekst = await fietsweer.haal_buienradar(async_get_clientsession(self.hass), punt)
+            lijst = fietsweer.lees_buienradar(tekst, nu)
+        except (TimeoutError, aiohttp.ClientError) as err:
+            _LOGGER.debug("Buienradar niet bereikbaar: %s", err)
+            lijst = []
+        self._radar[k] = (time.monotonic(), lijst)
+        return lijst
+
     async def _geocode(self, sessie: Any, adres: str) -> dict[str, Any] | None:
         schoon = pdok.schoon_adres(adres)
         if (hit := self._geo.get(schoon)) is not None:
@@ -648,6 +699,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             tijdzone=dt_util.get_default_time_zone(),
             vanaf_huis=afstand_km(van, thuis) <= rekenen.DICHT_BIJ_HUIS_KM,
         )
+        if vervoer == FIETS:
+            afspraak = await self._fietsweer(afspraak, route, verwachting)
         flitsers = (
             osm.langs_route(self.opendata.flitsers, route.punten)
             if self._opt(CONF_FLITSERS, True) and not fiets
@@ -724,8 +777,20 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         k = k or sleutel(afspraak["titel"], afspraak["start"])
         if details is None:
             details = self.details.get(k) or {}
-        if afspraak.get("vervoer", AUTO) != AUTO or len(details.get("punten", [])) < 2:
-            return {"drukte": {"stukken": [], "wegen": {}, "nacht": False}, "meldingen": []}
+        leeg = {"stukken": [], "wegen": {}, "nacht": False}
+        if len(details.get("punten", [])) < 2 or afspraak.get("vervoer", AUTO) == OV:
+            return {"drukte": leeg, "meldingen": []}
+        if afspraak.get("vervoer") == FIETS:
+            # Fiets: geen drukte of wegwerk (dat gaat over de rijbaan), wel bruggen die open staan.
+            bruggen = [m for m in self.opendata.meldingen if m.get("icoon") == meldingen.BRUG_ICOON]
+            punten = [(float(a), float(b)) for a, b in details["punten"]]
+            vertrek = datetime.fromisoformat(afspraak["vertrek"]).timestamp()
+            aankomst = datetime.fromisoformat(afspraak.get("aankomst") or afspraak["start"]).timestamp()
+            op = await self.hass.async_add_executor_job(
+                meldingen.op_route, bruggen, punten, vertrek, aankomst, time.time(), None
+            )
+            velden = ("tekst", "niveau", "icoon", "werk", "begin", "eind", "van", "tot", "bron", "lijn", "nu")
+            return {"drukte": leeg, "meldingen": [{v: m.get(v) for v in velden} for m in op[:20]]}
         route = self._route_uit(details)
         nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
         samen = await self.hass.async_add_executor_job(drukte.samenvatting, route, nacht)
@@ -793,6 +858,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             tijdzone=dt_util.get_default_time_zone(),
             vanaf_huis=afspraak.get("vanaf_huis"),
         )
+        if vervoer == FIETS:
+            alt = await self._fietsweer(alt, route, await self._weer())
         details = {
             "punten": [[round(a, 5), round(b, 5)] for a, b in route.punten],
             "secties": [] if fiets else route.secties,

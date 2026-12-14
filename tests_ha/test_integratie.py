@@ -458,3 +458,37 @@ async def test_zonder_tomtom_sleutel(hass: HomeAssistant, basis):
     # Vertrek in de avondspits: 40 min + 20 % geschat (8) + spitsmarge 8 × (2 − 1).
     assert a["bron"] == "Valhalla" and a["verkeer_geschat"] is True
     assert (a["minuten_rustig"], a["minuten_tomtom"], a["spits_extra"], a["minuten"]) == (40, 48, 8, 56)
+
+
+async def test_fiets_wind_en_brug(hass: HomeAssistant, basis, hass_ws_client):
+    """Fiets: tegenwind uit de uurverwachting maakt de rit langer; een open brug op de route komt op de kaart."""
+    entry, _, _ = await _installeer(hass, {**OPTIES, "weer_entiteit": "weather.thuis"})
+    hass.states.async_set("weather.thuis", "cloudy", {"wind_speed_unit": "km/h"})
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    fiets = _route(100, 100)
+    fiets.bron = "Valhalla"
+    # De testroute loopt naar het westen: wind uit het westen is tegenwind.
+    midden = datetime.fromisoformat(a["start"]).replace(minute=0)
+
+    async def verwachting(call) -> ServiceResponse:
+        uren = [{"datetime": (midden - timedelta(hours=i)).isoformat(), "wind_speed": 30, "wind_bearing": 270}
+                for i in range(4)]
+        return {"weather.thuis": {"forecast": uren}}
+
+    hass.services.async_register("weather", "get_forecasts", verwachting, supports_response=SupportsResponse.ONLY)
+    entry.runtime_data.opendata.meldingen = [
+        {"id": "b", "bron": "NDW", "tekst": "Brug open (gepland)", "niveau": 2, "icoon": "mdi:bridge", "werk": False,
+         "begin": None, "eind": None, "lijn": [fiets.punten[10]], "koers": None, "voorkeur": True},
+        {"id": "w", "bron": "NDW", "tekst": "Wegwerkzaamheden", "niveau": 1, "icoon": "mdi:cone", "werk": True,
+         "begin": None, "eind": None, "lijn": [fiets.punten[20]], "koers": None, "voorkeur": True},
+    ]
+    ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(return_value=fiets)):
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        res = await ws.receive_json()
+    assert res["success"], res
+    alt = res["result"]["afspraak"]
+    assert alt["wind"]["bft"] == 5 and alt["wind"]["tegen"] > 25 and alt["wind_extra"] > 30
+    assert alt["minuten"] == 100 + alt["wind_extra"]
+    # Op de kaart alleen de brug, geen wegwerkzaamheden.
+    assert [m["tekst"] for m in res["result"]["meldingen"]] == ["Brug open (gepland)"]

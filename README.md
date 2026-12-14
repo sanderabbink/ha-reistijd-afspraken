@@ -102,6 +102,7 @@ dan één afspraak staan ze bovenaan als knoppen.
 | Geel · oranje · rood | Iets drukker · druk · erg druk op het tijdstip van de rit: volgens de verwachting en files van TomTom, en vlak voor vertrek ook waar NDW nu langzamer meet. Donkerrood is een afsluiting. |
 | Gestreepte lijn rechts | Wegwerkzaamheden, met een pylon aan het begin en een doorgestreepte pylon aan het einde. |
 | Rondje met icoon | Een melding, zoals een ongeval. |
+| Rondje met brug | Een brug die tijdens je rit open gaat (NDW), voor auto en fiets. |
 | Rondje met ⇄ (OV) | Overstap: tik voor aankomst, vertrek en overstaptijd. Ook de halte waar je in- en uitstapt staat erop. |
 | Paars rondje | Vaste flitser (camera) of trajectcontrole (stopwatch), uit OpenStreetMap. |
 | Dunne stippellijn links | Stukken waar NDW meet (vlak voor vertrek): groen als het daar loopt zoals TomTom verwacht, geel/oranje/rood als het langzamer gaat. |
@@ -133,8 +134,21 @@ woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiet
 
 - **Fiets**: de route komt van [Valhalla](https://valhalla.github.io/valhalla/) op de kaart van
   OpenStreetMap, dus over echte fietspaden, zonder verkeer of spits. Kies bij *Soort fiets* een gewone
-  fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Is Valhalla niet bereikbaar, dan
-  rekent TomTom de fietsroute.
+  fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Is Valhalla niet bereikbaar (en heb
+  je een TomTom-sleutel), dan rekent TomTom de fietsroute. Op de kaart staat voor de fiets ook:
+  - **Wind**: windkracht en -richting rond je rit (uit de weer-entiteit bij *Meer instellingen*), met
+    een pijl die laat zien waar hij heen waait. Per stuk route telt hoeveel wind je tegen hebt;
+    tegenwind maakt de rit langer en je vertrektijd eerder (windkracht 4 recht tegen: op een gewone
+    fiets ongeveer 45 % langer, op een e-bike ongeveer 10 %). Wind mee noemt hij wel, maar rekent hij
+    niet af: dat is speling.
+  - **Regen**: binnen 2 uur voor vertrek per 5 minuten van [Buienradar](https://www.buienradar.nl),
+    met een tip als het iets later de hele rit droog is; verder vooruit de neerslag uit de
+    uurverwachting van je weer-entiteit.
+  - **Bruggen**: brugopeningen van NDW (gepland voor het komende etmaal, en wat nu open staat) die
+    tijdens je rit op je route liggen. Wegwerkzaamheden en files laat hij voor de fiets weg.
+
+  <img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/fiets.jpg" alt="Kaart met een fietsrit: wind, regen en een brug die open gaat" width="620">
+
 - **OV**: de reis komt van [Transitous](https://transitous.org), een open reisplanner met de
   dienstregeling van heel Nederland. De integratie kiest de **kortste reis** die je nog *marge*
   minuten voor de afspraak aflevert. Lopen telt mee aan het begin en eind: tot 30 minuten naar en van
@@ -258,7 +272,9 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
 regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, bron,
 berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`); met het OV ook `delen` (soort, lijn, richting,
-van, naar, vertrek, aankomst). `bron` is TomTom, Valhalla (fiets) of Transitous (OV). Daarnaast heeft de sensor de attributen
+van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
+en `regen` (bron, mm, droog, droog_vanaf). `bron` is TomTom, Valhalla (fiets, of auto zonder
+TomTom) of Transitous (OV). Daarnaast heeft de sensor de attributen
 `zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
 </details>
 
@@ -396,7 +412,9 @@ Reistijd naar afspraken → ⋮ → Opnieuw configureren*.
 - **Zuinig met TomTom**: afspraken verder dan 6 uur weg worden eens per uur opnieuw berekend,
   verder dan een week eens per dag. Een route van Valhalla (zonder verkeer) wordt per van–naar
   6 uur bewaard. Lukt het niet, dan blijft de vorige uitkomst staan.
-- **Fiets en OV**: geen spits, NDW of regen. Fiets via Valhalla met de snelheid van je soort fiets;
+- **Fiets en OV**: geen spits, NDW of regenmarge. Bij de fiets wel tegenwind: per stuk route de
+  wind tegen de rijrichting in, 0,2 km/u langzamer per km/u tegenwind (racefiets 0,25, e-bike 0,08),
+  hoogstens tot de helft van je snelheid. Fiets via Valhalla met de snelheid van je soort fiets;
   OV via Transitous: de kortste reis (lopen telt mee) met aankomst uiterlijk *marge* minuten voor
   de afspraak.
 </details>
@@ -431,6 +449,8 @@ Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tusse
 - Naar TomTom (alleen met sleutel) of anders Valhalla gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
 - Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), met het OV ook de gewenste
   aankomsttijd naar Transitous. Geen namen of titels van afspraken.
+- Voor de regen gaat het startpunt van een fietsrit, afgerond op ongeveer een kilometer, naar
+  Buienradar, alleen binnen 2 uur voor vertrek.
 - NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
 
 ## Overstappen van een eigen opzet
@@ -474,7 +494,8 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 Bicycle and public transport: put "fiets"/🚲 or "ov"/"trein"/🚆/🚌 in an appointment's title or
 description, or use the Auto/Fiets/OV button on the card. Bicycle routes come from Valhalla on
 OpenStreetMap (real cycle paths; pick regular bike, e-bike or road bike in the settings, TomTom as
-fallback); public transport from Transitous (the shortest trip that still gets you there in time, walking
+fallback; the card also shows wind along the route with extra time for headwind, rain from Buienradar
+around departure, and bridge openings from NDW on the route); public transport from Transitous (the shortest trip that still gets you there in time, walking
 included at the start and end: up to 30 minutes to and from stops, or all the way when that is
 faster; in between only short transfer walks of at most 5 minutes; every leg, line
 and transfer is shown on the card, with boarding, transfer and alighting stops as tappable points on the map). Calendar items with an address but no route get a *Route berekenen* (calculate route)

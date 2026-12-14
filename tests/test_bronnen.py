@@ -285,3 +285,57 @@ def test_valhalla_wegnummer_gaat_voor():
     ]}]}}
     r = valhalla.lees_route(data)
     assert r.wegen == ["Domplein", "A28"] and (r.minuten, r.rustig) == (34, 34)
+
+
+def test_wind_langs_route():
+    from bronnen import fietsweer
+
+    oost = [(52.0, 5.0 + i * 0.01) for i in range(20)]  # recht naar het oosten
+    tegen = fietsweer.wind_langs_route(oost, 25, 90, "gewoon")  # wind uit het oosten
+    mee = fietsweer.wind_langs_route(oost, 25, 270, "gewoon")
+    zij = fietsweer.wind_langs_route(oost, 25, 0, "gewoon")
+    assert tegen["bft"] == 4 and tegen["tegen"] == 25.0 and tegen["tegen_deel"] == 1.0
+    assert 1.4 < tegen["factor"] < 1.5 and mee["factor"] < 1 and abs(zij["factor"] - 1) < 0.01
+    assert fietsweer.wind_langs_route(oost, 25, 90, "e-bike")["factor"] < 1.15
+    # Uit de uurverwachting (m/s) en als tekst ('ONO' / 'ENE').
+    nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
+    uren = [{"datetime": "2026-12-14T16:00:00+01:00", "wind_speed": 7, "wind_bearing": "ONO"}]
+    kmh, van = fietsweer.wind_op(nu.replace(hour=16, minute=20), uren, None, "m/s", nu)
+    assert round(kmh, 1) == 25.2 and van == 67.5
+    assert fietsweer.wind_op(nu.replace(hour=22), uren, None, "m/s", nu) is None
+
+
+def test_buienradar_en_regen():
+    from bronnen import fietsweer
+
+    nu = datetime(2026, 12, 14, 23, 50, tzinfo=TZ)
+    tekst = "000|23:50\n000|23:55\n110|00:00\n140|00:05\n000|00:10\n000|00:15\n000|00:20\n000|00:25\n"
+    radar = fietsweer.lees_buienradar(tekst, nu)
+    assert radar[2][0].day == 15 and radar[2][1] == 1.07 and radar[3][1] == 9.31
+    r = fietsweer.regen_tijdens(nu, nu + timedelta(minutes=15), radar, [])
+    assert r["bron"] == "Buienradar" and not r["droog"] and r["mm"] == 9.31
+    assert r["droog_vanaf"] == (nu + timedelta(minutes=20)).isoformat()
+    # Buiten de 2 uur van Buienradar: de uurverwachting.
+    later = nu + timedelta(hours=10)
+    uren = [{"datetime": later.replace(minute=0).isoformat(), "precipitation": 1.2, "condition": "rainy",
+             "precipitation_probability": 80}]
+    assert fietsweer.regen_tijdens(later, later + timedelta(minutes=30), radar, uren) == {
+        "bron": "verwachting", "mm": 1.2, "droog": False, "kans": 80}
+
+
+def test_brugopeningen():
+    xml = (b'<?xml version="1.0"?><c xmlns:sit="http://datex2.eu/schema/3/situation" '
+           b'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+           b'<sit:situationRecord xsi:type="sit:GeneralNetworkManagement" id="b1">'
+           b'<x:trafficManagementType xmlns:x="x"></x:trafficManagementType>'
+           b'<sit:generalNetworkManagementType>bridgeSwingInOperation</sit:generalNetworkManagementType>'
+           b'<sit:overallStartTime>2026-12-15T06:31:00Z</sit:overallStartTime>'
+           b'<sit:overallEndTime>2026-12-15T06:37:00Z</sit:overallEndTime>'
+           b'<sit:latitude>52.31247</sit:latitude><sit:longitude>4.81586</sit:longitude>'
+           b'</sit:situationRecord></c>')
+    from bronnen import meldingen
+
+    gepland, = meldingen.lees_situaties(xml, "bruggen")
+    assert (gepland["tekst"], gepland["icoon"], gepland["bron"]) == ("Brug open (gepland)", "mdi:bridge", "NDW")
+    nu, = meldingen.lees_situaties(xml, "actueel")
+    assert nu["tekst"] == "Brug open" and nu["niveau"] == 2

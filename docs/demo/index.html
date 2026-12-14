@@ -178,9 +178,12 @@
   }
   // Dezelfde afspraak met de fiets: zonder verkeer, spits of NDW.
   function fiets(a) {
-    const minuten = 95;
-    return { ...a, vervoer: "fiets", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
-      regen_extra: 0, route: "", straten: ["Fietspad"], vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
+    // Met windkracht 4 uit het oosten (tegenwind: 9 min langer) en een bui rond vertrek.
+    const minuten = 95, vertrek = new Date(a.aankomst).getTime() - minuten * min;
+    return { ...a, vervoer: "fiets", minuten, minuten_tomtom: 86, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, route: "", straten: ["Fietspad"], vertrek: iso(vertrek), bron: "Valhalla", wind_extra: 9,
+      wind: { kmh: 24, bft: 4, van: 80, tegen: 11.4, tegen_deel: 0.8, factor: 1.1, extra: 9 },
+      regen: { bron: "Buienradar", mm: 0.8, droog: false, droog_vanaf: iso(vertrek + 25 * min) } };
   }
   // Dezelfde afspraak met het OV: lopen, bus, trein, bus, lopen (zoals Transitous het geeft).
   function ov(a) {
@@ -277,7 +280,11 @@
       let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
       if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
       const r = structuredClone(route);
-      if (a.vervoer !== "auto") return { afspraak: a, punten: r.punten, secties: [], ndw: [], flitsers: [], drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: [] };
+      // Fiets: alleen bruggen die tijdens de rit open staan; OV: geen meldingen.
+      const brug = { tekst: "Brug open (gepland)", niveau: 2, icoon: "mdi:bridge", werk: false, van: 520, tot: 520, bron: "NDW",
+        begin: new Date(a.vertrek).getTime() / 1000 + 1200, eind: new Date(a.vertrek).getTime() / 1000 + 1560, lijn: [r.punten[520]] };
+      if (a.vervoer !== "auto") return { afspraak: a, punten: r.punten, secties: [], ndw: [], flitsers: [], drukte: { stukken: [], wegen: {}, nacht: false },
+        meldingen: a.vervoer === "fiets" ? [brug] : [] };
       return { afspraak: a, ...r };
     }
     kaart.hass = maakHass();

@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.7.1";
+const VERSIE = "0.8.0";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -94,6 +94,8 @@ const DEEL = {
   tram: { k: "#d0742f", ic: "mdi:tram" }, metro: { k: "#d0742f", ic: "mdi:subway-variant" }, veer: { k: "#1b9aaa", ic: "mdi:ferry" },
   fiets: { k: FIETS_KLEUR, ic: "mdi:bicycle" },
 };
+// Windrichting in het Nederlands (waar hij vandaan komt).
+const kompas = (g) => ["noorden", "noordoosten", "oosten", "zuidoosten", "zuiden", "zuidwesten", "westen", "noordwesten"][Math.round(((g % 360) + 360) % 360 / 45) % 8];
 const deel = (soort) => DEEL[soort] || { k: OV_KLEUR, ic: "mdi:transit-connection-variant" };
 // Waarom een agenda-item met een adres (nog) geen route heeft.
 const REDEN = { uitgesloten: "uitgesloten titel", dicht_bij_huis: "dicht bij huis", niet_gevonden: "adres niet gevonden",
@@ -572,9 +574,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const groot = wegen.filter((x) => /^[ANE]\d+/.test(x));
     const flits = fiets ? [] : (d && d.flitsers) || [];
     const wegDrukte = (d && d.drukte && d.drukte.wegen) || {};
-    const meld = fiets ? [] : (d && d.meldingen) || [];
+    // Fiets: alleen bruggen die open staan (de integratie geeft dan niets anders terug).
+    const meld = ov ? [] : (d && d.meldingen) || [];
     const ernstig = meld.reduce((x, m) => Math.max(x, m.niveau || 1), 0);
-    const meldRij = meld.length ? this._rij("mdi:alert-outline",
+    const meldRij = meld.length ? this._rij(meld.every((m) => m.icoon === "mdi:bridge") ? "mdi:bridge" : "mdi:alert-outline",
       KLEUR[Math.min(3, Math.max(1, ernstig))], meld.every((m) => m.nu) ? "Onderweg · nu" : "Onderweg", meld.length === 1 ? esc(meld[0].tekst) : `${meld.length} meldingen`,
       meld.slice(0, 4).map((m) => `${m.weg ? `<b>${esc(m.weg)}</b> · ` : ""}${esc(m.tekst)}${m.vertraging ? ` +${m.vertraging} min` : ""} · ${wanneer(m)}`)
         .concat(meld.length > 4 ? [`en nog ${meld.length - 4}`] : []).join("<br>")) : "";
@@ -603,13 +606,32 @@ class ReistijdAfsprakenCard extends HTMLElement {
       ? this._rij("mdi:train-bus", OV_KLEUR, "Met het OV", `${a.minuten} min · ${ritten.length ? (overstap ? overstap + "× overstappen" : "direct") : "lopen is het snelst · " + nl(a.km) + " km"}`,
         `vertrek ${hm(a.vertrek)}, aankomst ${hm(a.aankomst || a.start)} · volgens de dienstregeling` + (a.vanaf_huis ? " · vanaf thuis" : ""))
       : fiets
-      ? this._rij("mdi:bicycle", FIETS_KLEUR, "Fietsen", `${a.minuten} min · ${nl(a.km)} km`, "zonder verkeer" + (a.vanaf_huis ? " · vanaf thuis" : ""))
+      ? this._rij("mdi:bicycle", FIETS_KLEUR, "Fietsen", `${a.minuten} min · ${nl(a.km)} km`, "zonder verkeer"
+        + (a.wind_extra ? ` · incl. ${a.wind_extra} min tegenwind` : "") + (a.vanaf_huis ? " · vanaf thuis" : ""))
       : this._rij("mdi:car", KLEUR[0], "Rijden", `${a.minuten} min · ${nl(a.km)} km`,
         ((a.bron || "TomTom") !== "TomTom" ? "route zonder verkeersdata (OpenStreetMap)" + (a.verkeer_geschat ? " · spits geschat" : "")
           : a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "nu, met het huidige verkeer")
         + (a.ndw_extra > 0 && a.ndw_extra >= (a.spits_extra || 0) ? ` · incl. ${a.ndw_extra} min extra volgens NDW`
           : a.spits_extra > 0 ? ` · incl. ${a.spits_extra} min spitsmarge` : "")
         + (a.vanaf_huis ? " · vanaf thuis" : ""));
+    // Fiets: wind langs de route en regen rond de rit.
+    let weer = "";
+    if (modus === "fiets" && a.wind) {
+      const w = a.wind, naar = (w.van + 180) % 360;
+      const kl = w.tegen > 8 ? KLEUR[2] : w.tegen > 3 ? KLEUR[1] : "#7fb38f";
+      const pijl = `<ha-icon icon="mdi:navigation" style="--mdc-icon-size:20px;color:${kl};transform:rotate(${naar}deg)"></ha-icon>`;
+      const sub = w.tegen > 3 ? `vooral tegenwind${w.extra > 0 ? `, ${w.extra} min langer` : ""}`
+        : w.tegen < -3 ? `vooral wind mee${w.extra < 0 ? `, misschien ${-w.extra} min sneller` : ""}` : "vooral zijwind";
+      weer += this._rij("mdi:weather-windy", kl, "Wind", `${w.bft} Bft uit het ${kompas(w.van)}`, sub).replace(/<ha-icon icon="mdi:weather-windy"[^>]*><\/ha-icon>/, pijl);
+    }
+    if (modus === "fiets" && a.regen) {
+      const r = a.regen;
+      const kl = r.droog ? "#7fb38f" : r.mm >= 2 ? KLEUR[3] : KLEUR[2];
+      weer += this._rij(r.droog ? "mdi:weather-partly-cloudy" : "mdi:weather-pouring", kl, "Regen",
+        r.droog ? "Droog" : `Regen, ${r.bron === "Buienradar" ? "tot " : "ongeveer "}${nl(r.mm)} mm/u`,
+        (r.bron === "Buienradar" ? "volgens Buienradar" : "volgens de verwachting" + (r.kans ? ` · ${r.kans}% kans` : ""))
+        + (r.droog_vanaf ? ` · de hele rit droog als je om ${hm(r.droog_vanaf)} vertrekt` : ""));
+    }
     let verkeer = "";
     if (dr) {
       const tt = a.minuten_tomtom != null ? a.minuten_tomtom - a.minuten_rustig : 0, rg = a.regen_extra || 0;
@@ -629,6 +651,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="sub" style="margin-top:3px">${esc(a.adres || a.locatie)}</div></div>${wissel}</div>
       ${this._rij(VERVOER[modus] ? VERVOER[modus].klok : "mdi:car-clock", kv, "Vertrek", hm(a.vertrek), tot + (a.vanaf_huis ? "" : " · vanaf je huidige plek"))}
       ${rijden}
+      ${weer}
       ${reis}
       ${verkeer}
       ${meldRij}

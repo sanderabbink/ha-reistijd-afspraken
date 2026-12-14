@@ -43,7 +43,7 @@
             "name": "More settings",
             "description": "Rush hour, rain, NDW, speed cameras and how often to recalculate.",
             "data": {
-              "weer_entiteit": "Weather for rain margin",
+              "weer_entiteit": "Weather (rain and wind)",
               "spitstijden": "Rush hours",
               "marge_entiteit": "Margin from entity",
               "ndw": "Use NDW travel times",
@@ -57,10 +57,10 @@
               "ov_woorden": "Public transport for these words"
             },
             "data_description": {
-              "weer_entiteit": "A weather entity with an hourly forecast: rain adds 15 % (3–15 min), snow or hail 30 % (5–25 min). Leave empty for no rain margin.",
+              "weer_entiteit": "A weather entity with an hourly forecast. Car: 15 % extra for rain (3–15 min), 30 % for snow or hail (5–25 min). Bicycle: wind along the route (headwind makes the trip longer) and rain around the trip. Leave empty = no rain margin and no wind.",
               "spitstijden": "On weekdays, for example 07:00-09:00, 16:00-18:30. Leaving then adds the expected delay × (rush factor − 1), at most 30 min.",
               "marge_entiteit": "Takes the margin from an input_number and overrides the margin above (handy for a dashboard slider).",
-              "ndw": "In the 90 min before arrival, compare NDW's measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min).",
+              "ndw": "In the 90 min before arrival, compare NDW's measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min). Also roadworks, incidents and bridge openings from NDW on the map.",
               "flitsers": "Fixed speed cameras and section controls from OpenStreetMap along the route, for the map.",
               "uitgesloten_titels": "Comma-separated, for example: working from home.",
               "dagen_vooruit": "How far ahead to look in the calendars (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
@@ -140,7 +140,7 @@
             "name": "More settings",
             "description": "Rush hour, rain, NDW, speed cameras and how often to recalculate.",
             "data": {
-              "weer_entiteit": "Weather for rain margin",
+              "weer_entiteit": "Weather (rain and wind)",
               "spitstijden": "Rush hours",
               "marge_entiteit": "Margin from entity",
               "ndw": "Use NDW travel times",
@@ -153,10 +153,10 @@
               "ov_woorden": "Public transport for these words"
             },
             "data_description": {
-              "weer_entiteit": "A weather entity with an hourly forecast: rain adds 15 % (3–15 min), snow or hail 30 % (5–25 min). Leave empty for no rain margin.",
+              "weer_entiteit": "A weather entity with an hourly forecast. Car: 15 % extra for rain (3–15 min), 30 % for snow or hail (5–25 min). Bicycle: wind along the route (headwind makes the trip longer) and rain around the trip. Leave empty = no rain margin and no wind.",
               "spitstijden": "On weekdays, for example 07:00-09:00, 16:00-18:30. Leaving then adds the expected delay × (rush factor − 1), at most 30 min.",
               "marge_entiteit": "Takes the margin from an input_number and overrides the margin above (handy for a dashboard slider).",
-              "ndw": "In the 90 min before arrival, compare NDW's measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min).",
+              "ndw": "In the 90 min before arrival, compare NDW's measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min). Also roadworks, incidents and bridge openings from NDW on the map.",
               "flitsers": "Fixed speed cameras and section controls from OpenStreetMap along the route, for the map.",
               "uitgesloten_titels": "Comma-separated, for example: working from home.",
               "dagen_vooruit": "How far ahead to look in the calendars (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
