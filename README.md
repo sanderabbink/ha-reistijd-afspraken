@@ -7,10 +7,14 @@ de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt voor Ned
 [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
 [![Integratie instellen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=reistijd_afspraken)
 [![Laatste versie](https://img.shields.io/github/v/release/sanderabbink/ha-reistijd-afspraken?label=versie)](https://github.com/sanderabbink/ha-reistijd-afspraken/releases)
+[![Probeer de kaart](https://img.shields.io/badge/probeer-de%20kaart-03a9f4?logo=homeassistant&logoColor=white)](https://sanderabbink.github.io/ha-reistijd-afspraken/)
 
 ![Kaart: route naar de volgende afspraak met drukte, werkzaamheden, flitsers en een aangetikte melding](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg)
 
 <sub>Voorbeeld met verzonnen afspraken (Utrecht → Amersfoort). Het venster bovenin verschijnt als je een icoontje aantikt.</sub>
+
+🧪 **Zelf proberen zonder te installeren?** Open de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/): de echte kaart met
+voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopiëren.
 
 *[English summary below.](#english)*
 
@@ -19,6 +23,8 @@ de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt voor Ned
 - [Wat je krijgt](#wat-je-krijgt)
 - [Installeren](#installeren)
 - [De kaart](#de-kaart)
+  - [Alleen een lijst, kaart in een popup](#alleen-een-lijst-kaart-in-een-popup)
+  - [Hoogte en opties](#hoogte-en-opties)
 - [Entiteiten en acties](#entiteiten-en-acties)
 - [Hoe de rijtijd wordt berekend](#hoe-de-rijtijd-wordt-berekend)
 - [Privacy](#privacy)
@@ -28,7 +34,8 @@ de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt voor Ned
 
 - 🚗 **Rijtijd en vertrektijd** voor elke afspraak met een adres, zo dat je 10 minuten (instelbaar) te vroeg bent.
 - 🚦 **Verkeer meegerekend**: TomTom, plus extra marge voor de spits, gemeten reistijden van NDW en regen.
-- 🗺️ **Dashboardkaart** met de route, drukte per stuk weg, wegwerkzaamheden, ongevallen en flitsers.
+- 🗺️ **Dashboardkaart** met de route, drukte per stuk weg, wegwerkzaamheden, ongevallen en flitsers,
+  of een compacte lijst die de kaart in een grote popup opent.
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
 - 🔑 Alleen een **gratis TomTom-sleutel** nodig; de rest is open data (PDOK, NDW, OpenStreetMap).
 
@@ -89,8 +96,34 @@ meldingen onderweg, flitsers en de wegen. Met meer dan één afspraak staan ze b
 **Tik op een icoontje** voor de weg, de bron, de lengte en hoe lang het geldt. De legenda linksonder
 toont alleen wat er op de kaart staat.
 
+### Alleen een lijst, kaart in een popup
+
+Met `display: list` toont de kaart alleen je afspraken: rijtijd, wanneer je weg moet en een
+kleur voor de drukte. Tik op een afspraak en de kaart opent in een grote popup, net als
+`large: true` bij browser_mod. Op een telefoon vult de popup het hele scherm.
+
+<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/lijst.png" alt="Lijstweergave met drie afspraken" width="460">
+
+<table><tr>
+<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/popup-licht.jpg" alt="Grote popup met kaart en informatie" width="560"></td>
+<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/popup-mobiel.png" alt="Popup schermvullend op een telefoon" width="200"></td>
+</tr><tr><td>Popup op een groot scherm</td><td>Popup op een telefoon</td></tr></table>
+
+### Hoogte en opties
+
+De hoogte van de kaart kan op drie manieren:
+
+| `map_size` | Hoogte | Extra optie |
+|---|---|---|
+| `fixed` (standaard) | Vast aantal pixels | `map_height: 340` |
+| `ratio` | Verhouding; schaalt mee met de breedte van de kaart | `map_aspect_ratio: "16:9"` |
+| `screen` | Deel van de schermhoogte | `map_screen_height: 50` (procent) |
+
+Alles is in de visuele editor in te stellen; die toont alleen het veld dat bij je keuze hoort.
+In de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/) zie je meteen het effect.
+
 <details>
-<summary>Kaartopties (YAML)</summary>
+<summary>Alle kaartopties (YAML)</summary>
 
 ```yaml
 type: custom:reistijd-afspraken-card
@@ -104,9 +137,7 @@ map_screen_height: 50     # with screen: height in % of the screen height
 hs_route: false           # follow the appointment from window.__hsRoute (browser_mod popup)
 ```
 
-Alles is ook in de visuele editor in te stellen. Bij `display: list` opent een tik op een afspraak
-een grote popup, zoals `large: true` bij browser_mod (op een telefoon schermvullend). Zonder eigen
-`map_size` neemt de kaart daarin 60 % van de schermhoogte.
+Zonder eigen `map_size` neemt de kaart in de popup 60 % van de schermhoogte.
 
 De opties hebben Engelse namen. Oudere Nederlandse namen (`lijst`, `kaart_hoogte`, …) blijven werken.
 
@@ -216,6 +247,10 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
    [my.tomtom.com](https://my.tomtom.com) with the **Routing API** and **Traffic API** enabled.
 3. Pick a person and your calendars. Everything else has sensible defaults in collapsible sections.
 4. Add the **Reistijd naar afspraken** card to a dashboard; it has a visual editor.
+
+Card options: `display: map | list` (list opens the map in a large popup), `show_list`,
+`map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`.
+Try them all in the [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/).
 
 ## Licentie
 

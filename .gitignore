@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .venv/
+
+# Komt bij het bouwen van de playground uit custom_components
+docs/demo/reistijd-afspraken-card.js

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reistijd naar afspraken – playground</title>
+<meta name="description" content="Probeer de kaart van Reistijd naar afspraken voor Home Assistant: alle opties, met voorbeeldgegevens.">
+<style>
+  :root { --primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272; --divider-color:rgba(0,0,0,.12);
+          --card-background-color:#fff; --secondary-background-color:#e5e5e5; --ha-card-border-radius:12px; --pagina:#fafafa; }
+  body.donker { --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b; --divider-color:rgba(225,225,225,.12);
+          --card-background-color:#1c1c1c; --secondary-background-color:#282828; --pagina:#111; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--pagina); color: var(--primary-text-color);
+         font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 24px; border-bottom: 1px solid var(--divider-color); }
+  header h1 { font-size: 20px; font-weight: 500; margin: 0; flex: 1; min-width: 220px; }
+  header h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--secondary-text-color); margin-top: 2px; }
+  header a { color: var(--primary-color); text-decoration: none; }
+  .taal button { border: 1px solid var(--divider-color); background: none; color: inherit; padding: 4px 10px; cursor: pointer; font: inherit; }
+  .taal button:first-child { border-radius: 8px 0 0 8px; } .taal button:last-child { border-radius: 0 8px 8px 0; }
+  .taal button.aan { background: var(--primary-color); color: #fff; border-color: var(--primary-color); }
+  main { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; padding: 24px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  .paneel { background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.2); padding: 16px; }
+  .paneel h2 { font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--secondary-text-color); margin: 18px 0 8px; }
+  .paneel h2:first-child { margin-top: 0; }
+  label.veld { display: block; margin: 10px 0; }
+  label.veld > span { display: block; font-size: 13px; color: var(--secondary-text-color); margin-bottom: 4px; }
+  select, input[type=text], input[type=number] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color);
+    background: var(--secondary-background-color); color: inherit; font: inherit; }
+  input[type=range] { width: 100%; accent-color: var(--primary-color); }
+  .schakel { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; cursor: pointer; }
+  .schakel input { width: 18px; height: 18px; accent-color: var(--primary-color); }
+  .knoppen { display: flex; flex-wrap: wrap; gap: 6px; }
+  .knoppen button { flex: 1; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: none; color: inherit; font: inherit; cursor: pointer; }
+  .knoppen button.aan { background: var(--primary-color); color: #fff; border-color: var(--primary-color); }
+  .verborgen { display: none !important; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-all; padding: 12px; border-radius: 8px; background: var(--secondary-background-color); overflow: auto; font-size: 13px; line-height: 1.5; }
+  .kopieer { margin-top: 8px; width: 100%; padding: 8px; border-radius: 8px; border: none; background: var(--primary-color); color: #fff; font: inherit; cursor: pointer; }
+  .uitleg { font-size: 13px; color: var(--secondary-text-color); line-height: 1.5; }
+  #voorbeeld { width: var(--breed, 100%); max-width: 100%; transition: width .15s; }
+  .rechts { min-width: 0; }
+  .rechts .uitleg { margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span data-t="titel"></span><small data-t="sub"></small></h1>
+  <div class="taal"><button data-taal="nl">NL</button><button data-taal="en">EN</button></div>
+  <a href="https://github.com/sanderabbink/ha-reistijd-afspraken" data-t="github"></a>
+</header>
+<main>
+  <div class="paneel">
+    <h2 data-t="kop_weergave"></h2>
+    <div class="knoppen" id="display">
+      <button data-waarde="map" data-t="kaart"></button><button data-waarde="list" data-t="lijst"></button>
+    </div>
+    <label class="schakel" id="rij_show_list"><span data-t="show_list"></span><input type="checkbox" id="show_list" checked></label>
+
+    <h2 data-t="kop_hoogte"></h2>
+    <label class="veld"><span data-t="map_size"></span>
+      <select id="map_size"><option value="fixed" data-t="fixed"></option><option value="ratio" data-t="ratio"></option><option value="screen" data-t="screen"></option></select>
+    </label>
+    <label class="veld" id="rij_map_height"><span><span data-t="map_height"></span>: <b id="map_height_w"></b> px</span>
+      <input type="range" id="map_height" min="150" max="800" step="10" value="340"></label>
+    <label class="veld verborgen" id="rij_map_aspect_ratio"><span data-t="map_aspect_ratio"></span>
+      <select id="map_aspect_ratio"><option>16:9</option><option>3:2</option><option>4:3</option><option>1:1</option><option>21:9</option><option>2:1</option></select></label>
+    <label class="veld verborgen" id="rij_map_screen_height"><span><span data-t="map_screen_height"></span>: <b id="map_screen_height_w"></b>%</span>
+      <input type="range" id="map_screen_height" min="10" max="100" step="5" value="50"></label>
+
+    <h2 data-t="kop_test"></h2>
+    <div class="knoppen" id="thema"><button data-waarde="licht" data-t="licht"></button><button data-waarde="donker" data-t="donker"></button></div>
+    <label class="veld"><span><span data-t="breedte"></span>: <b id="breed_w"></b></span>
+      <input type="range" id="breed" min="300" max="1200" step="10" value="1200"></label>
+    <label class="veld"><span data-t="moment"></span>
+      <select id="moment"><option value="nu" data-t="m_nu"></option><option value="spits" data-t="m_spits"></option><option value="laat" data-t="m_laat"></option></select></label>
+
+    <h2>YAML</h2>
+    <pre id="yaml"></pre>
+    <button class="kopieer" id="kopieer" data-t="kopieer"></button>
+  </div>
+  <div class="rechts">
+    <div id="voorbeeld"></div>
+    <p class="uitleg" data-t="uitleg"></p>
+  </div>
+</main>
+<script type="module">
+  import * as mdi from "https://unpkg.com/@mdi/js@7.4.47/mdi.js";
+
+  const TEKST = {
+    nl: {
+      titel: "Reistijd naar afspraken", sub: "Playground: probeer de kaart met voorbeeldgegevens (Utrecht → Amersfoort)",
+      github: "Naar GitHub", kop_weergave: "Weergave", kaart: "Kaart", lijst: "Lijst + popup",
+      show_list: "Knoppen om tussen afspraken te wisselen", kop_hoogte: "Hoogte van de kaart", map_size: "Manier",
+      fixed: "Vaste hoogte", ratio: "Verhouding", screen: "Percentage van het scherm", map_height: "Hoogte",
+      map_aspect_ratio: "Verhouding (breedte:hoogte)", map_screen_height: "Deel van de schermhoogte",
+      kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte",
+      moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "Vandaag 17:30 (spits)", m_laat: "Had al weg gemoeten",
+      kopieer: "Kopieer YAML", gekopieerd: "Gekopieerd ✓",
+      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen en flitsers. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom en NDW.",
+    },
+    en: {
+      titel: "Reistijd naar afspraken", sub: "Playground: try the card with sample data (Utrecht → Amersfoort)",
+      github: "View on GitHub", kop_weergave: "Display", kaart: "Map", lijst: "List + popup",
+      show_list: "Buttons to switch between appointments", kop_hoogte: "Map height", map_size: "Mode",
+      fixed: "Fixed height", ratio: "Aspect ratio", screen: "Percentage of the screen", map_height: "Height",
+      map_aspect_ratio: "Aspect ratio (width:height)", map_screen_height: "Share of the screen height",
+      kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width",
+      moment: "Moment", m_nu: "In an hour and a half", m_spits: "Today 17:30 (rush hour)", m_laat: "Should have left already",
+      kopieer: "Copy YAML", gekopieerd: "Copied ✓",
+      uitleg: "Tap the icons on the route for details on roadworks, incidents and speed cameras. In list display, tapping an appointment opens the map in a large popup. The data is made up; in Home Assistant it comes from your calendar, TomTom and NDW (Dutch road authority).",
+    },
+  };
+
+  // Minimale stand-ins voor de elementen van Home Assistant.
+  customElements.define("ha-card", class extends HTMLElement { connectedCallback() {
+    Object.assign(this.style, { display: "block", background: "var(--ha-card-background, var(--card-background-color))", borderRadius: "12px",
+      boxShadow: "var(--ha-card-box-shadow, 0 1px 3px rgba(0,0,0,.2))", color: "var(--primary-text-color)" }); } });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes() { return ["icon"]; }
+    attributeChangedCallback() { this.teken(); } connectedCallback() { this.teken(); }
+    teken() { const n = "mdi" + (this.getAttribute("icon") || "").replace("mdi:", "").split("-").map((s) => s[0].toUpperCase() + s.slice(1)).join("");
+      this.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" style="display:block"><path fill="currentColor" d="${mdi[n] || ""}"/></svg>`; } });
+
+  const route = await (await fetch("route.json")).json();
+  const min = 60000;
+  const iso = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, "0"), o = -d.getTimezoneOffset();
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00${o >= 0 ? "+" : "-"}${p(Math.floor(Math.abs(o) / 60))}:${p(Math.abs(o) % 60)}`; };
+  const rond = (t) => Math.round(t / (5 * min)) * 5 * min;
+
+  // Werkzaamheden lopen altijd nog een paar dagen door, ongeval is 'nu'.
+  const nuS = Date.now() / 1000;
+  for (const m of route.meldingen) { m.begin = nuS - 2 * 86400; if (m.werk) m.eind = Math.floor(nuS / 86400 + 3) * 86400 + 4 * 3600; }
+
+  function afspraken(moment) {
+    const nu = Date.now();
+    let s1 = rond(nu + 95 * min);
+    if (moment === "spits") { const d = new Date(); d.setHours(17, 30, 0, 0); if (d.getTime() < nu) d.setDate(d.getDate() + 1); s1 = d.getTime(); }
+    if (moment === "laat") s1 = rond(nu + 35 * min);
+    const maak = (titel, start, adres, minuten, x) => ({ titel, start: iso(start), locatie: adres, minuten, regen_extra: 0, minuten_tomtom: minuten,
+      spits_extra: 0, ndw_extra: 0, ndw_km: 0, minuten_rustig: 29, berekend: iso(nu - 3 * min), bron: "TomTom", voorspeld: true, vanaf_huis: true,
+      km: 28.7, route: "A28", marge: 10, van: { lat: 52.0907, lon: 5.1214 }, naar: { lat: 52.1561, lon: 5.3878 }, adres,
+      straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"],
+      aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), ...x });
+    return [
+      maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5 }),
+      maak("Tennistraining", rond(s1 + (27 * 60 - 30) * min), "Sportlaan 10, Amersfoort", 31),
+      maak("Verjaardag", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30),
+    ];
+  }
+
+  await import("./reistijd-afspraken-card.js");
+
+  const staat = { taal: (navigator.language || "nl").startsWith("nl") ? "nl" : "en", thema: matchMedia("(prefers-color-scheme: dark)").matches ? "donker" : "licht",
+    display: "map", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, breed: 1200, moment: "nu" };
+  const $ = (id) => document.getElementById(id);
+  const STANDAARD = { display: "map", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50 };
+  let kaart;
+
+  function config() {
+    const c = { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak" };
+    if (staat.display !== STANDAARD.display) c.display = staat.display;
+    if (staat.display === "map" && !staat.show_list) c.show_list = false;
+    if (staat.map_size !== STANDAARD.map_size) c.map_size = staat.map_size;
+    const veld = { fixed: "map_height", ratio: "map_aspect_ratio", screen: "map_screen_height" }[staat.map_size];
+    if (staat[veld] !== STANDAARD[veld] || staat.map_size !== "fixed") c[veld] = staat[veld];
+    return c;
+  }
+  const yaml = (c) => Object.entries(c).map(([k, v]) => `${k}: ${typeof v === "string" && /[:#]/.test(v) && k !== "type" ? `"${v}"` : v}`).join("\n");
+
+  function teken() {
+    const t = TEKST[staat.taal];
+    document.documentElement.lang = staat.taal;
+    document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
+    document.querySelectorAll(".taal button").forEach((b) => b.classList.toggle("aan", b.dataset.taal === staat.taal));
+    document.body.classList.toggle("donker", staat.thema === "donker");
+    for (const groep of ["display", "thema"]) $(groep).querySelectorAll("button").forEach((b) => b.classList.toggle("aan", b.dataset.waarde === staat[groep]));
+    $("rij_show_list").classList.toggle("verborgen", staat.display !== "map");
+    for (const [f, veld] of Object.entries({ fixed: "map_height", ratio: "map_aspect_ratio", screen: "map_screen_height" }))
+      $("rij_" + veld).classList.toggle("verborgen", staat.map_size !== f);
+    $("map_height_w").textContent = staat.map_height;
+    $("map_screen_height_w").textContent = staat.map_screen_height;
+    const max = Number($("breed").max);
+    $("breed_w").textContent = staat.breed >= max ? t.volle : staat.breed + " px";
+    $("voorbeeld").style.setProperty("--breed", staat.breed >= max ? "100%" : staat.breed + "px");
+    const c = config();
+    $("yaml").textContent = yaml(c);
+    // De kaart opnieuw opbouwen (een nieuwe config is ook in Home Assistant een nieuwe kaart).
+    if (kaart) { if (kaart._sluitPopup) kaart._sluitPopup(); kaart.remove(); }
+    kaart = document.createElement("reistijd-afspraken-card");
+    const { type, ...rest } = c;
+    kaart.setConfig(rest);
+    $("voorbeeld").appendChild(kaart);
+    const lijst = afspraken(staat.moment);
+    kaart.hass = {
+      states: { "sensor.reistijd_volgende_afspraak": { state: String(lijst[0].minuten), attributes: { afspraken: lijst } } },
+      themes: { darkMode: staat.thema === "donker" },
+      locale: { language: staat.taal },
+      callWS: async (m) => m.type.endsWith("/route") ? { afspraak: lijst[0], ...structuredClone(route) } : null,
+      fetchWithAuth: async () => ({ ok: false }),
+    };
+  }
+
+  document.querySelectorAll(".taal button").forEach((b) => b.addEventListener("click", () => { staat.taal = b.dataset.taal; teken(); }));
+  for (const groep of ["display", "thema"])
+    $(groep).querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { staat[groep] = b.dataset.waarde; teken(); }));
+  $("show_list").addEventListener("change", (e) => { staat.show_list = e.target.checked; teken(); });
+  for (const id of ["map_size", "map_aspect_ratio", "moment"]) $(id).addEventListener("change", (e) => { staat[id] = e.target.value; teken(); });
+  for (const id of ["map_height", "map_screen_height", "breed"]) {
+    $(id).addEventListener("input", (e) => {
+      staat[id] = Number(e.target.value);
+      if (id === "breed") { const max = Number(e.target.max); $("breed_w").textContent = staat.breed >= max ? TEKST[staat.taal].volle : staat.breed + " px";
+        $("voorbeeld").style.setProperty("--breed", staat.breed >= max ? "100%" : staat.breed + "px"); }
+      else $(id + "_w").textContent = staat[id];
+    });
+    $(id).addEventListener("change", () => teken());
+  }
+  $("kopieer").addEventListener("click", async () => {
+    await navigator.clipboard.writeText($("yaml").textContent);
+    $("kopieer").textContent = TEKST[staat.taal].gekopieerd;
+    setTimeout(() => { $("kopieer").textContent = TEKST[staat.taal].kopieer; }, 1500);
+  });
+  teken();
+</script>
+</body>
+</html>

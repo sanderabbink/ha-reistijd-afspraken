@@ -1,0 +1,39 @@
+name: Playground
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/demo/**
+      - custom_components/reistijd_afspraken/frontend/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Site samenstellen
+        run: |
+          mkdir -p _site
+          cp docs/demo/* _site/
+          cp custom_components/reistijd_afspraken/frontend/reistijd-afspraken-card.js _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
