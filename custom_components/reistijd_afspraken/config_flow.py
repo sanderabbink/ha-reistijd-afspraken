@@ -24,12 +24,14 @@ from .const import (
     CONF_API_KEY,
     CONF_DAGEN,
     CONF_FIETS,
+    CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
     CONF_INTERVAL,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
+    CONF_OV,
     CONF_PERSOON,
     CONF_RITTEN_IMPORT,
     CONF_SPITSTIJDEN,
@@ -38,11 +40,14 @@ from .const import (
     CONF_WEER,
     CONF_WERK_AGENDAS,
     DOMAIN,
+    FIETSTYPES,
     NAAM,
     STANDAARD_DAGEN,
     STANDAARD_FIETS,
+    STANDAARD_FIETSTYPE,
     STANDAARD_INTERVAL,
     STANDAARD_MARGE,
+    STANDAARD_OV,
     STANDAARD_SPITSTIJDEN,
     STANDAARD_UITSLUITEN,
 )
@@ -95,6 +100,8 @@ BLOKKEN = {
         CONF_FLITSERS,
         CONF_UITSLUITEN,
         CONF_FIETS,
+        CONF_FIETSTYPE,
+        CONF_OV,
         CONF_DAGEN,
         CONF_INTERVAL,
         CONF_RITTEN_IMPORT,
@@ -153,6 +160,12 @@ def _instellingen_schema(
             CONF_UITSLUITEN, default=huidig.get(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)
         ): selector.TextSelector(),
         vol.Required(CONF_FIETS, default=huidig.get(CONF_FIETS, STANDAARD_FIETS)): selector.TextSelector(),
+        vol.Required(CONF_FIETSTYPE, default=huidig.get(CONF_FIETSTYPE, STANDAARD_FIETSTYPE)): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=FIETSTYPES, translation_key=CONF_FIETSTYPE, mode=selector.SelectSelectorMode.DROPDOWN
+            )
+        ),
+        vol.Required(CONF_OV, default=huidig.get(CONF_OV, STANDAARD_OV)): selector.TextSelector(),
         vol.Required(CONF_DAGEN, default=huidig.get(CONF_DAGEN, STANDAARD_DAGEN)): _getal(1, 62, "d"),
         vol.Required(CONF_INTERVAL, default=huidig.get(CONF_INTERVAL, STANDAARD_INTERVAL)): _getal(5, 60, "min"),
     }

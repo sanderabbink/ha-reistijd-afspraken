@@ -22,7 +22,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .bronnen import drukte, meldingen, ndw, osm, pdok, rekenen, tomtom
+from .bronnen import drukte, meldingen, ndw, osm, pdok, rekenen, tomtom, transitous, valhalla
 from .bronnen.geo import afstand_km
 from .const import (
     AUTO,
@@ -30,12 +30,14 @@ from .const import (
     CONF_API_KEY,
     CONF_DAGEN,
     CONF_FIETS,
+    CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
     CONF_INTERVAL,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
+    CONF_OV,
     CONF_PERSOON,
     CONF_SPITSTIJDEN,
     CONF_THUIS,
@@ -46,10 +48,13 @@ from .const import (
     FIETS,
     MAX_AFSPRAKEN,
     MAX_ZONDER_ROUTE,
+    OV,
     STANDAARD_DAGEN,
     STANDAARD_FIETS,
+    STANDAARD_FIETSTYPE,
     STANDAARD_INTERVAL,
     STANDAARD_MARGE,
+    STANDAARD_OV,
     STANDAARD_SPITSTIJDEN,
     STANDAARD_UITSLUITEN,
 )
@@ -370,6 +375,32 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._forceer = True
         await self.async_refresh()
 
+    async def _vraag_route(
+        self,
+        van: tuple[float, float],
+        naar: tuple[float, float],
+        vervoer: str,
+        aankomst: datetime | None = None,
+    ) -> tomtom.Route:
+        """Route per vervoer: auto via TomTom (met verkeer), fiets via Valhalla op OpenStreetMap
+        (terugval: TomTom), OV via Transitous. Fouten komen als TomTomFout terug."""
+        sessie = async_get_clientsession(self.hass)
+        if vervoer == FIETS:
+            try:
+                return await valhalla.bereken_fietsroute(
+                    sessie, van, naar, fietstype=str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE))
+                )
+            except valhalla.ValhallaFout as err:
+                _LOGGER.debug("Valhalla: %s; fietsroute via TomTom", err)
+        elif vervoer == OV:
+            try:
+                return await transitous.bereken_ov(sessie, van, naar, aankomst=aankomst)
+            except transitous.TransitousFout as err:
+                raise tomtom.TomTomFout(str(err)) from None
+        return await tomtom.bereken_route(
+            sessie, self.entry.data[CONF_API_KEY], van, naar, aankomst=aankomst, vervoer=vervoer
+        )
+
     async def _lees_kandidaten(self, kalenders: list[str], nu: datetime) -> list[dict[str, Any]]:
         agenda = await self.hass.services.async_call(
             "calendar",
@@ -385,6 +416,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             None,
             str(self._opt(CONF_FIETS, STANDAARD_FIETS)).split(","),
             met_uitgesloten=True,
+            ov_woorden=str(self._opt(CONF_OV, STANDAARD_OV)).split(","),
         )
 
     async def async_kijk_agenda(self, _nu: datetime | None = None) -> None:
@@ -563,15 +595,14 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._reden = "dicht_bij_huis"
             return None
         live = rekenen.live_rekenen(start, marge, nu)
-        fiets = k.get("vervoer") == FIETS
+        vervoer = k.get("vervoer", AUTO)
+        fiets = vervoer != AUTO  # fiets of OV: geen verkeer, NDW of flitsers
         try:
-            route = await tomtom.bereken_route(
-                sessie,
-                sleutel_tt,
+            route = await self._vraag_route(
                 van,
                 (punt["lat"], punt["lon"]),
-                aankomst=None if live else start - timedelta(minutes=marge),
-                vervoer=k.get("vervoer", "auto"),
+                vervoer,
+                aankomst=None if live and not fiets else start - timedelta(minutes=marge),
             )
         except tomtom.TomTomSleutelFout as err:
             raise ConfigEntryAuthFailed(str(err)) from None
@@ -672,7 +703,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         k = k or sleutel(afspraak["titel"], afspraak["start"])
         if details is None:
             details = self.details.get(k) or {}
-        if afspraak.get("vervoer") == FIETS or len(details.get("punten", [])) < 2:
+        if afspraak.get("vervoer", AUTO) != AUTO or len(details.get("punten", [])) < 2:
             return {"drukte": {"stukken": [], "wegen": {}, "nacht": False}, "meldingen": []}
         route = self._route_uit(details)
         nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
@@ -713,21 +744,20 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         start = datetime.fromisoformat(afspraak["start"])
         marge = int(afspraak.get("marge", self.marge()))
         nu = dt_util.now()
-        fiets = vervoer == FIETS
+        fiets = vervoer != AUTO  # fiets of OV
         live = rekenen.live_rekenen(start, marge, nu)
-        # Een fietsroute hangt niet van het verkeer af: per van-naar een week bewaren.
+        # Een fietsroute hangt niet van het verkeer of de tijd af: per van-naar een week bewaren.
         k = f"{vervoer}|{van['lat']:.4f},{van['lon']:.4f}>{naar['lat']:.4f},{naar['lon']:.4f}"
-        if not fiets:
+        if vervoer != FIETS:
             k += "|" + afspraak["start"]
         tijd, route = self._alt.get(k, (0.0, None))
-        if route is None or time.monotonic() - tijd > (ALT_FIETS_MAX_LEEFTIJD if fiets else ALT_AUTO_MAX_LEEFTIJD):
-            route = await tomtom.bereken_route(
-                async_get_clientsession(self.hass),
-                self.entry.data[CONF_API_KEY],
+        max_leeftijd = ALT_FIETS_MAX_LEEFTIJD if vervoer == FIETS else ALT_AUTO_MAX_LEEFTIJD
+        if route is None or time.monotonic() - tijd > max_leeftijd:
+            route = await self._vraag_route(
                 (van["lat"], van["lon"]),
                 (naar["lat"], naar["lon"]),
+                vervoer,
                 aankomst=None if live and not fiets else start - timedelta(minutes=marge),
-                vervoer=vervoer,
             )
             self._alt[k] = (time.monotonic(), route)
         alt = rekenen.bouw_afspraak(
@@ -768,18 +798,15 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hier = self.huidige_plek()
         if afspraak is None or hier is None:
             return None
-        route = await tomtom.bereken_route(
-            async_get_clientsession(self.hass),
-            self.entry.data[CONF_API_KEY],
-            hier,
-            (afspraak["naar"]["lat"], afspraak["naar"]["lon"]),
-            vervoer=vervoer or afspraak.get("vervoer", "auto"),
+        route = await self._vraag_route(
+            hier, (afspraak["naar"]["lat"], afspraak["naar"]["lon"]), vervoer or afspraak.get("vervoer", AUTO)
         )
         nu = dt_util.now()
         return {
             "minuten": route.minuten,
             "km": route.km,
-            "aankomst": (nu + timedelta(minutes=route.minuten)).isoformat(),
+            "aankomst": (route.aankomst or nu + timedelta(minutes=route.minuten)).isoformat(),
             "punten": [[round(a, 5), round(b, 5)] for a, b in route.punten],
             "secties": route.secties,
+            **({"delen": route.delen} if route.delen else {}),
         }

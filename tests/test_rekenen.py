@@ -164,3 +164,40 @@ def test_fiets_zonder_spits_en_regen():
     assert a["minuten"] == 95 and a["spits_extra"] == 0 and a["regen_extra"] == 0
     assert a["minuten_rustig"] is None
     assert a["vertrek"] == "2026-12-18T15:15:00+01:00"
+
+
+def test_ov_woorden_en_ov_afspraak():
+    nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
+    agenda = {
+        "calendar.prive": {
+            "events": [
+                {"summary": "Overleg", "start": "2026-12-15T10:00:00+01:00", "location": "Hof 1"},
+                {"summary": "Met de trein naar Arnhem", "start": "2026-12-15T11:00:00+01:00", "location": "A"},
+                {"summary": "Tennis 🚲", "start": "2026-12-15T12:00:00+01:00", "location": "B"},
+            ]
+        }
+    }
+    k = rekenen.kandidaten(agenda, nu, [], fiets_woorden=["🚲"], ov_woorden=["ov", "trein"])
+    # "Overleg" bevat "ov" niet als heel woord.
+    assert [x["vervoer"] for x in k] == ["auto", "ov", "fiets"]
+
+    aankomst = datetime(2026, 12, 15, 10, 43, tzinfo=TZ)
+    route = Route(55, 55, 25.5, ["bus 8", "IC6"], bron="Transitous",
+                  vertrek=aankomst - timedelta(minutes=55), aankomst=aankomst, delen=[{"soort": "trein"}])
+    a = rekenen.bouw_afspraak(
+        k[1],
+        route,
+        nu=nu,
+        marge=10,
+        van=(52.09, 5.12),
+        naar={"lat": 51.98, "lon": 5.9},
+        vensters=VENSTERS,
+        spitsfactor=2.0,
+        tijdzone=TZ,
+    )
+    # Echte tijden van de reis, geen spitsmarge, de lijnen als route.
+    assert a["aankomst"] == aankomst.isoformat() and a["vertrek"] == (aankomst - timedelta(minutes=55)).isoformat()
+    assert a["spits_extra"] == 0 and a["minuten"] == 55 and a["route"] == "bus 8 · IC6"
+    assert a["bron"] == "Transitous" and a["vervoer"] == "ov" and a["delen"] == [{"soort": "trein"}]
+    assert rekenen.mag_hergebruiken(a, nu + timedelta(minutes=20))
+    assert not rekenen.mag_hergebruiken(a, nu + timedelta(minutes=31))

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -28,6 +28,8 @@ OPTIES = {
     "flitsers": True,
     "uitgesloten_titels": "thuis werken, thuiswerken",
     "fiets_woorden": "fiets, 🚲, 🚴",
+    "fiets_type": "gewoon",
+    "ov_woorden": "ov, trein, 🚆, 🚌",
     "dagen_vooruit": 31,
     "interval_minuten": 10,
 }
@@ -139,6 +141,8 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
         "flitsers": True,
         "uitgesloten_titels": "thuis werken, thuiswerken",
         "fiets_woorden": "fiets, 🚲, 🚴",
+        "fiets_type": "gewoon",
+        "ov_woorden": "ov, trein, 🚆, 🚌",
         "dagen_vooruit": 31,
         "interval_minuten": 10,
     }
@@ -329,10 +333,16 @@ async def test_fiets_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
     a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
     assert a["vervoer"] == "auto"
     ws = await hass_ws_client(hass)
-    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(150, 150))) as tt:
+    fietsroute = _route(150, 150)
+    fietsroute.bron = "Valhalla"
+    with (
+        patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(return_value=fietsroute)) as tt,
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(40))) as tt0,
+    ):
         await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
         res = await ws.receive_json()
-        assert tt.call_args.kwargs["vervoer"] == "fiets"
+        assert tt.call_args.kwargs["fietstype"] == "gewoon"
+        assert tt0.call_count == 0  # de fiets gaat via Valhalla, niet via TomTom
         # Nog een keer: uit de cache (een fietsroute hangt niet van het verkeer af).
         await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
         assert (await ws.receive_json())["success"]
@@ -340,6 +350,7 @@ async def test_fiets_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
     assert res["success"], res
     r = res["result"]
     assert r["afspraak"]["vervoer"] == "fiets" and r["afspraak"]["minuten"] == 150
+    assert r["afspraak"]["bron"] == "Valhalla"
     assert r["afspraak"]["spits_extra"] == 0 and r["flitsers"] == [] and r["meldingen"] == []
     # De afspraak zelf blijft met de auto.
     assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["minuten"] == 39
@@ -373,3 +384,44 @@ async def test_agenda_elke_minuut_zonder_te_rekenen(hass: HomeAssistant, basis):
     with patch.object(c, "async_set_updated_data") as gezet:
         await c.async_kijk_agenda()
         assert gezet.call_count == 0
+
+
+async def test_fiets_valt_terug_op_tomtom(hass: HomeAssistant, basis, hass_ws_client):
+    """Is Valhalla niet bereikbaar, dan komt de fietsroute van TomTom."""
+    from custom_components.reistijd_afspraken.bronnen.valhalla import ValhallaFout
+
+    await _installeer(hass)
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    ws = await hass_ws_client(hass)
+    with (
+        patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(side_effect=ValhallaFout("weg"))),
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(120, 120))) as tt,
+    ):
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        res = await ws.receive_json()
+    assert res["success"] and res["result"]["afspraak"]["minuten"] == 120
+    assert tt.call_args.kwargs["vervoer"] == "fiets"
+
+
+async def test_ov_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
+    """Met OV: echte vertrek- en aankomsttijd van de reis, de delen erbij, geen drukte of flitsers."""
+    await _installeer(hass)
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    aankomst = datetime.fromisoformat(a["start"]) - timedelta(minutes=17)
+    reis = _route(55, 55)
+    reis.bron, reis.wegen = "Transitous", ["bus 8", "IC6"]
+    reis.vertrek, reis.aankomst = aankomst - timedelta(minutes=55), aankomst
+    reis.delen = [{"soort": "trein", "lijn": "IC6", "richting": "Leeuwarden", "van": "Utrecht Centraal",
+                   "naar": "Arnhem Centraal", "vertrek": reis.vertrek.isoformat(), "aankomst": aankomst.isoformat(),
+                   "begin": 0, "eind": 36}]
+    ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.transitous.bereken_ov", AsyncMock(return_value=reis)) as ov:
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "ov"})
+        res = await ws.receive_json()
+    assert res["success"], res
+    alt = res["result"]["afspraak"]
+    # Gevraagd: aankomen vóór de afspraak min de marge.
+    assert ov.call_args.kwargs["aankomst"] == datetime.fromisoformat(a["start"]) - timedelta(minutes=10)
+    assert alt["vervoer"] == "ov" and alt["minuten"] == 55 and alt["route"] == "bus 8 · IC6"
+    assert alt["aankomst"] == aankomst.isoformat() and alt["delen"][0]["lijn"] == "IC6"
+    assert res["result"]["meldingen"] == [] and res["result"]["flitsers"] == []

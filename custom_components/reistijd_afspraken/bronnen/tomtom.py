@@ -42,6 +42,12 @@ class Route:
     secties: list[dict[str, Any]] = field(default_factory=list)
     # (pointIndex, wegnummer of straat) per instructie: welke weg vanaf welk routepunt.
     wegnummers: list[tuple[int, str]] = field(default_factory=list)
+    # Welke dienst de route gaf (TomTom, Valhalla voor de fiets, Transitous voor het OV).
+    bron: str = "TomTom"
+    # Alleen OV: echte vertrek- en aankomsttijd van de reis en de delen (lopen, bus, trein).
+    vertrek: datetime | None = None
+    aankomst: datetime | None = None
+    delen: list[dict[str, Any]] = field(default_factory=list)
 
     def weg_bij_index(self, index: int) -> str:
         """Wegnummer (A12, N317) of straat op routepunt `index`."""

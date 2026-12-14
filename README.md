@@ -24,7 +24,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - [Installeren](#installeren)
 - [De kaart](#de-kaart)
   - [Alleen een lijst, kaart in een popup](#alleen-een-lijst-kaart-in-een-popup)
-  - [Met de fiets](#met-de-fiets)
+  - [Met de fiets of het OV](#met-de-fiets-of-het-ov)
   - [Agenda-items zonder route](#agenda-items-zonder-route)
   - [Hoogte en opties](#hoogte-en-opties)
   - [Op een telefoon](#op-een-telefoon)
@@ -40,10 +40,12 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - 🚦 **Verkeer meegerekend**: TomTom, plus extra marge voor de spits, gemeten reistijden van NDW en regen.
 - 🗺️ **Dashboardkaart** met de route, drukte per stuk weg, wegwerkzaamheden, ongevallen en flitsers,
   of een compacte lijst die de kaart in een grote popup opent.
-- 🚲 **Ook met de fiets**: zet "fiets" of 🚲 in een afspraak, of wissel op de kaart tussen auto en fiets.
+- 🚲🚆 **Ook met de fiets of het OV**: zet "fiets"/🚲 of "trein"/🚆 in een afspraak, of wissel op de kaart
+  tussen auto, fiets en OV. Fietsroutes over echte fietspaden (OpenStreetMap), OV met bus, tram en trein
+  volgens de dienstregeling.
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
-- 🔑 Alleen een **gratis TomTom-sleutel** nodig; de rest is open data (PDOK, NDW, OpenStreetMap).
+- 🔑 Alleen een **gratis TomTom-sleutel** nodig; de rest is open data (PDOK, NDW, OpenStreetMap, Transitous).
 
 ## Installeren
 
@@ -88,12 +90,12 @@ Alles is later aan te passen via *Configureren* bij de integratie, de sleutel vi
 </tr><tr><td>Donker thema</td><td>Smal scherm (telefoon)</td></tr></table>
 
 Rechts (of op een telefoon eronder) staan vertrek, rijtijd, verkeer, meldingen onderweg, aankomst
-(live als je onderweg bent), flitsers en de wegen, met rechtsboven de knop **Auto / Fiets**. Met meer
+(live als je onderweg bent), flitsers en de wegen, met rechtsboven de knop **Auto / Fiets / OV**. Met meer
 dan één afspraak staan ze bovenaan als knoppen.
 
 | Op de kaart | Betekenis |
 |---|---|
-| Blauwe lijn (groen met de fiets) | De route; rode stip = bestemming. Op het startpunt je foto uit de persoon in Home Assistant, of een groene stip als je geen foto hebt. |
+| Blauwe lijn (groen met de fiets) | De route; met het OV per deel een kleur (grijs lopen, paars bus, blauw trein); rode stip = bestemming. Op het startpunt je foto uit de persoon in Home Assistant, of een groene stip als je geen foto hebt. |
 | Geel · oranje · rood | Iets drukker · druk · erg druk op het tijdstip van de rit: volgens de verwachting en files van TomTom, en vlak voor vertrek ook waar NDW nu langzamer meet. Donkerrood is een afsluiting. |
 | Gestreepte lijn rechts | Wegwerkzaamheden, met een pylon aan het begin en een doorgestreepte pylon aan het einde. |
 | Rondje met icoon | Een melding, zoals een ongeval. |
@@ -111,31 +113,44 @@ kleur voor de drukte. Tik op een afspraak en de kaart opent in een grote popup, 
 de datum, vertrek, rijden, verkeer, meldingen onderweg, aankomst en de wegen. Op een telefoon
 vult de popup het hele scherm en staan kaart en gegevens onder elkaar.
 
-<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/lijst.png" alt="Lijstweergave met drie afspraken" width="460">
+<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/lijst.png" alt="Lijstweergave met afspraken met auto, fiets en OV, en agenda-items zonder route" width="460">
 
 <table><tr>
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/popup-licht.jpg" alt="Grote popup met kaart en informatie" width="560"></td>
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/popup-mobiel.png" alt="Popup schermvullend op een telefoon" width="200"></td>
 </tr><tr><td>Popup op een groot scherm</td><td>Popup op een telefoon</td></tr></table>
 
-### Met de fiets
+### Met de fiets of het OV
 
 Staat **"fiets"** of **🚲** in de titel of omschrijving van een afspraak, dan rekent de integratie
-die afspraak met de fiets: route over fietspaden, fietstijd zonder verkeer of spits, en de
-vertrektijd die daarbij hoort. De woorden stel je in bij *Configureren → Meer instellingen*
-(hele woorden: "fiets" telt, "fietsenmaker" niet).
+die afspraak met de fiets; met **"ov"**, **"trein"**, **🚆** of **🚌** met het openbaar vervoer. De
+woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiets" telt,
+"fietsenmaker" niet; "ov" telt, "overleg" niet).
 
-Op de kaart wissel je met de knop **Auto / Fiets** altijd tussen beide; de afspraak zelf verandert
-daar niet door. Met `travel_mode` kies je per kaart wat hij standaard toont:
+- **Fiets**: de route komt van [Valhalla](https://valhalla.github.io/valhalla/) op de kaart van
+  OpenStreetMap, dus over echte fietspaden, zonder verkeer of spits. Kies bij *Soort fiets* een gewone
+  fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Is Valhalla niet bereikbaar, dan
+  rekent TomTom de fietsroute.
+- **OV**: de reis komt van [Transitous](https://transitous.org), een open reisplanner met de
+  dienstregeling van heel Nederland. De integratie zoekt de reis die het laatst vertrekt en je nog
+  *marge* minuten voor de afspraak aflevert. Vertrek en aankomst zijn die van de reis zelf; in de
+  kaart staan alle delen: lopen, bus 8 naar Lunetten, IC6 naar Leeuwarden, met tijden en overstappen.
+  Vertragingen van vandaag zitten er alleen in als Transitous ze heeft.
+
+<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/ov.jpg" alt="Kaart met een OV-reis: lopen, bus en trein in eigen kleuren, met de delen en tijden" width="620">
+
+Op de kaart wissel je met de knop **Auto / Fiets / OV** altijd tussen de drie; de afspraak zelf
+verandert daar niet door. Met `travel_mode` kies je per kaart wat hij standaard toont:
 
 | `travel_mode` | Toont |
 |---|---|
-| `appointment` (standaard) | Wat bij de afspraak hoort: fiets bij een fietswoord, anders auto |
+| `appointment` (standaard) | Wat bij de afspraak hoort: fiets of OV bij zo'n woord, anders auto |
 | `car` | Altijd de auto |
 | `bicycle` | Altijd de fiets |
+| `transit` | Altijd het OV |
 
-Een fietsroute vraagt hij één keer op bij TomTom en onthoudt hij een week; hij hangt niet van het
-verkeer af.
+Fiets en OV hangen niet van het verkeer af: ze worden hoogstens elk half uur opnieuw opgevraagd (je
+startplek kan veranderen), en een fietsroute via de knop onthoudt de integratie een week.
 
 ### Agenda-items zonder route
 
@@ -191,7 +206,7 @@ kruisje om te sluiten altijd bereikbaar is.
 ```yaml
 type: custom:reistijd-afspraken-card
 entity: sensor.reistijd_volgende_afspraak
-travel_mode: appointment  # appointment = bicycle with a bicycle word in the appointment | car | bicycle
+travel_mode: appointment  # appointment = bicycle/transit with such a word in the appointment | car | bicycle | transit
 display: map              # map = map with details; list = only a list, tap for the map in a large popup
 show_list: true           # buttons at the top to switch between appointments (display: map)
 map_size: fixed           # fixed | ratio | screen
@@ -233,7 +248,8 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
 regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, bron,
-berekend, voorspeld, vervoer (`auto` of `fiets`). Daarnaast heeft de sensor de attributen
+berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`); met het OV ook `delen` (soort, lijn, richting,
+van, naar, vertrek, aankomst). `bron` is TomTom, Valhalla (fiets) of Transitous (OV). Daarnaast heeft de sensor de attributen
 `zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
 </details>
 
@@ -257,7 +273,7 @@ actions:
     data:
       title: "Over 15 minuten weg naar {{ state_attr('sensor.reistijd_vertrek', 'titel') }}"
       message: >-
-        {{ 'Fietsen' if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'fiets' else 'Rijden' }}:
+        {{ {'fiets': 'Fietsen', 'ov': 'Met het OV'}.get(state_attr('sensor.reistijd_vertrek', 'vervoer'), 'Rijden') }}:
         {{ state_attr('sensor.reistijd_vertrek', 'minuten') }} min naar
         {{ state_attr('sensor.reistijd_vertrek', 'adres') }}.
 ```
@@ -283,7 +299,9 @@ actions:
       message: >-
         {{ state_attr('sensor.reistijd_vertrek', 'titel') }} om
         {{ as_timestamp(state_attr('sensor.reistijd_vertrek', 'start')) | timestamp_custom('%H:%M') }}
-        ({{ 'pak de fiets' if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'fiets' else 'via ' ~ state_attr('sensor.reistijd_vertrek', 'route') }}).
+        ({{ 'pak de fiets' if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'fiets'
+            else 'met ' ~ state_attr('sensor.reistijd_vertrek', 'route') if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'ov'
+            else 'via ' ~ state_attr('sensor.reistijd_vertrek', 'route') }}).
 ```
 </details>
 
@@ -351,6 +369,8 @@ actions:
   bij sneeuw of hagel 30 % (5–25 min).
 - **Zuinig met TomTom**: afspraken verder dan 6 uur weg worden eens per uur opnieuw berekend,
   verder dan een week eens per dag. Lukt het niet, dan blijft de vorige uitkomst staan.
+- **Fiets en OV**: geen spits, NDW of regen. Fiets via Valhalla met de snelheid van je soort fiets;
+  OV via Transitous, aankomst uiterlijk *marge* minuten voor de afspraak.
 </details>
 
 <details>
@@ -359,7 +379,7 @@ actions:
 Vertrek je van huis rond de vertrektijd van een afspraak, dan meet de integratie hoe lang je er
 echt over doet (herkend aan de locatie van de persoon: weg van thuis en binnen 1 km van het adres).
 Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tussen 1 en 3; tot er
-3 ritten zijn geldt 2. Afspraken met de fiets tellen niet mee.
+3 ritten zijn geldt 2. Afspraken met de fiets of het OV tellen niet mee.
 </details>
 
 <details>
@@ -381,6 +401,8 @@ Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tusse
 - De TomTom-sleutel staat alleen in de integratie en verschijnt niet in de status, de diagnose of
   de logboeken.
 - Naar TomTom gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
+- Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), met het OV ook de gewenste
+  aankomsttijd naar Transitous. Geen namen of titels van afspraken.
 - NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
 
 ## Overstappen van een eigen opzet
@@ -408,7 +430,8 @@ De integratie raakt je bestaande opzet niet aan. Zo stap je over:
 **How long is the drive to your next appointment, and when should you leave?** This Home Assistant
 integration computes it for every calendar appointment with an address, with expected traffic, and
 shows the route on a map with congestion, roadworks and speed cameras. Built for the Netherlands
-(PDOK geocoding, NDW travel times and incidents, OpenStreetMap speed cameras).
+(PDOK geocoding, NDW travel times and incidents, OpenStreetMap speed cameras), also by bicycle
+(Valhalla) or public transport (Transitous).
 
 1. Add this repository via the Marketplace or HACS (custom repository, category *Integration*), or
    use the *Toevoegen aan Home Assistant* button above, and download it. Restart Home Assistant.
@@ -417,13 +440,16 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 3. Pick a person and your calendars. Everything else has sensible defaults in collapsible sections.
 4. Add the **Reistijd naar afspraken** card to a dashboard; it has a visual editor.
 
-Bicycle: put "fiets" or 🚲 in an appointment's title or description, or use the Auto/Fiets button
-on the card. Calendar items with an address but no route get a *Route berekenen* (calculate route)
+Bicycle and public transport: put "fiets"/🚲 or "ov"/"trein"/🚆/🚌 in an appointment's title or
+description, or use the Auto/Fiets/OV button on the card. Bicycle routes come from Valhalla on
+OpenStreetMap (real cycle paths; pick regular bike, e-bike or road bike in the settings, TomTom as
+fallback); public transport from Transitous (the latest trip that still gets you there in time, with
+every leg, line and transfer shown on the card). Calendar items with an address but no route get a *Route berekenen* (calculate route)
 button. Calendars are read every minute, so new appointments show up right away; the route follows
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
 leave now, traffic getting worse).
 
-Card options: `travel_mode: appointment | car | bicycle`, `display: map | list` (list opens the map in a large popup), `show_list`,
+Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`.
 On a phone (up to 600 px): `mobile_display: same | map | list`, `mobile_map_height` (px),
 `mobile_popup: fullscreen | dialog` and `mobile_popup_map_height` (%).

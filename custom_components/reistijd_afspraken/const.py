@@ -25,11 +25,16 @@ CONF_DAGEN = "dagen_vooruit"
 CONF_INTERVAL = "interval_minuten"
 CONF_RITTEN_IMPORT = "ritten_importeren_van"
 CONF_FIETS = "fiets_woorden"
+CONF_OV = "ov_woorden"
+CONF_FIETSTYPE = "fiets_type"
 
 STANDAARD_MARGE = 10
 STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"
 STANDAARD_UITSLUITEN = "thuis werken, thuiswerken"
 STANDAARD_FIETS = "fiets, 🚲, 🚴"
+STANDAARD_OV = "ov, trein, 🚆, 🚌"
+STANDAARD_FIETSTYPE = "gewoon"
+FIETSTYPES = ["gewoon", "e-bike", "racefiets"]
 STANDAARD_DAGEN = 31
 STANDAARD_INTERVAL = 10
 MAX_AFSPRAKEN = 25
@@ -38,6 +43,8 @@ MAX_ZONDER_ROUTE = 50  # agenda-items met een adres maar zonder (automatische) r
 # Vervoer per afspraak (attribuut `vervoer`).
 AUTO = "auto"
 FIETS = "fiets"
+OV = "ov"
+VERVOER = [AUTO, FIETS, OV]
 
 # Ritten leren
 RIT_TIMEOUT_UUR = 3

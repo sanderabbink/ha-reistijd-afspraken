@@ -8,7 +8,7 @@
  * Options (YAML, English keys; the old Dutch keys still work):
  *   entity:            sensor with the attribute `afspraken` (required)
  *   display:           map (default) | list = only a list; tap an appointment for the map in a popup
- *   travel_mode:       appointment (default: bicycle when the appointment has a bicycle word) | car | bicycle
+ *   travel_mode:       appointment (default: bicycle/transit when the appointment has such a word) | car | bicycle | transit
  *   show_list:         false = no buttons to switch between appointments (display: map)
  *   map_size:          fixed (default) | ratio | screen
  *   map_height:        with 'fixed': height of the map in px (default 340)
@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.5.4";
+const VERSIE = "0.6.0";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -81,6 +81,20 @@ const FORMAAT_VELD = { fixed: "map_height", ratio: "map_aspect_ratio", screen: "
 
 // Oude Nederlandse sleutels (t/m 0.3.9) blijven werken: omzetten naar de Engelse.
 const FIETS_KLEUR = "#3fae6a";
+const OV_KLEUR = "#3b82d6";
+// Per vervoer: icoon, kleur, woord.
+const VERVOER = {
+  auto: { ic: "mdi:car", klok: "mdi:car-clock", t: "Auto" },
+  fiets: { ic: "mdi:bicycle", klok: "mdi:bike-fast", k: FIETS_KLEUR, t: "Fiets" },
+  ov: { ic: "mdi:train-bus", klok: "mdi:train-bus", k: OV_KLEUR, t: "OV" },
+};
+// OV-delen: kleur op de kaart en icoon in de lijst.
+const DEEL = {
+  lopen: { k: "#8a9096", ic: "mdi:walk" }, trein: { k: "#2f6fd6", ic: "mdi:train" }, bus: { k: "#8e5bd0", ic: "mdi:bus" },
+  tram: { k: "#d0742f", ic: "mdi:tram" }, metro: { k: "#d0742f", ic: "mdi:subway-variant" }, veer: { k: "#1b9aaa", ic: "mdi:ferry" },
+  fiets: { k: FIETS_KLEUR, ic: "mdi:bicycle" },
+};
+const deel = (soort) => DEEL[soort] || { k: OV_KLEUR, ic: "mdi:transit-connection-variant" };
 // Waarom een agenda-item met een adres (nog) geen route heeft.
 const REDEN = { uitgesloten: "uitgesloten titel", dicht_bij_huis: "dicht bij huis", niet_gevonden: "adres niet gevonden",
   geen_route: "geen route gevonden", later: "verder in de agenda", nieuw: "nieuw, route volgt zo" };
@@ -206,11 +220,12 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return (st && st.attributes.zonder_route) || [];
   }
 
-  // Auto of fiets: de wisselknop, anders de kaartinstelling, anders wat bij de afspraak hoort.
+  // Auto, fiets of OV: de wisselknop, anders de kaartinstelling, anders wat bij de afspraak hoort.
   _modus(a) {
     if (this._vervoer) return this._vervoer;
     if (this._config.travel_mode === "car") return "auto";
     if (this._config.travel_mode === "bicycle") return "fiets";
+    if (this._config.travel_mode === "transit") return "ov";
     return (a && a.vervoer) || "auto";
   }
 
@@ -335,12 +350,20 @@ class ReistijdAfsprakenCard extends HTMLElement {
         @media ${MOBIEL} {
           :host([popup]) .kaart { height: ${Math.min(90, Math.max(20, Number(this._config.mobile_popup_map_height) || 50))}dvh !important; }
         }
-        .kopregel { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .kopregel { display: flex; flex-wrap: wrap-reverse; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .kopregel > div:first-child { flex: 1 1 170px; }
         .wissel { display: inline-flex; flex: none; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
         .wissel button { display: flex; align-items: center; gap: 4px; border: none; background: none; color: var(--secondary-text-color);
                 font: inherit; font-size: 13px; padding: 4px 10px; cursor: pointer; }
         .wissel button ha-icon { --mdc-icon-size: 16px; }
         .wissel button.aan { background: var(--primary-color); color: #fff; }
+        .reis { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 8px 46px; }
+        .deel { display: grid; grid-template-columns: 18px 40px 1fr; gap: 6px; align-items: start; font-size: 13px; line-height: 1.35; }
+        .deel ha-icon { --mdc-icon-size: 18px; }
+        .deel > span:nth-child(2) { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+        .deel b { color: #fff; border-radius: 4px; padding: 0 5px; font-weight: 600; font-size: 12px; }
+        .deel small { color: var(--secondary-text-color); }
+        .deel.lopen { color: var(--secondary-text-color); }
         .item.zonder { cursor: default; }
         .item.zonder:hover { background: none; }
         .item.zonder .titel { color: var(--secondary-text-color); }
@@ -423,16 +446,16 @@ class ReistijdAfsprakenCard extends HTMLElement {
           <div class="tekst"><div class="titel">${esc(z.titel)}</div><div class="sub">${dag(z.start)} ${hm(z.start)} · ${esc(z.locatie)}${this._fout[k] ? " · " + this._fout[k] : ""}</div></div>
           <button class="bereken" data-z="${r.j}"${bezig ? " disabled" : ""}><ha-icon icon="mdi:map-search-outline"></ha-icon>${bezig ? "Bezig…" : "Route berekenen"}</button></div>`;
       }
-      const a = r.a, m = this._modus(a), fiets = m === "fiets";
+      const a = r.a, m = this._modus(a), fiets = m !== "auto";
       const k = a.titel + "|" + a.start + "|" + a.berekend + "|" + m;
       const alt = m !== (a.vervoer || "auto") ? this._altLijst[k] : a;
       const toon = alt || a;
       const dr = fiets ? null : drukte(toon);
-      const kl = fiets ? FIETS_KLEUR : dr ? dr.k : KLEUR[0];
+      const kl = fiets ? VERVOER[m].k : dr ? dr.k : KLEUR[0];
       const over = (new Date(toon.vertrek).getTime() - Date.now()) / 60000;
       const weg = !alt ? "…" : over < 0 ? "had al weg gemoeten" : over < 90 ? `weg over ${Math.round(over)} min` : `weg om ${hm(toon.vertrek)}`;
       return `<button class="item" data-i="${r.i}">
-        <div class="bol" style="background:${kl}26"><ha-icon icon="${fiets ? "mdi:bicycle" : "mdi:car-clock"}" style="color:${kl}"></ha-icon></div>
+        <div class="bol" style="background:${kl}26"><ha-icon icon="${VERVOER[m] ? VERVOER[m].klok : "mdi:car-clock"}" style="color:${kl}"></ha-icon></div>
         <div class="tekst"><div class="titel">${esc(a.titel)}</div><div class="sub">${dag(a.start)} ${hm(a.start)}${a.adres || a.locatie ? " · " + esc(a.adres || a.locatie) : ""}</div></div>
         <div class="rechts"><div class="min">${alt ? toon.minuten + " min" : "…"}</div><div class="sub" style="color:${alt && over < 60 ? kl : ""}">${weg}</div></div>
         <ha-icon class="pijl" icon="mdi:chevron-right"></ha-icon></button>`;
@@ -518,7 +541,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       }
       const a = c.a;
       const aan = gekozen && a.titel === gekozen.titel && a.start === gekozen.start;
-      return `<button class="chip${aan ? " aan" : ""}" data-i="${c.i}">${a.vervoer === "fiets" && !a.titel.includes("🚲") ? "🚲 " : ""}${esc(a.titel)}<small>${dag(a.start)} ${hm(a.start)} · ${a.minuten} min</small></button>`;
+      return `<button class="chip${aan ? " aan" : ""}" data-i="${c.i}">${a.vervoer === "fiets" && !a.titel.includes("🚲") ? "🚲 " : a.vervoer === "ov" && !/[🚆🚌🚋]/u.test(a.titel) ? "🚆 " : ""}${esc(a.titel)}<small>${dag(a.start)} ${hm(a.start)} · ${a.minuten} min</small></button>`;
     }).join("");
     el.querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", () => {
       const a = lijst[Number(b.dataset.i)];
@@ -536,7 +559,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   _tekenInfo(a, d, modus = "auto") {
     const info = this.shadowRoot.getElementById("info");
     if (!info) return;
-    const fiets = modus === "fiets";
+    const fiets = modus !== "auto", ov = modus === "ov";
     const over = (new Date(a.vertrek).getTime() - Date.now()) / 60000;
     const kv = over < 0 ? KLEUR[3] : over < 60 ? KLEUR[2] : "#7fb38f";
     const tot = over < 0 ? "had al weg gemoeten" : over < 90 ? `over ${Math.round(over)} min` : dag(a.vertrek);
@@ -555,17 +578,31 @@ class ReistijdAfsprakenCard extends HTMLElement {
       KLEUR[Math.min(3, Math.max(1, ernstig))], meld.every((m) => m.nu) ? "Onderweg · nu" : "Onderweg", meld.length === 1 ? esc(meld[0].tekst) : `${meld.length} meldingen`,
       meld.slice(0, 4).map((m) => `${m.weg ? `<b>${esc(m.weg)}</b> · ` : ""}${esc(m.tekst)}${m.vertraging ? ` +${m.vertraging} min` : ""} · ${wanneer(m)}`)
         .concat(meld.length > 4 ? [`en nog ${meld.length - 4}`] : []).join("<br>")) : "";
-    let aankomst = this._rij("mdi:flag-checkered", "#7fb38f", "Je bent er", hm(a.aankomst || a.start), `${a.marge ?? 10} min voor de afspraak`);
+    let aankomst = this._rij("mdi:flag-checkered", "#7fb38f", "Je bent er", hm(a.aankomst || a.start),
+      `${a.aankomst ? Math.round((new Date(a.start) - new Date(a.aankomst)) / 60000) : a.marge ?? 10} min voor de afspraak`);
     if (this._live) {
       const marge = Math.round((new Date(a.start) - new Date(this._live.aankomst)) / 60000);
       const kl = marge < 0 ? KLEUR[3] : marge < 5 ? KLEUR[2] : "#7fb38f";
       aankomst = this._rij("mdi:map-marker-radius", kl, "Je bent er · live", hm(this._live.aankomst),
         `nog ${this._live.minuten} min · ${nl(this._live.km)} km · ${marge < 0 ? -marge + " min te laat" : marge + " min voor de afspraak"}`);
     }
-    const wissel = `<div class="wissel">${[["auto", "mdi:car", "Auto"], ["fiets", "mdi:bicycle", "Fiets"]].map(([v, ic, t]) =>
+    const wissel = `<div class="wissel">${Object.entries(VERVOER).map(([v, { ic, t }]) =>
       `<button data-v="${v}" class="${v === modus ? "aan" : ""}" title="${t}"><ha-icon icon="${ic}"></ha-icon>${t}</button>`).join("")}</div>`;
+    // OV: de reis in delen (lopen, bus 8, IC6 …) met tijden.
+    const delen = ov ? (a.delen || []) : [];
+    const ritten = delen.filter((x) => x.soort !== "lopen");
+    const reis = ritten.length ? `<div class="reis">${delen.map((x) => {
+      const dl = deel(x.soort), min = Math.round((new Date(x.aankomst) - new Date(x.vertrek)) / 60000);
+      return x.soort === "lopen"
+        ? `<div class="deel lopen"><ha-icon icon="${dl.ic}" style="color:${dl.k}"></ha-icon><span>${hm(x.vertrek)}</span><span>${min} min lopen${x.naar ? " naar " + esc(x.naar) : ""}</span></div>`
+        : `<div class="deel"><ha-icon icon="${dl.ic}" style="color:${dl.k}"></ha-icon><span>${hm(x.vertrek)}</span><span><b style="background:${dl.k}">${esc(x.lijn || x.soort)}</b>${x.richting ? " → " + esc(x.richting) : ""}<br><small>${esc(x.van)} → ${esc(x.naar)} · ${hm(x.aankomst)}</small></span></div>`;
+    }).join("")}</div>` : "";
     // Opbouw zoals de oorspronkelijke popup: Vertrek, Rijden, Verkeer, Onderweg, Je bent er, wegen.
-    const rijden = fiets
+    const overstap = Math.max(0, ritten.length - 1);
+    const rijden = ov
+      ? this._rij("mdi:train-bus", OV_KLEUR, "Met het OV", `${a.minuten} min · ${ritten.length ? (overstap ? overstap + "× overstappen" : "direct") : nl(a.km) + " km"}`,
+        `vertrek ${hm(a.vertrek)}, aankomst ${hm(a.aankomst || a.start)} · volgens de dienstregeling` + (a.vanaf_huis ? " · vanaf thuis" : ""))
+      : fiets
       ? this._rij("mdi:bicycle", FIETS_KLEUR, "Fietsen", `${a.minuten} min · ${nl(a.km)} km`, "zonder verkeer" + (a.vanaf_huis ? " · vanaf thuis" : ""))
       : this._rij("mdi:car", KLEUR[0], "Rijden", `${a.minuten} min · ${nl(a.km)} km`,
         (a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "nu, met het huidige verkeer")
@@ -589,15 +626,16 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="datum">${dag(a.start)} · ${hm(a.start)}</div>
         <div class="waarde" style="font-size:18px;font-weight:500;line-height:1.2;margin-top:4px">${esc(a.titel)}</div>
         <div class="sub" style="margin-top:3px">${esc(a.adres || a.locatie)}</div></div>${wissel}</div>
-      ${this._rij(fiets ? "mdi:bike-fast" : "mdi:car-clock", kv, "Vertrek", hm(a.vertrek), tot + (a.vanaf_huis ? "" : " · vanaf je huidige plek"))}
+      ${this._rij(VERVOER[modus] ? VERVOER[modus].klok : "mdi:car-clock", kv, "Vertrek", hm(a.vertrek), tot + (a.vanaf_huis ? "" : " · vanaf je huidige plek"))}
       ${rijden}
+      ${reis}
       ${verkeer}
       ${meldRij}
       ${aankomst}
       ${!this._inPopup && flits.length ? this._rij("mdi:cctv", KLEUR[1], "Flitsers onderweg", `${flits.length}`,
         flits.filter((f) => f.max).slice(0, 4).map((f) => (f.soort === "traject" ? "trajectcontrole " : "") + f.max + " km/u").join(" · ")) : ""}
       ${!fiets && chips.length ? `<div class="wegen">${chips.map((w) => `<span class="weg"${wegDrukte[w] ? ` style="background:${KLEUR[wegDrukte[w]]}40;box-shadow:inset 0 0 0 1px ${KLEUR[wegDrukte[w]]}"` : ""}>${esc(w)}</span>`).join("")}</div>` : ""}
-      <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${fiets ? " (fiets)" : ""}${a.ndw_km || meld.some((m) => m.bron !== "TomTom") ? " · NDW" : ""}</div>`;
+      <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${modus === "fiets" && (a.bron || "TomTom") === "TomTom" ? " (fiets)" : ""}${ov ? " · OpenStreetMap" : ""}${a.ndw_km || meld.some((m) => m.bron !== "TomTom") ? " · NDW" : ""}</div>`;
     info.querySelectorAll(".wissel button").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.v === this._modusNu) return;
       this._vervoer = b.dataset.v;
@@ -612,7 +650,12 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const punten = (d && d.punten && d.punten.length > 1) ? d.punten : [[a.van.lat, a.van.lon], [a.naar.lat, a.naar.lon]];
     const ll = punten.map(([la, lo]) => [lo, la]);
     const stuk = (van, tot) => ll.slice(Math.max(0, van), Math.min(ll.length, tot + 1));
-    const feats = [{ type: "Feature", properties: { k: this._modusNu === "fiets" ? FIETS_KLEUR : KLEUR[0], b: 5 }, geometry: { type: "LineString", coordinates: ll } }];
+    const feats = [{ type: "Feature", properties: { k: (VERVOER[this._modusNu] || {}).k || KLEUR[0], b: 5 }, geometry: { type: "LineString", coordinates: ll } }];
+    // OV: elk deel in zijn eigen kleur (lopen dun en grijs).
+    if (this._modusNu === "ov") for (const x of a.delen || []) {
+      if (x.eind > x.begin) feats.push({ type: "Feature", properties: { k: deel(x.soort).k, b: x.soort === "lopen" ? 3 : 6 },
+        geometry: { type: "LineString", coordinates: stuk(x.begin, x.eind) } });
+    }
     // Drukte op de lijn zelf: de verwachting van TomTom, de files van TomTom én wat NDW nu meet.
     // Het hoogste niveau komt bovenop, zodat een rood stuk niet onder een geel stuk verdwijnt.
     const kleur = [];
@@ -639,8 +682,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     // Met een foto van de persoon staat die op het startpunt (zoals op de kaart van HA), anders een groene stip.
     const pt = [...(this._jij() ? [] : [punt(a.van.lon, a.van.lat, "start")]), punt(a.naar.lon, a.naar.lat, "doel")];
     const flits = (d && d.flitsers) || [];
-    const druk = feats.length > 1;
-    return { ll, meld, flits, druk, werk: { type: "FeatureCollection", features: werk },
+    const druk = kleur.length > 0;
+    const ov = this._modusNu === "ov" ? [...new Set((a.delen || []).map((x) => x.soort))] : [];
+    return { ll, meld, flits, druk, ov, werk: { type: "FeatureCollection", features: werk },
       lijnen: { type: "FeatureCollection", features: feats }, ndw: { type: "FeatureCollection", features: ndw },
       punten: { type: "FeatureCollection", features: pt } };
   }
@@ -819,6 +863,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (!lg) { lg = document.createElement("div"); lg.className = "legenda"; doos.appendChild(lg); }
     const delen = [];
     if ((g.werk.features || []).length) delen.push(`<span><i style="width:14px;height:4px;background:repeating-linear-gradient(90deg,${KLEUR[1]} 0 5px,transparent 5px 8px)"></i>werk</span>`);
+    (g.ov || []).forEach((soort) => delen.push(`<span><i style="width:12px;height:5px;border-radius:2px;background:${deel(soort).k}"></i>${esc(soort)}</span>`));
     if (g.druk) [[1, "iets drukker"], [2, "druk"], [3, "erg druk"]].forEach(([n, t]) => delen.push(`<span><i style="width:12px;height:5px;border-radius:2px;background:${KLEUR[n]}"></i>${t}</span>`));
     if ((g.flits || []).length) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;border:2px solid #9b8cff;box-sizing:border-box"></i>flitser</span>`);
     lg.innerHTML = delen.join("");
@@ -859,7 +904,7 @@ const EDITOR_TEKST = {
   nl: {
     entity: ["Sensor", "De sensor 'Volgende afspraak' van Reistijd naar afspraken."],
     show_list: ["Lijst met afspraken", "Knoppen bovenaan om tussen afspraken te wisselen."],
-    travel_mode: ["Vervoer", "Volgens de afspraak: fiets als er een fietswoord (zoals 'fiets' of 🚲) in de afspraak staat. Met de knop in de kaart wissel je altijd tussen auto en fiets."],
+    travel_mode: ["Vervoer", "Volgens de afspraak: fiets of OV als er zo'n woord (zoals 'fiets', 🚲, 'trein' of 🚆) in de afspraak staat. Met de knop in de kaart wissel je altijd tussen auto, fiets en OV."],
     display: ["Weergave", "Kaart met informatie, of alleen een lijst waarbij een tik op een afspraak de kaart in een popup opent."],
     map_size: ["Hoogte van de kaart", "Vast aantal pixels, een verhouding (schaalt mee met de breedte) of een deel van de schermhoogte."],
     map_height: ["Hoogte", "In pixels."],
@@ -874,7 +919,7 @@ const EDITOR_TEKST = {
   en: {
     entity: ["Sensor", "The 'Next appointment' sensor of Reistijd naar afspraken."],
     show_list: ["List of appointments", "Buttons at the top to switch between appointments."],
-    travel_mode: ["Travel mode", "Per appointment: bicycle when the appointment contains a bicycle word (such as 'fiets' or 🚲). The button on the card always switches between car and bicycle."],
+    travel_mode: ["Travel mode", "Per appointment: bicycle or public transport when the appointment contains such a word (such as 'fiets', 🚲, 'trein' or 🚆). The button on the card always switches between car, bicycle and public transport."],
     display: ["Display", "Map with details, or just a list where tapping an appointment opens the map in a popup."],
     map_size: ["Map height", "Fixed pixels, an aspect ratio (scales with the width) or a share of the screen height."],
     map_height: ["Height", "In pixels."],
@@ -888,8 +933,8 @@ const EDITOR_TEKST = {
   },
 };
 const VERVOER_OPTIES = {
-  nl: [["appointment", "Volgens de afspraak"], ["car", "Altijd auto"], ["bicycle", "Altijd fiets"]],
-  en: [["appointment", "Per appointment"], ["car", "Always car"], ["bicycle", "Always bicycle"]],
+  nl: [["appointment", "Volgens de afspraak"], ["car", "Altijd auto"], ["bicycle", "Altijd fiets"], ["transit", "Altijd OV"]],
+  en: [["appointment", "Per appointment"], ["car", "Always car"], ["bicycle", "Always bicycle"], ["transit", "Always public transport"]],
 };
 const WEERGAVE_OPTIES = {
   nl: [["map", "Kaart met informatie"], ["list", "Alleen een lijst (kaart in een popup)"]],

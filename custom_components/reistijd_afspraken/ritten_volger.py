@@ -115,7 +115,8 @@ class RittenVolger:
     def _vertrek(self, nu: datetime) -> None:
         self._stop_rit()  # opnieuw vertrekken = opnieuw beginnen
         # Alleen autoritten: ze leren hoe druk de spits is.
-        afspraken = [a for a in (self.coordinator.data or {}).get("afspraken", []) if a.get("vervoer") != "fiets"]
+        alle = (self.coordinator.data or {}).get("afspraken", [])
+        afspraken = [a for a in alle if a.get("vervoer", "auto") == "auto"]
         rit = ritregels.rit_voor_vertrek(afspraken, nu, RIT_VENSTER_MIN)
         if rit is None:
             return

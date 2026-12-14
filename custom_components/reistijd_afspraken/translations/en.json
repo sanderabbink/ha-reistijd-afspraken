@@ -52,7 +52,9 @@
               "dagen_vooruit": "Days ahead",
               "interval_minuten": "Update every",
               "ritten_importeren_van": "Import rides from",
-              "fiets_woorden": "Bicycle for these words"
+              "fiets_woorden": "Bicycle for these words",
+              "fiets_type": "Bicycle type",
+              "ov_woorden": "Public transport for these words"
             },
             "data_description": {
               "weer_entiteit": "A weather entity with an hourly forecast: rain adds 15 % (3–15 min), snow or hail 30 % (5–25 min). Leave empty for no rain margin.",
@@ -64,7 +66,9 @@
               "dagen_vooruit": "How far ahead to look in the calendars (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
               "interval_minuten": "How often the integration checks. Nearby appointments are then requested from TomTom again.",
               "ritten_importeren_van": "Only when switching from your own setup: import the rides once from the 'ritten' attribute of an existing sensor.",
-              "fiets_woorden": "If one of these words (comma-separated) is in an appointment's title or description, it is calculated by bicycle. Whole words only: \"fiets\" counts, \"fietsenmaker\" does not."
+              "fiets_woorden": "If one of these words (comma-separated) is in an appointment's title or description, it is calculated by bicycle. Whole words only: \"fiets\" counts, \"fietsenmaker\" does not.",
+              "fiets_type": "For cycling time: regular bike ~16 km/h, e-bike ~23 km/h, road bike ~25 km/h. The route comes from Valhalla (OpenStreetMap).",
+              "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words."
             }
           }
         }
@@ -144,7 +148,9 @@
               "uitgesloten_titels": "Skip titles",
               "dagen_vooruit": "Days ahead",
               "interval_minuten": "Update every",
-              "fiets_woorden": "Bicycle for these words"
+              "fiets_woorden": "Bicycle for these words",
+              "fiets_type": "Bicycle type",
+              "ov_woorden": "Public transport for these words"
             },
             "data_description": {
               "weer_entiteit": "A weather entity with an hourly forecast: rain adds 15 % (3–15 min), snow or hail 30 % (5–25 min). Leave empty for no rain margin.",
@@ -155,7 +161,9 @@
               "uitgesloten_titels": "Comma-separated, for example: working from home.",
               "dagen_vooruit": "How far ahead to look in the calendars (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
               "interval_minuten": "How often the integration checks. Nearby appointments are then requested from TomTom again.",
-              "fiets_woorden": "If one of these words (comma-separated) is in an appointment's title or description, it is calculated by bicycle. Whole words only: \"fiets\" counts, \"fietsenmaker\" does not."
+              "fiets_woorden": "If one of these words (comma-separated) is in an appointment's title or description, it is calculated by bicycle. Whole words only: \"fiets\" counts, \"fietsenmaker\" does not.",
+              "fiets_type": "For cycling time: regular bike ~16 km/h, e-bike ~23 km/h, road bike ~25 km/h. The route comes from Valhalla (OpenStreetMap).",
+              "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words."
             }
           }
         }
@@ -205,6 +213,15 @@
     "herberekenen": {
       "name": "Recalculate",
       "description": "Recalculate the travel time to all appointments now, including results that would otherwise be kept a while."
+    }
+  },
+  "selector": {
+    "fiets_type": {
+      "options": {
+        "gewoon": "Regular bike",
+        "e-bike": "E-bike",
+        "racefiets": "Road bike"
+      }
     }
   }
 }

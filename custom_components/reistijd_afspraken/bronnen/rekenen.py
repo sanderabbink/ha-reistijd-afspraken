@@ -24,6 +24,7 @@ REGEN_FRACTIE, REGEN_MIN, REGEN_MAX = 0.15, 3, 15
 SNEEUW_FRACTIE, SNEEUW_MIN, SNEEUW_MAX = 0.30, 5, 25
 SNEEUW = {"snowy", "snowy-rainy", "hail"}
 BRON = "TomTom"
+BRONNEN = {"TomTom", "Valhalla", "Transitous"}
 
 Venster = tuple[int, int]  # minuten na middernacht, (begin, eind)
 
@@ -145,11 +146,13 @@ def kandidaten(
     maximum: int | None = 25,
     fiets_woorden: Iterable[str] = (),
     met_uitgesloten: bool = False,
+    ov_woorden: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
     """Afspraken met een tijd en een locatie, in de toekomst, zonder dubbele (titel+start).
-    Met een fietswoord in de titel of omschrijving gaat de afspraak met de fiets."""
+    Met een OV- of fietswoord in de titel of omschrijving gaat de afspraak met het OV of de fiets."""
     weg = {t.strip().lower() for t in uitgesloten if t.strip()}
     fiets_woorden = list(fiets_woorden)
+    ov_woorden = list(ov_woorden)
     gezien: set[str] = set()
     lijst: list[dict[str, str]] = []
     for gegevens in agenda.values():
@@ -168,7 +171,7 @@ def kandidaten(
                 continue
             gezien.add(sleutel)
             tekst = titel + " " + str(e.get("description") or "")
-            vervoer = "fiets" if is_fiets(tekst, fiets_woorden) else "auto"
+            vervoer = "ov" if is_fiets(tekst, ov_woorden) else "fiets" if is_fiets(tekst, fiets_woorden) else "auto"
             k: dict[str, Any] = {"titel": titel, "start": start, "locatie": loc, "vervoer": vervoer}
             if uitgesloten:
                 k["uitgesloten"] = True
@@ -191,9 +194,13 @@ def zoek_vorige(vorige: Iterable[Mapping[str, Any]], kandidaat: Mapping[str, str
 
 
 def mag_hergebruiken(vorig: Mapping[str, Any] | None, nu: datetime) -> bool:
-    """Zuinig rekenen: > 7 dagen weg eens per dag, > 6 uur weg eens per uur."""
-    if not vorig or not vorig.get("berekend") or vorig.get("bron") != BRON:
+    """Zuinig rekenen: > 7 dagen weg eens per dag, > 6 uur weg eens per uur. Fiets en OV hangen
+    niet van het verkeer af: die hoogstens elk half uur opnieuw (de startplek kan veranderen)."""
+    if not vorig or not vorig.get("berekend") or vorig.get("bron") not in BRONNEN:
         return False
+    if vorig.get("vervoer", "auto") != "auto":
+        berekend = _als_datetime(vorig.get("berekend"))
+        return berekend is not None and nu - berekend < timedelta(minutes=29)
     if not vorig.get("straten"):
         return False
     start = _als_datetime(vorig.get("start"))
@@ -235,7 +242,11 @@ def bouw_afspraak(
     start = _als_datetime(kandidaat["start"])
     assert start is not None
     aankomst = start - timedelta(minutes=marge)
-    fiets = kandidaat.get("vervoer") == "fiets"
+    vervoer = kandidaat.get("vervoer") or "auto"
+    fiets = vervoer != "auto"  # fiets en OV: geen spits, NDW of regenmarge
+    # OV: de echte vertrek- en aankomsttijd van de gekozen reis.
+    if vervoer == "ov" and route.aankomst is not None:
+        aankomst = route.aankomst
 
     vertrek_tt = aankomst - timedelta(minutes=route.minuten)
     spits = spits_extra(
@@ -245,7 +256,7 @@ def bouw_afspraak(
         vensters,
         spitsfactor,
     )
-    if fiets:  # spits, NDW en regenvertraging gelden voor auto's
+    if fiets:  # spits, NDW en regenvertraging gelden voor auto's (niet voor fiets of OV)
         spits, ndw, verwachting = 0, None, []
     ndw_extra = int((ndw or {}).get("extra", 0)) if (ndw or {}).get("ok") else 0
     ndw_km = int((ndw or {}).get("km", 0)) if (ndw or {}).get("ok") else 0
@@ -270,12 +281,12 @@ def bouw_afspraak(
         "ndw_km": ndw_km,
         "minuten_rustig": route.rustig if route.rustig > 0 and not fiets else None,
         "berekend": nu.isoformat(),
-        "bron": BRON,
+        "bron": route.bron,
         "voorspeld": True,
         # Startpunt thuis? (Het oude script keek alleen naar "meer dan 2 uur van tevoren berekend".)
         "vanaf_huis": (not vanaf_huidige_plek(start, nu)) if vanaf_huis is None else vanaf_huis,
         "km": route.km,
-        "route": grote_wegen(route.wegen),
+        "route": " · ".join(route.wegen) if vervoer == "ov" else grote_wegen(route.wegen),
         "marge": marge,
         "van": {"lat": round(van[0], 5), "lon": round(van[1], 5)},
         "naar": {"lat": round(float(naar["lat"]), 5), "lon": round(float(naar["lon"]), 5)},
@@ -283,7 +294,8 @@ def bouw_afspraak(
         "straten": list(route.wegen),
         "aankomst": aankomst.isoformat(),
         "vertrek": (aankomst - timedelta(minutes=totaal)).isoformat(),
-        "vervoer": "fiets" if fiets else "auto",
+        "vervoer": vervoer,
+        **({"delen": route.delen} if vervoer == "ov" else {}),
     }
 
 

@@ -15,7 +15,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .bronnen import tomtom
-from .const import AUTO, DOMAIN, FIETS
+from .const import AUTO, DOMAIN, VERVOER
 from .coordinator import ReistijdCoordinator, sleutel
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ def _zoek(
         vol.Required("titel"): str,
         vol.Required("start"): str,
         vol.Optional("entry_id"): str,
-        vol.Optional("vervoer"): vol.In([AUTO, FIETS]),
+        vol.Optional("vervoer"): vol.In(VERVOER),
     }
 )
 @websocket_api.async_response
@@ -108,7 +108,7 @@ _live_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
         vol.Required("titel"): str,
         vol.Required("start"): str,
         vol.Optional("entry_id"): str,
-        vol.Optional("vervoer"): vol.In([AUTO, FIETS]),
+        vol.Optional("vervoer"): vol.In(VERVOER),
     }
 )
 @websocket_api.async_response

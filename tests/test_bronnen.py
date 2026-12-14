@@ -1,6 +1,6 @@
 import gzip
 import io
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from bronnen import ndw, osm, pdok, ritten, tomtom
@@ -173,3 +173,87 @@ def test_ritten():
     rustig = {**rit, "werkelijk": 40}
     assert ritten.spitsfactor([rustig] * 3) == 1.0  # (40-32)/15 = 0,53 -> minimaal 1
     assert ritten.spitsfactor([{**rit, "spits": False}] * 5) is None
+
+
+def _polyline(punten, precisie=6):
+    """Tegenhanger van geo.ontcijfer_polyline, voor testgegevens."""
+    uit, vorig = [], (0, 0)
+    for la, lo in punten:
+        p = (round(la * 10**precisie), round(lo * 10**precisie))
+        for d in (p[0] - vorig[0], p[1] - vorig[1]):
+            v = ~(d << 1) if d < 0 else d << 1
+            while v >= 0x20:
+                uit.append(chr((0x20 | (v & 0x1F)) + 63))
+                v >>= 5
+            uit.append(chr(v + 63))
+        vorig = p
+    return "".join(uit)
+
+
+def test_polyline_heen_en_terug():
+    from bronnen.geo import ontcijfer_polyline
+
+    punten = [(52.0907, 5.1214), (52.1, 5.2), (52.1561, 5.3878)]
+    assert ontcijfer_polyline(_polyline(punten, 6), 6) == punten
+    assert ontcijfer_polyline(_polyline(punten, 7), 7) == punten
+
+
+def test_valhalla_fietsroute():
+    from bronnen import valhalla
+
+    punten = [(52.09, 5.12), (52.10, 5.20), (52.15, 5.38)]
+    data = {
+        "trip": {
+            "summary": {"time": 5040, "length": 21.2},
+            "legs": [
+                {
+                    "shape": _polyline(punten),
+                    "maneuvers": [
+                        {"begin_shape_index": 0, "time": 600, "street_names": ["Domplein"]},
+                        {"begin_shape_index": 1, "time": 4440, "street_names": ["Fietspad"]},
+                    ],
+                }
+            ],
+        }
+    }
+    r = valhalla.lees_route(data)
+    assert (r.minuten, r.rustig, r.km, r.bron) == (84, 84, 21.2, "Valhalla")
+    assert r.wegen == ["Domplein", "Fietspad"] and r.weg_bij_index(2) == "Fietspad"
+    assert r.voortgang == [(0, 0), (1, 600), (2, 5040)]
+    assert valhalla.lees_route({"trip": {"legs": []}}) is None
+
+
+def test_transitous_reis_kiezen_en_lezen():
+    from bronnen import transitous
+
+    def been(mode, van, tot, lijn=None, punten=((52.09, 5.12), (52.1, 5.2))):
+        return {
+            "mode": mode,
+            "routeShortName": lijn,
+            "headsign": "Leeuwarden" if lijn else None,
+            "startTime": f"2026-12-15T{van}:00Z",
+            "endTime": f"2026-12-15T{tot}:00Z",
+            "from": {"name": "START" if mode == "WALK" and van == "07:04" else "Utrecht Centraal"},
+            "to": {"name": "Amersfoort Centraal"},
+            "legGeometry": {"points": _polyline(punten, 7), "precision": 7},
+        }
+
+    vroeg = {"startTime": "2026-12-15T06:30:00Z", "endTime": "2026-12-15T07:20:00Z", "legs": []}
+    goed = {
+        "startTime": "2026-12-15T07:04:00Z",
+        "endTime": "2026-12-15T07:51:00Z",
+        "legs": [
+            been("WALK", "07:04", "07:10"),
+            been("REGIONAL_RAIL", "07:21", "07:37", "IC6", ((52.1, 5.2), (52.15, 5.38))),
+            been("BUS", "07:43", "07:45", "4", ((52.15, 5.38), (52.156, 5.388))),
+        ],
+    }
+    te_laat = {"startTime": "2026-12-15T07:30:00Z", "endTime": "2026-12-15T08:10:00Z", "legs": []}
+    aankomst = datetime(2026, 12, 15, 8, 0, tzinfo=UTC)
+    assert transitous.kies_reis([vroeg, goed, te_laat], aankomst) is goed
+    r = transitous.lees_reis(goed)
+    assert (r.minuten, r.bron, r.wegen) == (47, "Transitous", ["IC6", "bus 4"])
+    assert [d["soort"] for d in r.delen] == ["lopen", "trein", "bus"]
+    assert r.delen[0]["van"] == "" and r.delen[1]["richting"] == "Leeuwarden"
+    # De stukken sluiten op elkaar aan: geen dubbel punt op de overgang.
+    assert len(r.punten) == 4 and r.delen[1]["begin"] == 1 and r.delen[2]["eind"] == 3

@@ -57,7 +57,7 @@
       <button data-waarde="map" data-t="kaart"></button><button data-waarde="list" data-t="lijst"></button>
     </div>
     <label class="veld"><span data-t="travel_mode"></span>
-      <select id="travel_mode"><option value="appointment" data-t="tm_afspraak"></option><option value="car" data-t="tm_auto"></option><option value="bicycle" data-t="tm_fiets"></option></select></label>
+      <select id="travel_mode"><option value="appointment" data-t="tm_afspraak"></option><option value="car" data-t="tm_auto"></option><option value="bicycle" data-t="tm_fiets"></option><option value="transit" data-t="tm_ov"></option></select></label>
     <label class="schakel" id="rij_show_list"><span data-t="show_list"></span><input type="checkbox" id="show_list" checked></label>
 
     <h2 data-t="kop_hoogte"></h2>
@@ -102,7 +102,7 @@
       titel: "Reistijd naar afspraken", sub: "Playground: probeer de kaart met voorbeeldgegevens (Utrecht → Amersfoort)",
       github: "Naar GitHub", kop_weergave: "Weergave", kaart: "Kaart", lijst: "Lijst + popup",
       show_list: "Knoppen om tussen afspraken te wisselen",
-      travel_mode: "Vervoer", tm_afspraak: "Volgens de afspraak (🚲 bij Tennistraining)", tm_auto: "Altijd auto", tm_fiets: "Altijd fiets", kop_hoogte: "Hoogte van de kaart", map_size: "Manier",
+      travel_mode: "Vervoer", tm_afspraak: "Volgens de afspraak (🚲 bij Tennistraining, 🚆 bij Verjaardag)", tm_auto: "Altijd auto", tm_fiets: "Altijd fiets", tm_ov: "Altijd OV", kop_hoogte: "Hoogte van de kaart", map_size: "Manier",
       fixed: "Vaste hoogte", ratio: "Verhouding", screen: "Percentage van het scherm", map_height: "Hoogte",
       map_aspect_ratio: "Verhouding (breedte:hoogte)", map_screen_height: "Deel van de schermhoogte",
       kop_mobiel: "Telefoon", mobile_display: "Weergave op een telefoon", md_same: "Zelfde als hierboven", md_map: "Kaart met informatie", md_list: "Alleen een lijst",
@@ -111,13 +111,13 @@
       kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte",
       moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "Vandaag 17:30 (spits)", m_laat: "Had al weg gemoeten",
       kopieer: "Kopieer YAML", gekopieerd: "Gekopieerd ✓",
-      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen en flitsers. Met de knop Auto/Fiets wissel je van vervoer. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom en NDW.",
+      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen en flitsers. Met de knop Auto/Fiets/OV wissel je van vervoer. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap en Transitous.",
     },
     en: {
       titel: "Reistijd naar afspraken", sub: "Playground: try the card with sample data (Utrecht → Amersfoort)",
       github: "View on GitHub", kop_weergave: "Display", kaart: "Map", lijst: "List + popup",
       show_list: "Buttons to switch between appointments",
-      travel_mode: "Travel mode", tm_afspraak: "Per appointment (🚲 for Tennistraining)", tm_auto: "Always car", tm_fiets: "Always bicycle", kop_hoogte: "Map height", map_size: "Mode",
+      travel_mode: "Travel mode", tm_afspraak: "Per appointment (🚲 for Tennistraining, 🚆 for Verjaardag)", tm_auto: "Always car", tm_fiets: "Always bicycle", tm_ov: "Always public transport", kop_hoogte: "Map height", map_size: "Mode",
       fixed: "Fixed height", ratio: "Aspect ratio", screen: "Percentage of the screen", map_height: "Height",
       map_aspect_ratio: "Aspect ratio (width:height)", map_screen_height: "Share of the screen height",
       kop_mobiel: "Phone", mobile_display: "Display on a phone", md_same: "Same as above", md_map: "Map with details", md_list: "List only",
@@ -126,7 +126,7 @@
       kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width",
       moment: "Moment", m_nu: "In an hour and a half", m_spits: "Today 17:30 (rush hour)", m_laat: "Should have left already",
       kopieer: "Copy YAML", gekopieerd: "Copied ✓",
-      uitleg: "Tap the icons on the route for details on roadworks, incidents and speed cameras. The Auto/Fiets button switches between car and bicycle. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom and NDW (Dutch road authority).",
+      uitleg: "Tap the icons on the route for details on roadworks, incidents and speed cameras. The Auto/Fiets/OV button switches between car, bicycle and public transport. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom, NDW (Dutch road authority), OpenStreetMap and Transitous.",
     },
   };
 
@@ -167,7 +167,7 @@
       afspraken: [
         maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5, vervoer: "auto" }),
         fiets(maak("Tennistraining 🚲", tennis, "Sportlaan 10, Amersfoort", 31)),
-        maak("Verjaardag", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30, { vervoer: "auto" }),
+        ov(maak("Verjaardag 🚆", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30)),
       ],
       zonder: [
         { titel: "Kapper", start: iso(opDag(2, 10)), locatie: "Domplein 2, Utrecht", vervoer: "auto", reden: "dicht_bij_huis" },
@@ -181,6 +181,21 @@
     const minuten = 95;
     return { ...a, vervoer: "fiets", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
       regen_extra: 0, route: "", straten: ["Fietspad"], vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
+  }
+  // Dezelfde afspraak met het OV: lopen, bus, trein, bus, lopen (zoals Transitous het geeft).
+  function ov(a) {
+    const aankomst = new Date(a.aankomst).getTime() - 6 * min, minuten = 49, t0 = aankomst - minuten * min;
+    const d = (soort, lijn, richting, van, naar, m0, m1, begin, eind) =>
+      ({ soort, lijn, richting, van, naar, vertrek: iso(t0 + m0 * min), aankomst: iso(t0 + m1 * min), begin, eind });
+    return { ...a, vervoer: "ov", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, route: "bus 8 · IC6 · bus 4", straten: ["bus 8", "IC6", "bus 4"], bron: "Transitous",
+      aankomst: iso(aankomst), vertrek: iso(t0), delen: [
+        d("lopen", "", "", "", "Utrecht, Janskerkhof", 0, 5, 0, 40),
+        d("bus", "8", "Lunetten", "Utrecht, Janskerkhof", "Utrecht Centraal", 7, 15, 40, 120),
+        d("trein", "IC6", "Leeuwarden", "Utrecht Centraal", "Amersfoort Centraal", 19, 35, 120, 620),
+        d("bus", "4", "Schothorst", "Amersfoort Centraal", "Amersfoort, Hof", 40, 45, 620, 715),
+        d("lopen", "", "", "Amersfoort, Hof", "", 45, 49, 715, 741),
+      ] };
   }
   function auto(a) {
     return { ...a, vervoer: "auto", minuten: 31, minuten_tomtom: 31, minuten_rustig: 29, route: "A28",
@@ -260,9 +275,9 @@
       }
       if (!m.type.endsWith("/route")) return null;
       let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
-      if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : auto(a);
+      if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
       const r = structuredClone(route);
-      if (a.vervoer === "fiets") return { afspraak: a, punten: r.punten, secties: [], ndw: [], flitsers: [], drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: [] };
+      if (a.vervoer !== "auto") return { afspraak: a, punten: r.punten, secties: [], ndw: [], flitsers: [], drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: [] };
       return { afspraak: a, ...r };
     }
     kaart.hass = maakHass();
