@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.5.2";
+const VERSIE = "0.5.3";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -39,6 +39,14 @@ const wanneer = (m) => {
 };
 const nl = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Niveau van een NDW-stuk: hoeveel langzamer NDW nu meet dan TomTom verwacht (zelfde grenzen als
+// de vergelijking met de nachtroute: 1,25× / 1,6× / 2,2×), of minstens 2 / 5 / 10 minuten extra.
+const ndwNiveau = (s) => {
+  if (!(s.ndw > 0 && s.tomtom > 0)) return 0;
+  const f = s.ndw / s.tomtom, x = s.ndw - s.tomtom;
+  return f >= 2.2 || x >= 600 ? 3 : f >= 1.6 || x >= 300 ? 2 : f >= 1.25 || x >= 120 ? 1 : 0;
+};
+
 const drukte = (a) => {
   const n = a.minuten_rustig, x = n ? a.minuten - n : 0, f = n ? x / n : 0;
   if (!n) return null;
@@ -570,16 +578,23 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const ll = punten.map(([la, lo]) => [lo, la]);
     const stuk = (van, tot) => ll.slice(Math.max(0, van), Math.min(ll.length, tot + 1));
     const feats = [{ type: "Feature", properties: { k: this._modusNu === "fiets" ? FIETS_KLEUR : KLEUR[0], b: 5 }, geometry: { type: "LineString", coordinates: ll } }];
+    // Drukte op de lijn zelf: de verwachting van TomTom, de files van TomTom én wat NDW nu meet.
+    // Het hoogste niveau komt bovenop, zodat een rood stuk niet onder een geel stuk verdwijnt.
+    const kleur = [];
     for (const s of (d && d.drukte && d.drukte.stukken) || []) {
-      if (s.van >= s.tot) continue;
-      feats.push({ type: "Feature", properties: { k: KLEUR[Math.min(3, Math.max(1, s.niveau))], b: 5 }, geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } });
+      if (s.van < s.tot) kleur.push({ n: Math.min(3, Math.max(1, s.niveau)), b: 5, van: s.van, tot: s.tot });
+    }
+    for (const s of (d && d.ndw) || []) {
+      const n = ndwNiveau(s);
+      if (n && s.van < s.tot) kleur.push({ n, b: 5, van: s.van, tot: s.tot });
     }
     for (const s of (d && d.secties) || []) {
       if (s.van >= s.tot) continue;
-      const kl = s.soort === "ROAD_CLOSURE" ? KLEUR[4] : KLEUR[Math.min(4, Math.max(1, s.niveau || 1))];
-      feats.push({ type: "Feature", properties: { k: kl, b: 6 }, geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } });
+      kleur.push({ n: s.soort === "ROAD_CLOSURE" ? 4 : Math.min(4, Math.max(1, s.niveau || 1)), b: 6, van: s.van, tot: s.tot });
     }
-    const ndw = ((d && d.ndw) || []).map((s) => ({ type: "Feature", properties: { k: s.ndw > s.tomtom + 30 ? KLEUR[3] : "#7fb38f" },
+    kleur.sort((x, y) => x.n - y.n).forEach((x) => feats.push({ type: "Feature", properties: { k: KLEUR[x.n], b: x.b },
+      geometry: { type: "LineString", coordinates: stuk(x.van, x.tot) } }));
+    const ndw = ((d && d.ndw) || []).map((s) => ({ type: "Feature", properties: { k: ndwNiveau(s) ? KLEUR[ndwNiveau(s)] : "#7fb38f" },
       geometry: { type: "LineString", coordinates: stuk(s.van, s.tot) } }));
     // Werkzaamheden en afsluitingen: gestreepte lijn aan de andere kant van de route.
     const werk = ((d && d.meldingen) || []).filter((m) => m.tot > m.van).map((m) => ({ type: "Feature",

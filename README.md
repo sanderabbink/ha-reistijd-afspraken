@@ -93,11 +93,11 @@ dan één afspraak staan ze bovenaan als knoppen.
 | Op de kaart | Betekenis |
 |---|---|
 | Blauwe lijn (groen met de fiets) | De route; rode stip = bestemming. Op het startpunt je foto uit de persoon in Home Assistant, of een groene stip als je geen foto hebt. |
-| Geel · oranje · rood | Iets drukker · druk · erg druk op het tijdstip van de rit; donkerrood is een afsluiting. |
+| Geel · oranje · rood | Iets drukker · druk · erg druk op het tijdstip van de rit: volgens de verwachting en files van TomTom, en vlak voor vertrek ook waar NDW nu langzamer meet. Donkerrood is een afsluiting. |
 | Gestreepte lijn rechts | Wegwerkzaamheden, met een pylon aan het begin en een doorgestreepte pylon aan het einde. |
 | Rondje met icoon | Een melding, zoals een ongeval. |
 | Paars rondje | Vaste flitser (camera) of trajectcontrole (stopwatch), uit OpenStreetMap. |
-| Dunne stippellijn links | Stukken waar NDW meet (vlak voor vertrek); rood als het daar langzamer gaat dan TomTom verwacht. |
+| Dunne stippellijn links | Stukken waar NDW meet (vlak voor vertrek): groen als het daar loopt zoals TomTom verwacht, geel/oranje/rood als het langzamer gaat. |
 
 **Tik op een icoontje** voor de weg, de bron, de lengte en hoe lang het geldt. De legenda linksonder
 toont alleen wat er op de kaart staat.
@@ -345,9 +345,11 @@ Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tusse
 <details>
 <summary>Drukte en meldingen op de kaart</summary>
 
-- **Drukte per stuk route**, ook voor ritten later in de week. Het drukste van drie telt: de
+- **Drukte per stuk route**, ook voor ritten later in de week. Het drukste telt: de
   verwachte snelheid op A-wegen (onder 70/45/25 km/u) en N-wegen (onder 45/28/15 km/u), een
-  vergelijking met dezelfde route 's nachts (1,25× / 1,6× / 2,2× zo lang) en de files van TomTom.
+  vergelijking met dezelfde route 's nachts (1,25× / 1,6× / 2,2× zo lang), de files van TomTom en,
+  vlak voor vertrek, de metingen van NDW (1,25× / 1,6× / 2,2× zo lang als TomTom verwacht, of
+  2 / 5 / 10 minuten extra).
   De nachtroute wordt een week onthouden.
 - **Wegwerkzaamheden en meldingen**: elk uur het actuele beeld en de Melvin-afsluitingen van NDW,
   plus de meldingen van TomTom rond de route als je de kaart opent. Alleen wat op je route ligt,
