@@ -102,6 +102,7 @@ dan één afspraak staan ze bovenaan als knoppen.
 | Geel · oranje · rood | Iets drukker · druk · erg druk op het tijdstip van de rit: volgens de verwachting en files van TomTom, en vlak voor vertrek ook waar NDW nu langzamer meet. Donkerrood is een afsluiting. |
 | Gestreepte lijn rechts | Wegwerkzaamheden, met een pylon aan het begin en een doorgestreepte pylon aan het einde. |
 | Rondje met icoon | Een melding, zoals een ongeval. |
+| Rondje met ⇄ (OV) | Overstap: tik voor aankomst, vertrek en overstaptijd. Ook de halte waar je in- en uitstapt staat erop. |
 | Paars rondje | Vaste flitser (camera) of trajectcontrole (stopwatch), uit OpenStreetMap. |
 | Dunne stippellijn links | Stukken waar NDW meet (vlak voor vertrek): groen als het daar loopt zoals TomTom verwacht, geel/oranje/rood als het langzamer gaat. |
 
@@ -141,6 +142,8 @@ woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiet
   over te stappen (hoogstens 5 minuten). Zijn twee reizen bijna even kort (binnen 2 minuten),
   dan gaat die met de minste overstappen voor, en daarna die het laatst vertrekt. Vertrek en aankomst zijn die van de reis zelf; in de
   kaart staan alle delen: lopen, bus 8 naar Lunetten, IC6 naar Leeuwarden, met tijden en overstappen.
+  Op de kaart zelf staan de halte waar je instapt, elke **overstap** (⇄) en de halte waar je
+  uitstapt; tik erop voor de lijn, de tijden en hoeveel overstaptijd je hebt.
   Vertragingen van vandaag zitten er alleen in als Transitous ze heeft.
 
 <img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/ov.jpg" alt="Kaart met een OV-reis: lopen, bus en trein in eigen kleuren, met de delen en tijden" width="620">
@@ -474,7 +477,7 @@ OpenStreetMap (real cycle paths; pick regular bike, e-bike or road bike in the s
 fallback); public transport from Transitous (the shortest trip that still gets you there in time, walking
 included at the start and end: up to 30 minutes to and from stops, or all the way when that is
 faster; in between only short transfer walks of at most 5 minutes; every leg, line
-and transfer is shown on the card). Calendar items with an address but no route get a *Route berekenen* (calculate route)
+and transfer is shown on the card, with boarding, transfer and alighting stops as tappable points on the map). Calendar items with an address but no route get a *Route berekenen* (calculate route)
 button. Calendars are read every minute, so new appointments show up right away; the route follows
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
 leave now, traffic getting worse).

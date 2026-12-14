@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.7.0";
+const VERSIE = "0.7.1";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -685,7 +685,27 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const flits = (d && d.flitsers) || [];
     const druk = kleur.length > 0;
     const ov = this._modusNu === "ov" ? [...new Set((a.delen || []).map((x) => x.soort))] : [];
-    return { ll, meld, flits, druk, ov, werk: { type: "FeatureCollection", features: werk },
+    // OV: instappen, overstappen en uitstappen als punten op de kaart (tik voor lijn, perron-tijd).
+    const haltes = [];
+    if (this._modusNu === "ov") {
+      const ritten = (a.delen || []).filter((x) => x.soort !== "lopen");
+      const op = (k) => ll[Math.min(ll.length - 1, Math.max(0, k))];
+      const lijn = (x) => `${deel(x.soort).ic === "mdi:train" ? "" : esc(x.soort) + " "}<b>${esc(x.lijn || x.soort)}</b>${x.richting ? " → " + esc(x.richting) : ""}`;
+      ritten.forEach((x, i) => {
+        const vorige = ritten[i - 1];
+        if (!op(x.begin)) return;
+        haltes.push(vorige
+          ? { c: op(x.begin), kl: deel(x.soort).k, ic: "mdi:swap-horizontal", kop: `Overstappen · ${esc(x.van)}`,
+              tekst: `Aankomst ${hm(vorige.aankomst)} met ${lijn(vorige)}<br>Vertrek ${hm(x.vertrek)} met ${lijn(x)}`
+                + `<div style="font-size:12px;color:#9aa1a9;margin-top:3px">${Math.round((new Date(x.vertrek) - new Date(vorige.aankomst)) / 60000)} min overstaptijd${vorige.naar && vorige.naar !== x.van ? " · lopen vanaf " + esc(vorige.naar) : ""}</div>` }
+          : { c: op(x.begin), kl: deel(x.soort).k, ic: deel(x.soort).ic, kop: `Instappen · ${esc(x.van)}`,
+              tekst: `Vertrek ${hm(x.vertrek)} met ${lijn(x)}` });
+      });
+      const laatste = ritten[ritten.length - 1];
+      if (laatste && op(laatste.eind)) haltes.push({ c: op(laatste.eind), kl: deel(laatste.soort).k, ic: "mdi:exit-run",
+        kop: `Uitstappen · ${esc(laatste.naar)}`, tekst: `Aankomst ${hm(laatste.aankomst)} met ${lijn(laatste)}` });
+    }
+    return { ll, meld, flits, druk, ov, haltes, werk: { type: "FeatureCollection", features: werk },
       lijnen: { type: "FeatureCollection", features: feats }, ndw: { type: "FeatureCollection", features: ndw },
       punten: { type: "FeatureCollection", features: pt } };
   }
@@ -830,6 +850,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
           tekst: `<b>${esc(x.tekst)}</b>${x.vertraging ? ` · +${x.vertraging} min` : ""}<br>${wanneer(x)}` });
       }
     }
+    for (const h of g.haltes || []) items.push(h);
     for (const f of (g.flits || []).slice(0, 40)) {
       const mx = f.max ? ` · ${esc(f.max)} km/u` : "";
       const traject = f.soort === "traject";
