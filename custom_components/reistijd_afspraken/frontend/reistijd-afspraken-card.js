@@ -14,10 +14,11 @@
  *   map_height:        with 'fixed': height of the map in px (default 340)
  *   map_aspect_ratio:  with 'ratio': width:height, e.g. 16:9 (default)
  *   map_screen_height: with 'screen': height in % of the screen height (default 50)
- *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
+ *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup); the map then
+ *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "0.8.2";
+const VERSIE = "0.8.3";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -164,6 +165,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (!config || !config.entity) throw new Error("Kies een entity (de sensor met het attribuut 'afspraken').");
     this._ruweConfig = config;
     this._config = { ...STANDAARD, ...normaliseer(config) };
+    // In een browser_mod-popup (hs_route): zelfde indeling als de eigen popup, kaart zo groot als het venster.
+    if (this._config.hs_route) { this.setAttribute("popup", ""); this.setAttribute("hs", ""); }
     this._tekenBasis();
   }
 
@@ -347,7 +350,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
           :host([popup]) .hoofd { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 20px; height: calc(100dvh - 150px); padding: 0; }
           :host([popup]) .kaart { height: 100% !important; aspect-ratio: auto !important; }
           :host([popup]) .info { overflow-y: auto; gap: 10px; }
+          /* browser_mod-popup: titelbalk en marges van de popup gaan van de hoogte af (instelbaar). */
+          :host([hs]) .hoofd { height: calc(100dvh - var(--reistijd-popup-rand, 208px)); }
         }
+        :host([hs]) ha-card { background: transparent; box-shadow: none; border: none; }
         @media (max-width: 999px) {
           :host([popup]) .hoofd { grid-template-columns: minmax(0, 1fr); padding: 0 0 12px; }
           :host([popup]) .kaart { height: 50vh !important; aspect-ratio: auto !important; }
@@ -960,7 +966,7 @@ const EDITOR_TEKST = {
     map_height: ["Hoogte", "In pixels."],
     map_aspect_ratio: ["Verhouding", "Breedte:hoogte, bijvoorbeeld 16:9 of 4:3."],
     map_screen_height: ["Deel van het scherm", "Percentage van de schermhoogte."],
-    hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute."],
+    hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute. De kaart vult dan de popup."],
     mobile_display: ["Weergave op een telefoon", "Bijvoorbeeld op de computer de kaart en op je telefoon alleen de lijst."],
     mobile_map_height: ["Hoogte van de kaart op een telefoon", "In pixels; 0 = zelfde als hierboven."],
     mobile_popup: ["Popup op een telefoon", "Schermvullend of als groot venster met een rand eromheen."],
@@ -975,7 +981,7 @@ const EDITOR_TEKST = {
     map_height: ["Height", "In pixels."],
     map_aspect_ratio: ["Aspect ratio", "Width:height, for example 16:9 or 4:3."],
     map_screen_height: ["Share of screen", "Percentage of the screen height."],
-    hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute."],
+    hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute. The map then fills the popup."],
     mobile_display: ["Display on a phone", "For example the map on a computer and only the list on your phone."],
     mobile_map_height: ["Map height on a phone", "In pixels; 0 = same as above."],
     mobile_popup: ["Popup on a phone", "Full screen or as a large window with a margin."],

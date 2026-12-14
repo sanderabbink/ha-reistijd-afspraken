@@ -253,7 +253,7 @@ map_size: fixed           # fixed | ratio | screen
 map_height: 340           # with fixed: height in pixels
 map_aspect_ratio: "16:9"  # with ratio: width:height, scales with the width
 map_screen_height: 50     # with screen: height in % of the screen height
-hs_route: false           # follow the appointment from window.__hsRoute (browser_mod popup)
+hs_route: false           # follow the appointment from window.__hsRoute (browser_mod popup; the map then fills the popup)
 mobile_display: same      # on a phone: same | map | list
 mobile_map_height: 260    # on a phone: map height in pixels (leave out = same as above)
 mobile_popup: fullscreen  # on a phone: fullscreen | dialog (large window with a margin)
@@ -487,7 +487,9 @@ De integratie raakt je bestaande opzet niet aan. Zo stap je over:
    `sensor.reistijd_volgende_afspraak_2`. Verwijder de oude en hernoem de nieuwe; automations en
    kaarten blijven dan werken, want de attributen zijn gelijk.
 5. Gebruik in een browser_mod-popup de kaart met `hs_route: true`. Een TomTom-sleutel in de
-   browser is dan niet meer nodig.
+   browser is dan niet meer nodig. De kaart vult dan de popup: links de kaart, rechts de gegevens,
+   zo hoog als het venster min 208 px voor de titelbalk en marges. Past dat niet bij jouw popup,
+   zet dan bijvoorbeeld `--reistijd-popup-rand: 180px` in de stijl van de popup.
 </details>
 
 ---
