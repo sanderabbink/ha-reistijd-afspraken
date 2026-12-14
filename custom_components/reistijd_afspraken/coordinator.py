@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 from .bronnen import drukte, meldingen, ndw, osm, pdok, rekenen, tomtom
 from .bronnen.geo import afstand_km
 from .const import (
+    AUTO,
     CONF_AGENDAS,
     CONF_API_KEY,
     CONF_DAGEN,
@@ -251,6 +252,10 @@ class OpenData:
         return await self.hass.async_add_executor_job(ndw.vergelijk, route, self.trajecten, tijden)
 
 
+def _agendasleutel(k: dict[str, Any]) -> tuple[str, str, str, str]:
+    return (k.get("titel", ""), k.get("start", ""), k.get("locatie", ""), k.get("vervoer", AUTO))
+
+
 class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Berekent de reistijd naar alle afspraken van één persoon."""
 
@@ -280,6 +285,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # dicht bij huis liggen of buiten de eerste 25 vallen).
         self._handmatig: set[str] = set()
         self._reden = ""
+        self._handtekening: set[tuple[str, str, str, str]] | None = None
 
     # ---------- opslag ----------
 
@@ -364,6 +370,53 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._forceer = True
         await self.async_refresh()
 
+    async def _lees_kandidaten(self, kalenders: list[str], nu: datetime) -> list[dict[str, Any]]:
+        agenda = await self.hass.services.async_call(
+            "calendar",
+            "get_events",
+            {"entity_id": kalenders, "duration": {"days": int(self._opt(CONF_DAGEN, STANDAARD_DAGEN))}},
+            blocking=True,
+            return_response=True,
+        )
+        return rekenen.kandidaten(
+            agenda or {},
+            nu,
+            str(self._opt(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)).split(","),
+            None,
+            str(self._opt(CONF_FIETS, STANDAARD_FIETS)).split(","),
+            met_uitgesloten=True,
+        )
+
+    async def async_kijk_agenda(self, _nu: datetime | None = None) -> None:
+        """Elke minuut in de agenda kijken (lokaal, geen TomTom). Een nieuwe of verplaatste afspraak
+        staat meteen in de lijst als 'nieuw'; de route volgt bij de gewone ronde. Een verwijderde
+        afspraak verdwijnt meteen."""
+        if not self.data or self._handtekening is None:
+            return
+        kalenders = self.agendas()
+        if not kalenders or len(kalenders) < len(self.gewenste_agendas()):
+            return
+        nu = dt_util.now()
+        try:
+            kandidaten = await self._lees_kandidaten(kalenders, nu)
+        except HomeAssistantError:
+            return
+        sleutels = {_agendasleutel(k) for k in kandidaten}
+        if sleutels == self._handtekening:
+            return
+        self._handtekening = sleutels
+        afspraken = [a for a in self.data.get("afspraken", []) if _agendasleutel(a) in sleutels]
+        zonder = [z for z in self.data.get("zonder_route", []) if _agendasleutel(z) in sleutels]
+        bekend = {_agendasleutel(a) for a in afspraken + zonder}
+        for k in kandidaten:
+            if _agendasleutel(k) not in bekend:
+                zonder.append(
+                    {x: k[x] for x in ("titel", "start", "locatie", "vervoer")}
+                    | {"reden": "uitgesloten" if k.get("uitgesloten") else "nieuw"}
+                )
+        zonder.sort(key=lambda z: z["start"])
+        self.async_set_updated_data({**self.data, "afspraken": afspraken, "zonder_route": zonder[:MAX_ZONDER_ROUTE]})
+
     async def _async_update_data(self) -> dict[str, Any]:
         forceer, self._forceer = self._forceer, False
         nu = dt_util.now()
@@ -384,28 +437,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             }
 
         try:
-            agenda = await self.hass.services.async_call(
-                "calendar",
-                "get_events",
-                {
-                    "entity_id": kalenders,
-                    "duration": {"days": int(self._opt(CONF_DAGEN, STANDAARD_DAGEN))},
-                },
-                blocking=True,
-                return_response=True,
-            )
+            kandidaten = await self._lees_kandidaten(kalenders, nu)
         except HomeAssistantError as err:
             _LOGGER.warning("Agenda's lezen mislukt: %s", err)
             return {"afspraken": vorige, "zonder_route": zonder_vorig, "bijgewerkt": nu.isoformat()}
-
-        kandidaten = rekenen.kandidaten(
-            agenda or {},
-            nu,
-            str(self._opt(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)).split(","),
-            None,
-            str(self._opt(CONF_FIETS, STANDAARD_FIETS)).split(","),
-            met_uitgesloten=True,
-        )
+        self._handtekening = {_agendasleutel(k) for k in kandidaten}
         verwachting = await self._weer()
         marge = self.marge()
         vensters = self.vensters()

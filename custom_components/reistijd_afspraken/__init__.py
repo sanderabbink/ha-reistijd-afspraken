@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
@@ -10,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -62,6 +64,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> 
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_opties_gewijzigd))
+    # Elke minuut in de agenda kijken: nieuwe afspraken meteen tonen, de route volgt later.
+    entry.async_on_unload(async_track_time_interval(hass, coordinator.async_kijk_agenda, timedelta(minutes=1)))
 
     if not hass.is_running:
         # Agenda's (bijv. Google) zijn pas na het opstarten beschikbaar: dan meteen opnieuw rekenen.

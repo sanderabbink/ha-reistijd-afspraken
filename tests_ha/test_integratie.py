@@ -343,3 +343,33 @@ async def test_fiets_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
     assert r["afspraak"]["spits_extra"] == 0 and r["flitsers"] == [] and r["meldingen"] == []
     # De afspraak zelf blijft met de auto.
     assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["minuten"] == 39
+
+
+async def test_agenda_elke_minuut_zonder_te_rekenen(hass: HomeAssistant, basis):
+    """Nieuwe afspraak staat binnen een minuut als 'nieuw' in de lijst, zonder TomTom; verwijderd = weg."""
+    entry, _, _ = await _installeer(hass)
+    c = entry.runtime_data
+    start = basis["start"]
+    events = [
+        {"summary": "Zwemmen", "start": start.isoformat(), "end": start.isoformat(), "location": "Bezelhorstweg 115"},
+        {"summary": "Thuiswerken", "start": start.isoformat(), "end": start.isoformat(), "location": "Thuis"},
+    ]
+
+    async def get_events(call) -> ServiceResponse:
+        return {"calendar.prive": {"events": events}}
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())) as tt:
+        await c.async_kijk_agenda()
+        await hass.async_block_till_done()
+        assert tt.call_count == 0
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    assert st.attributes["afspraken"] == []  # Kerstdiner staat niet meer in de agenda
+    assert {(z["titel"], z["reden"]) for z in st.attributes["zonder_route"]} == {
+        ("Zwemmen", "nieuw"),
+        ("Thuiswerken", "uitgesloten"),
+    }
+    # Niets veranderd: niets doen.
+    with patch.object(c, "async_set_updated_data") as gezet:
+        await c.async_kijk_agenda()
+        assert gezet.call_count == 0

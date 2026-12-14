@@ -187,8 +187,10 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
-- Actie **`reistijd_afspraken.herberekenen`**: alles meteen opnieuw uitrekenen (bijvoorbeeld na het
-  toevoegen van een afspraak; anders gebeurt dat binnen 10 minuten vanzelf).
+- De agenda wordt **elke minuut** gelezen (lokaal, zonder TomTom). Een nieuwe of verplaatste afspraak
+  staat dan meteen in de kaart als *nieuw, route volgt zo*; een verwijderde verdwijnt meteen. De route
+  zelf volgt bij de gewone ronde (standaard elke 10 minuten), of meteen met *Route berekenen*.
+- Actie **`reistijd_afspraken.herberekenen`**: alles meteen opnieuw uitrekenen.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
 
 <details>

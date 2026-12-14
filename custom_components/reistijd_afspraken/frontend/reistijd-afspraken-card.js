@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.5.0";
+const VERSIE = "0.5.1";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -71,7 +71,7 @@ const FORMAAT_VELD = { fixed: "map_height", ratio: "map_aspect_ratio", screen: "
 const FIETS_KLEUR = "#3fae6a";
 // Waarom een agenda-item met een adres (nog) geen route heeft.
 const REDEN = { uitgesloten: "uitgesloten titel", dicht_bij_huis: "dicht bij huis", niet_gevonden: "adres niet gevonden",
-  geen_route: "geen route gevonden", later: "verder in de agenda" };
+  geen_route: "geen route gevonden", later: "verder in de agenda", nieuw: "nieuw, route volgt zo" };
 const OUDE_SLEUTELS = { weergave: "display", lijst: "show_list", kaart_formaat: "map_size", kaart_hoogte: "map_height",
   kaart_verhouding: "map_aspect_ratio", kaart_scherm: "map_screen_height" };
 const OUDE_WAARDEN = { display: { kaart: "map", lijst: "list" }, map_size: { vast: "fixed", verhouding: "ratio", scherm: "screen" } };
