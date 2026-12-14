@@ -1,4 +1,4 @@
-"""Instellen via de UI: TomTom-sleutel (afgeschermd), daarna agenda's en marges."""
+"""Instellen via de UI: TomTom-sleutel (optioneel, afgeschermd), daarna agenda's en marges."""
 
 from __future__ import annotations
 
@@ -52,13 +52,14 @@ from .const import (
     STANDAARD_UITSLUITEN,
 )
 
-SLEUTEL_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_API_KEY): selector.TextSelector(
-            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-        )
-    }
-)
+_WACHTWOORD = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+SLEUTEL_SCHEMA = vol.Schema({vol.Required(CONF_API_KEY): _WACHTWOORD})
+# Bij het instellen en wijzigen mag de sleutel leeg: dan route via OpenStreetMap, verkeer van NDW.
+SLEUTEL_OPTIONEEL = vol.Schema({vol.Optional(CONF_API_KEY, default=""): _WACHTWOORD})
+
+
+async def _test_optioneel(hass: HomeAssistant, sleutel: str) -> str | None:
+    return await _test_sleutel(hass, sleutel) if sleutel else None
 
 
 async def _test_sleutel(hass: HomeAssistant, sleutel: str) -> str | None:
@@ -223,15 +224,15 @@ class ReistijdConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         fouten: dict[str, str] = {}
         if user_input is not None:
-            sleutel = user_input[CONF_API_KEY].strip()
-            if fout := await _test_sleutel(self.hass, sleutel):
+            sleutel = (user_input.get(CONF_API_KEY) or "").strip()
+            if fout := await _test_optioneel(self.hass, sleutel):
                 fouten["base"] = fout
             else:
                 self._sleutel = sleutel
                 return await self.async_step_instellingen()
         return self.async_show_form(
             step_id="user",
-            data_schema=SLEUTEL_SCHEMA,
+            data_schema=SLEUTEL_OPTIONEEL,
             errors=fouten,
             description_placeholders={"tomtom": "https://my.tomtom.com"},
         )
@@ -248,7 +249,7 @@ class ReistijdConfigFlow(ConfigFlow, domain=DOMAIN):
                 naam = persoon.name if persoon else NAAM
                 return self.async_create_entry(
                     title=f"{NAAM} ({naam})",
-                    data={CONF_API_KEY: self._sleutel},
+                    data={CONF_API_KEY: self._sleutel or ""},
                     options=_schoon(user_input),
                 )
         return self.async_show_form(
@@ -275,14 +276,14 @@ class ReistijdConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         fouten: dict[str, str] = {}
         if user_input is not None:
-            sleutel = user_input[CONF_API_KEY].strip()
-            if fout := await _test_sleutel(self.hass, sleutel):
+            sleutel = (user_input.get(CONF_API_KEY) or "").strip()
+            if fout := await _test_optioneel(self.hass, sleutel):
                 fouten["base"] = fout
             else:
                 return self.async_update_reload_and_abort(
                     self._get_reconfigure_entry(), data_updates={CONF_API_KEY: sleutel}
                 )
-        return self.async_show_form(step_id="reconfigure", data_schema=SLEUTEL_SCHEMA, errors=fouten)
+        return self.async_show_form(step_id="reconfigure", data_schema=SLEUTEL_OPTIONEEL, errors=fouten)
 
 
 class ReistijdOptionsFlow(OptionsFlow):

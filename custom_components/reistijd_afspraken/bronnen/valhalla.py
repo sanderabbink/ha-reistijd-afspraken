@@ -1,13 +1,15 @@
-"""Fietsroutes via Valhalla op OpenStreetMap (openbare server van FOSSGIS, geen sleutel).
+"""Routes via Valhalla op OpenStreetMap (openbare server van FOSSGIS, geen sleutel).
 
-OpenStreetMap kent de Nederlandse fietspaden heel precies; TomTom rekent een fietsroute vooral
-over de weg. Een fietsroute verandert zelden en wordt lang bewaard, dus de server krijgt maar
-weinig vragen (eerlijk gebruik).
+Fiets: OpenStreetMap kent de Nederlandse fietspaden heel precies; TomTom rekent een fietsroute
+vooral over de weg. Auto: zonder TomTom-sleutel, zonder verkeer (de rijtijd als het rustig is).
+Een route zonder verkeer verandert zelden en wordt lang bewaard, dus de server krijgt maar weinig
+vragen (eerlijk gebruik).
 """
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import aiohttp
@@ -44,11 +46,13 @@ def lees_route(data: Any) -> Route | None:
     km = float(trip.get("summary", {}).get("length", 0))
     wegen: list[str] = []
     wegnummers: list[tuple[int, str]] = []
+    # Bij een snelweg staan zowel 'A28' als 'Rijksweg 28' erin: het wegnummer gaat voor.
     voortgang: list[tuple[int, int]] = []
     tijd = 0.0
     for m in been.get("maneuvers", []) or []:
         i = int(m.get("begin_shape_index", 0))
-        naam = ((m.get("street_names") or [""])[0] or "").strip()
+        namen = [str(n).strip() for n in (m.get("street_names") or []) if n]
+        naam = next((n for n in namen if re.match(r"^[ANE]\d+$", n)), namen[0] if namen else "")
         voortgang.append((i, round(tijd)))
         tijd += float(m.get("time", 0))
         if naam:
@@ -77,6 +81,28 @@ async def bereken_fietsroute(
         "language": "nl-NL",
         "units": "kilometers",
     }
+    return await _vraag(sessie, vraag, timeout)
+
+
+async def bereken_autoroute(
+    sessie: aiohttp.ClientSession,
+    van: tuple[float, float],
+    naar: tuple[float, float],
+    *,
+    timeout: float = 20,
+) -> Route:
+    """Autoroute zonder verkeer (minuten = rustig)."""
+    vraag = {
+        "locations": [{"lat": van[0], "lon": van[1]}, {"lat": naar[0], "lon": naar[1]}],
+        "costing": "auto",
+        "directions_type": "maneuvers",
+        "language": "nl-NL",
+        "units": "kilometers",
+    }
+    return await _vraag(sessie, vraag, timeout)
+
+
+async def _vraag(sessie: aiohttp.ClientSession, vraag: dict[str, Any], timeout: float) -> Route:
     try:
         async with sessie.get(
             URL,

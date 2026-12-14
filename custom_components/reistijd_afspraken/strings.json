@@ -2,13 +2,13 @@
   "config": {
     "step": {
       "user": {
-        "title": "TomTom key",
-        "description": "Driving times with traffic need a free TomTom key (everything else is open data: PDOK, NDW and OpenStreetMap).\n\n1. Sign in or create a free account at [my.tomtom.com]({tomtom}).\n2. Create an API key with **Routing API** and **Traffic API** enabled: the first for driving times, the second for incidents and traffic jams on the map.\n3. Paste the key below. The free allowance is plenty for daily use.",
+        "title": "TomTom key (optional)",
+        "description": "With a free TomTom key the integration uses **expected traffic**, also for trips later in the week, and shows TomTom jams and incidents on the map.\n\n**Without a key** it works too: the route comes from OpenStreetMap (Valhalla), measured NDW traffic is used just before departure, and rush hour uses an estimated delay. Leave the field empty; you can add a key later via *Reconfigure*.\n\nCreate a key:\n1. Log in or create a free account at [my.tomtom.com]({tomtom}).\n2. Create an API key with **Routing API** and **Traffic API** enabled.\n3. Paste the key below.",
         "data": {
-          "api_key": "TomTom API key"
+          "api_key": "TomTom API key (optional)"
         },
         "data_description": {
-          "api_key": "Stored securely; never shown or logged."
+          "api_key": "Leave empty = without TomTom. Stored securely and never shown or logged."
         }
       },
       "instellingen": {
@@ -84,13 +84,13 @@
         }
       },
       "reconfigure": {
-        "title": "Change TomTom key",
-        "description": "Replace the stored TomTom key.",
+        "title": "TomTom key",
+        "description": "Enter a TomTom key for travel times with expected traffic, or clear the field to calculate without TomTom (route via OpenStreetMap, traffic from NDW).",
         "data": {
-          "api_key": "TomTom API key"
+          "api_key": "TomTom API key (optional)"
         },
         "data_description": {
-          "api_key": "Stored securely; never shown or logged."
+          "api_key": "Leave empty = without TomTom. Stored securely and never shown or logged."
         }
       }
     },

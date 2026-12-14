@@ -2,13 +2,13 @@
   "config": {
     "step": {
       "user": {
-        "title": "TomTom-sleutel",
-        "description": "Voor de rijtijden met verkeer is een gratis TomTom-sleutel nodig (de rest is open data: PDOK, NDW en OpenStreetMap).\n\n1. Log in of maak een gratis account op [my.tomtom.com]({tomtom}).\n2. Maak een API-sleutel aan en zet daarbij **Routing API** en **Traffic API** aan: de eerste voor de rijtijden, de tweede voor meldingen en files op de kaart.\n3. Plak de sleutel hieronder. Het gratis tegoed is ruim genoeg voor dagelijks gebruik.",
+        "title": "TomTom-sleutel (optioneel)",
+        "description": "Met een gratis TomTom-sleutel rekent de integratie met **verwacht verkeer**, ook voor ritten later in de week, en zie je files en meldingen van TomTom op de kaart.\n\n**Zonder sleutel** werkt het ook: de route komt dan van OpenStreetMap (Valhalla), vlak voor vertrek telt het gemeten verkeer van NDW mee, en in de spits rekent hij met een geschatte vertraging. Laat het veld dan leeg; je kunt later altijd een sleutel toevoegen via *Opnieuw configureren*.\n\nSleutel aanmaken:\n1. Log in of maak een gratis account op [my.tomtom.com]({tomtom}).\n2. Maak een API-sleutel aan met **Routing API** en **Traffic API** aan.\n3. Plak de sleutel hieronder.",
         "data": {
-          "api_key": "TomTom API-sleutel"
+          "api_key": "TomTom API-sleutel (optioneel)"
         },
         "data_description": {
-          "api_key": "Wordt afgeschermd bewaard en nooit getoond of gelogd."
+          "api_key": "Leeg laten = zonder TomTom. Wordt afgeschermd bewaard en nooit getoond of gelogd."
         }
       },
       "instellingen": {
@@ -84,13 +84,13 @@
         }
       },
       "reconfigure": {
-        "title": "TomTom-sleutel wijzigen",
-        "description": "Vervang de bewaarde TomTom-sleutel.",
+        "title": "TomTom-sleutel",
+        "description": "Vul een TomTom-sleutel in voor rijtijden met verwacht verkeer, of maak het veld leeg om zonder TomTom te rekenen (route via OpenStreetMap, verkeer van NDW).",
         "data": {
-          "api_key": "TomTom API-sleutel"
+          "api_key": "TomTom API-sleutel (optioneel)"
         },
         "data_description": {
-          "api_key": "Wordt afgeschermd bewaard en nooit getoond of gelogd."
+          "api_key": "Leeg laten = zonder TomTom. Wordt afgeschermd bewaard en nooit getoond of gelogd."
         }
       }
     },

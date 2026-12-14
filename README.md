@@ -31,13 +31,14 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - [Entiteiten en acties](#entiteiten-en-acties)
 - [Voorbeelden van automations](#voorbeelden-van-automations)
 - [Hoe de rijtijd wordt berekend](#hoe-de-rijtijd-wordt-berekend)
+  - [Met of zonder TomTom](#met-of-zonder-tomtom)
 - [Privacy](#privacy)
 - [Overstappen van een eigen opzet](#overstappen-van-een-eigen-opzet)
 
 ## Wat je krijgt
 
 - 🚗 **Rijtijd en vertrektijd** voor elke afspraak met een adres, zo dat je 10 minuten (instelbaar) te vroeg bent.
-- 🚦 **Verkeer meegerekend**: TomTom, plus extra marge voor de spits, gemeten reistijden van NDW en regen.
+- 🚦 **Verkeer meegerekend**: verwacht verkeer van TomTom (optioneel), extra marge voor de spits, gemeten reistijden van NDW en regen.
 - 🗺️ **Dashboardkaart** met de route, drukte per stuk weg, wegwerkzaamheden, ongevallen en flitsers,
   of een compacte lijst die de kaart in een grote popup opent.
 - 🚲🚆 **Ook met de fiets of het OV**: zet "fiets"/🚲 of "trein"/🚆 in een afspraak, of wissel op de kaart
@@ -45,7 +46,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   volgens de dienstregeling.
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
-- 🔑 Alleen een **gratis TomTom-sleutel** nodig; de rest is open data (PDOK, NDW, OpenStreetMap, Transitous).
+- 🔑 **Geen sleutel nodig**: alles werkt met open data (PDOK, NDW, OpenStreetMap, Transitous). Met een
+  gratis TomTom-sleutel komt er verwacht verkeer bij (zie [Met of zonder TomTom](#met-of-zonder-tomtom)).
 
 ## Installeren
 
@@ -53,7 +55,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 
 | | |
 |---|---|
-| **TomTom-sleutel** (gratis) | Log in of maak een account op [my.tomtom.com](https://my.tomtom.com) en maak een API-sleutel aan met **Routing API** en **Traffic API** aangevinkt. Routing is voor de rijtijden, Traffic voor meldingen en files op de kaart. Het gratis tegoed is ruim genoeg. |
+| **TomTom-sleutel** (optioneel, gratis) | Voor rijtijden met verwacht verkeer. Log in of maak een account op [my.tomtom.com](https://my.tomtom.com) en maak een API-sleutel aan met **Routing API** en **Traffic API** aangevinkt. Routing is voor de rijtijden, Traffic voor meldingen en files op de kaart. Het gratis tegoed is ruim genoeg. Zonder sleutel werkt het ook; zie [Met of zonder TomTom](#met-of-zonder-tomtom). |
 | **Agenda** in Home Assistant | Google, CalDAV, Outlook, … met afspraken waarvan de locatie een adres of plaats is. |
 | **Persoon** met een locatie | Bijvoorbeeld via de Companion-app, zodat de integratie weet waar je bent. |
 
@@ -72,7 +74,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 
    [![Integratie instellen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=reistijd_afspraken)
 
-   - Plak je TomTom-sleutel; die wordt meteen getest en afgeschermd bewaard.
+   - Plak je TomTom-sleutel, of laat het veld leeg om zonder TomTom te rekenen. Een sleutel wordt
+     meteen getest en afgeschermd bewaard; toevoegen of weghalen kan later via *Opnieuw configureren*.
    - Kies **wie je bent** en **welke agenda's**. Thuis en 10 minuten marge staan al goed.
    - Meer hoeft niet. Wil je iets aanpassen, klap dan **Werk** (werkagenda's overslaan op vrije
      dagen) of **Meer instellingen** (spits, regen, NDW, flitsers, …) open.
@@ -165,7 +168,7 @@ Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voo
 | uitgesloten titel | De titel staat bij *Titels overslaan* (zoals *thuiswerken*) |
 | dicht bij huis | Het adres ligt binnen 300 m van huis |
 | adres niet gevonden | PDOK vindt het adres niet |
-| geen route gevonden | TomTom vond geen route |
+| geen route gevonden | De routeplanner (TomTom, Valhalla of Transitous) vond geen route |
 | verder in de agenda | Na de eerste 25 afspraken |
 
 Zo'n item heeft een gestippelde rand en een knop **Route berekenen**. Druk je erop, dan rekent de
@@ -354,6 +357,21 @@ actions:
 
 ## Hoe de rijtijd wordt berekend
 
+### Met of zonder TomTom
+
+| | Met TomTom-sleutel | Zonder sleutel |
+|---|---|---|
+| Autoroute | TomTom | Valhalla op OpenStreetMap |
+| Verkeer voor een rit later | Verwacht verkeer van TomTom op dat tijdstip | In de spits een geschatte vertraging (20 % van de rijtijd) |
+| Verkeer vlak voor vertrek | Live verkeer van TomTom + gemeten reistijden van NDW | Gemeten reistijden van NDW |
+| Drukte op de kaart | TomTom-verwachting, files en NDW | NDW (vlak voor vertrek) |
+| Meldingen op de kaart | NDW en TomTom | NDW (werkzaamheden, ongevallen, afsluitingen) |
+| Fiets en OV | Valhalla en Transitous | Valhalla en Transitous |
+
+Zonder sleutel zie je in de kaart *route zonder verkeersdata* en, in de spits, *spits geschat*.
+Wil je later toch TomTom, voeg dan de sleutel toe via *Instellingen → Apparaten en diensten →
+Reistijd naar afspraken → ⋮ → Opnieuw configureren*.
+
 <details>
 <summary>Rijtijd en marges</summary>
 
@@ -362,8 +380,10 @@ actions:
   300 m van huis krijgen geen route, maar staan wel in de kaart (zie
   [Agenda-items zonder route](#agenda-items-zonder-route)).
 - **Startpunt**: binnen 2 uur voor de afspraak je huidige plek, anders thuis.
-- **TomTom** rekent zo dat je *marge* minuten voor de afspraak aankomt. In de 90 minuten voor
-  aankomst met het verkeer van nu.
+- **TomTom** (met sleutel) rekent zo dat je *marge* minuten voor de afspraak aankomt. In de 90
+  minuten voor aankomst met het verkeer van nu. **Zonder sleutel** komt de route van Valhalla
+  (OpenStreetMap), zonder verkeer; vertrek je in de spits, dan komt er 20 % van de rijtijd bij als
+  geschatte vertraging (daarna de spitsmarge zoals hieronder).
 - **Spitsmarge**: vertrek je op een werkdag in de spits (standaard 07:00–09:00 en 16:00–18:30), dan
   komt de verwachte vertraging × (spitsfactor − 1) erbij, max. 30 min.
 - **NDW**: in de 90 minuten voor aankomst worden de gemeten reistijden van NDW naast TomTom gelegd.
@@ -371,7 +391,8 @@ actions:
 - **Regen** (optioneel, met een weer-entiteit met uurverwachting): bij regen 15 % extra (3–15 min),
   bij sneeuw of hagel 30 % (5–25 min).
 - **Zuinig met TomTom**: afspraken verder dan 6 uur weg worden eens per uur opnieuw berekend,
-  verder dan een week eens per dag. Lukt het niet, dan blijft de vorige uitkomst staan.
+  verder dan een week eens per dag. Een route van Valhalla (zonder verkeer) wordt per van–naar
+  6 uur bewaard. Lukt het niet, dan blijft de vorige uitkomst staan.
 - **Fiets en OV**: geen spits, NDW of regen. Fiets via Valhalla met de snelheid van je soort fiets;
   OV via Transitous: de kortste reis (lopen telt mee) met aankomst uiterlijk *marge* minuten voor
   de afspraak.
@@ -404,7 +425,7 @@ Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tusse
 
 - De TomTom-sleutel staat alleen in de integratie en verschijnt niet in de status, de diagnose of
   de logboeken.
-- Naar TomTom gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
+- Naar TomTom (alleen met sleutel) of anders Valhalla gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
 - Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), met het OV ook de gewenste
   aankomsttijd naar Transitous. Geen namen of titels van afspraken.
 - NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
@@ -439,8 +460,11 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 
 1. Add this repository via the Marketplace or HACS (custom repository, category *Integration*), or
    use the *Toevoegen aan Home Assistant* button above, and download it. Restart Home Assistant.
-2. Add the integration (*Integratie instellen* button) and paste a free TomTom key from
-   [my.tomtom.com](https://my.tomtom.com) with the **Routing API** and **Traffic API** enabled.
+2. Add the integration (*Integratie instellen* button). A free TomTom key from
+   [my.tomtom.com](https://my.tomtom.com) (with the **Routing API** and **Traffic API** enabled) is
+   optional: with it you get expected traffic; without it the car route comes from Valhalla
+   (OpenStreetMap), measured NDW traffic is used just before departure and rush hour uses an
+   estimated 20 % delay. You can add or remove the key later via *Reconfigure*.
 3. Pick a person and your calendars. Everything else has sensible defaults in collapsible sections.
 4. Add the **Reistijd naar afspraken** card to a dashboard; it has a visual editor.
 

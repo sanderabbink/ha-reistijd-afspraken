@@ -201,3 +201,16 @@ def test_ov_woorden_en_ov_afspraak():
     assert a["bron"] == "Transitous" and a["vervoer"] == "ov" and a["delen"] == [{"soort": "trein"}]
     assert rekenen.mag_hergebruiken(a, nu + timedelta(minutes=20))
     assert not rekenen.mag_hergebruiken(a, nu + timedelta(minutes=31))
+
+
+def test_spits_geschat_zonder_tomtom():
+    nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
+    k = {"titel": "Werk", "start": "2026-12-15T09:00:00+01:00", "locatie": "A", "vervoer": "auto"}
+    route = Route(40, 40, 30.0, ["A28"], bron="Valhalla")
+    kw = dict(nu=nu, marge=10, van=(52.09, 5.12), naar={"lat": 52.15, "lon": 5.38}, vensters=VENSTERS,
+              spitsfactor=2.0, tijdzone=TZ)
+    a = rekenen.bouw_afspraak(k, route, **kw)
+    assert a["verkeer_geschat"] and (a["minuten_tomtom"], a["spits_extra"], a["minuten"]) == (48, 8, 56)
+    # Buiten de spits: gewoon de rustige rijtijd.
+    a = rekenen.bouw_afspraak({**k, "start": "2026-12-15T13:00:00+01:00"}, route, **kw)
+    assert "verkeer_geschat" not in a and a["minuten"] == 40

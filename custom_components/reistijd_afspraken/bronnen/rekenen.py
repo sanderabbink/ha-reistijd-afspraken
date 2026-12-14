@@ -25,6 +25,8 @@ SNEEUW_FRACTIE, SNEEUW_MIN, SNEEUW_MAX = 0.30, 5, 25
 SNEEUW = {"snowy", "snowy-rainy", "hail"}
 BRON = "TomTom"
 BRONNEN = {"TomTom", "Valhalla", "Transitous"}
+# Zonder TomTom (route zonder verkeer): in de spits zoveel extra als verwachte vertraging.
+SPITS_SCHATTING = 0.2
 
 Venster = tuple[int, int]  # minuten na middernacht, (begin, eind)
 
@@ -248,9 +250,18 @@ def bouw_afspraak(
     if vervoer == "ov" and route.aankomst is not None:
         aankomst = route.aankomst
 
-    vertrek_tt = aankomst - timedelta(minutes=route.minuten)
+    # Route zonder verkeer (Valhalla, geen TomTom-sleutel): in de spits een geschatte vertraging.
+    minuten = route.minuten
+    geschat = False
+    if not fiets and route.bron != BRON and route.rustig > 0:
+        vertrek_rustig = aankomst - timedelta(minutes=route.rustig)
+        if is_spits(vertrek_rustig.astimezone(tijdzone) if tijdzone else vertrek_rustig, vensters):
+            minuten = route.rustig + max(1, round(route.rustig * SPITS_SCHATTING))
+            geschat = True
+
+    vertrek_tt = aankomst - timedelta(minutes=minuten)
     spits = spits_extra(
-        route.minuten,
+        minuten,
         route.rustig,
         vertrek_tt.astimezone(tijdzone) if tijdzone else vertrek_tt,
         vensters,
@@ -263,19 +274,19 @@ def bouw_afspraak(
     extra = max(spits, ndw_extra)
     regen = regen_extra(
         verwachting or [],
-        aankomst - timedelta(minutes=route.minuten + extra),
+        aankomst - timedelta(minutes=minuten + extra),
         aankomst,
-        route.minuten,
+        minuten,
         route.rustig,
     )
-    totaal = route.minuten + extra + regen
+    totaal = minuten + extra + regen
     return {
         "titel": kandidaat["titel"],
         "start": kandidaat["start"],
         "locatie": kandidaat["locatie"],
         "minuten": totaal,
         "regen_extra": regen,
-        "minuten_tomtom": route.minuten,
+        "minuten_tomtom": minuten,
         "spits_extra": spits,
         "ndw_extra": ndw_extra,
         "ndw_km": ndw_km,
@@ -296,6 +307,7 @@ def bouw_afspraak(
         "vertrek": (aankomst - timedelta(minutes=totaal)).isoformat(),
         "vervoer": vervoer,
         **({"delen": route.delen} if vervoer == "ov" else {}),
+        **({"verkeer_geschat": True} if geschat else {}),
     }
 
 

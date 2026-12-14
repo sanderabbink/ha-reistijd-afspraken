@@ -70,6 +70,7 @@ NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
 TOMTOM_MELDINGEN_MAX_LEEFTIJD = 600  # s per afspraak
 ALT_AUTO_MAX_LEEFTIJD = 600  # s; een autoroute op aanvraag hangt af van het verkeer
 ALT_FIETS_MAX_LEEFTIJD = 7 * 86400  # s; een fietsroute verandert zelden
+VALHALLA_MAX_LEEFTIJD = 6 * 3600  # s; een route zonder verkeer per van-naar bewaren (eerlijk gebruik)
 
 
 def sleutel(titel: str, start: str) -> str:
@@ -284,6 +285,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._nacht: dict[str, dict[str, Any]] = {}
         self._tt_meldingen: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._alt: dict[str, tuple[float, tomtom.Route]] = {}
+        self._valhalla: dict[str, tuple[float, tomtom.Route]] = {}
         self._vorige: list[dict[str, Any]] = []
         self._forceer = False
         # Afspraken waarvoor je zelf op 'Route berekenen' drukte (ook als ze uitgesloten zijn,
@@ -382,24 +384,41 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vervoer: str,
         aankomst: datetime | None = None,
     ) -> tomtom.Route:
-        """Route per vervoer: auto via TomTom (met verkeer), fiets via Valhalla op OpenStreetMap
-        (terugval: TomTom), OV via Transitous. Fouten komen als TomTomFout terug."""
+        """Route per vervoer: auto via TomTom (met verkeer) of, zonder sleutel, via Valhalla (zonder
+        verkeer); fiets via Valhalla op OpenStreetMap (terugval: TomTom), OV via Transitous.
+        Fouten komen als TomTomFout terug."""
         sessie = async_get_clientsession(self.hass)
-        if vervoer == FIETS:
-            try:
-                return await valhalla.bereken_fietsroute(
-                    sessie, van, naar, fietstype=str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE))
-                )
-            except valhalla.ValhallaFout as err:
-                _LOGGER.debug("Valhalla: %s; fietsroute via TomTom", err)
-        elif vervoer == OV:
+        sleutel_tt = self.tomtom_sleutel()
+        if vervoer == OV:
             try:
                 return await transitous.bereken_ov(sessie, van, naar, aankomst=aankomst)
             except transitous.TransitousFout as err:
                 raise tomtom.TomTomFout(str(err)) from None
-        return await tomtom.bereken_route(
-            sessie, self.entry.data[CONF_API_KEY], van, naar, aankomst=aankomst, vervoer=vervoer
-        )
+        if vervoer == FIETS or not sleutel_tt:
+            fietstype = str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE))
+            k = f"{vervoer}|{fietstype}|{van[0]:.3f},{van[1]:.3f}>{naar[0]:.3f},{naar[1]:.3f}"
+            tijd, route = self._valhalla.get(k, (0.0, None))
+            if route is not None and time.monotonic() - tijd < VALHALLA_MAX_LEEFTIJD:
+                return route
+            try:
+                if vervoer == FIETS:
+                    route = await valhalla.bereken_fietsroute(sessie, van, naar, fietstype=fietstype)
+                else:
+                    route = await valhalla.bereken_autoroute(sessie, van, naar)
+            except valhalla.ValhallaFout as err:
+                if not sleutel_tt:
+                    raise tomtom.TomTomFout(str(err)) from None
+                _LOGGER.debug("Valhalla: %s; fietsroute via TomTom", err)
+            else:
+                if len(self._valhalla) > 200:
+                    self._valhalla.clear()
+                self._valhalla[k] = (time.monotonic(), route)
+                return route
+        return await tomtom.bereken_route(sessie, sleutel_tt, van, naar, aankomst=aankomst, vervoer=vervoer)
+
+    def tomtom_sleutel(self) -> str | None:
+        """De TomTom-sleutel, of None: dan route via Valhalla en verkeer alleen van NDW."""
+        return (self.entry.data.get(CONF_API_KEY) or "").strip() or None
 
     async def _lees_kandidaten(self, kalenders: list[str], nu: datetime) -> list[dict[str, Any]]:
         agenda = await self.hass.services.async_call(
@@ -479,7 +498,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vensters = self.vensters()
         factor = self.ritten.spitsfactor if hasattr(self, "ritten") else None
         herkomst = self.huidige_plek() or thuis
-        sleutel_tt = self.entry.data[CONF_API_KEY]
+        sleutel_tt = self.tomtom_sleutel() or ""
         sessie = async_get_clientsession(self.hass)
 
         resultaten: list[dict[str, Any]] = []
@@ -665,6 +684,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         k = f"{van['lat']:.3f},{van['lon']:.3f}>{naar['lat']:.3f},{naar['lon']:.3f}"
         if (n := self._nacht.get(k)) is not None:
             return [(float(a), float(b)) for a, b in n["curve"]] or None
+        if not self.tomtom_sleutel():
+            return None  # zonder sleutel geen rijtijd met verkeer om tegen af te zetten
         nu = dt_util.now()
         nacht = nu.replace(hour=3, minute=30, second=0, microsecond=0)
         if nacht <= nu:
@@ -672,7 +693,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             rt = await tomtom.bereken_route(
                 async_get_clientsession(self.hass),
-                self.entry.data[CONF_API_KEY],
+                self.tomtom_sleutel(),
                 (van["lat"], van["lon"]),
                 (naar["lat"], naar["lon"]),
                 vertrek=nacht,
@@ -691,8 +712,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return lijst
         vak = meldingen.vak_rond(punten)
         lijst = []
-        if vak is not None:
-            lijst = await meldingen.haal_tomtom(async_get_clientsession(self.hass), self.entry.data[CONF_API_KEY], vak)
+        if vak is not None and (sleutel_tt := self.tomtom_sleutel()):
+            lijst = await meldingen.haal_tomtom(async_get_clientsession(self.hass), sleutel_tt, vak)
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 

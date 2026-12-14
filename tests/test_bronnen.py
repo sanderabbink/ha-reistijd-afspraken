@@ -273,3 +273,15 @@ def test_transitous_reis_kiezen_en_lezen():
     assert r.delen[0]["van"] == "" and r.delen[1]["richting"] == "Leeuwarden"
     # De stukken sluiten op elkaar aan: geen dubbel punt op de overgang.
     assert len(r.punten) == 4 and r.delen[1]["begin"] == 1 and r.delen[2]["eind"] == 3
+
+
+def test_valhalla_wegnummer_gaat_voor():
+    from bronnen import valhalla
+
+    punten = [(52.09, 5.12), (52.10, 5.20), (52.15, 5.38)]
+    data = {"trip": {"summary": {"time": 2040, "length": 29.4}, "legs": [{"shape": _polyline(punten), "maneuvers": [
+        {"begin_shape_index": 0, "time": 300, "street_names": ["Domplein"]},
+        {"begin_shape_index": 1, "time": 1740, "street_names": ["Rijksweg 28", "A28"]},
+    ]}]}}
+    r = valhalla.lees_route(data)
+    assert r.wegen == ["Domplein", "A28"] and (r.minuten, r.rustig) == (34, 34)

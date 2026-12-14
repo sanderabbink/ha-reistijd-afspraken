@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.6.2";
+const VERSIE = "0.7.0";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -605,7 +605,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
       : fiets
       ? this._rij("mdi:bicycle", FIETS_KLEUR, "Fietsen", `${a.minuten} min · ${nl(a.km)} km`, "zonder verkeer" + (a.vanaf_huis ? " · vanaf thuis" : ""))
       : this._rij("mdi:car", KLEUR[0], "Rijden", `${a.minuten} min · ${nl(a.km)} km`,
-        (a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "nu, met het huidige verkeer")
+        ((a.bron || "TomTom") !== "TomTom" ? "route zonder verkeersdata (OpenStreetMap)" + (a.verkeer_geschat ? " · spits geschat" : "")
+          : a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "nu, met het huidige verkeer")
         + (a.ndw_extra > 0 && a.ndw_extra >= (a.spits_extra || 0) ? ` · incl. ${a.ndw_extra} min extra volgens NDW`
           : a.spits_extra > 0 ? ` · incl. ${a.spits_extra} min spitsmarge` : "")
         + (a.vanaf_huis ? " · vanaf thuis" : ""));
@@ -613,7 +614,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (dr) {
       const tt = a.minuten_tomtom != null ? a.minuten_tomtom - a.minuten_rustig : 0, rg = a.regen_extra || 0;
       const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg : 0, delen = [];
-      if (tt > 0) delen.push(tt + " min verkeer");
+      if (tt > 0) delen.push(tt + (a.verkeer_geschat ? " min spits (schatting)" : " min verkeer"));
       if (marge > 0) delen.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens NDW" : "spitsmarge"));
       if (rg > 0) delen.push(rg + " min regenmarge");
       verkeer = this._rij("mdi:traffic-light", dr.k, "Verkeer", dr.t + (dr.x >= 3 ? ` · +${dr.x} min` : ""),

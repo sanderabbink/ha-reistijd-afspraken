@@ -425,3 +425,36 @@ async def test_ov_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
     assert alt["vervoer"] == "ov" and alt["minuten"] == 55 and alt["route"] == "bus 8 · IC6"
     assert alt["aankomst"] == aankomst.isoformat() and alt["delen"][0]["lijn"] == "IC6"
     assert res["result"]["meldingen"] == [] and res["result"]["flitsers"] == []
+
+
+async def test_zonder_tomtom_sleutel(hass: HomeAssistant, basis):
+    """Lege sleutel: geen test bij het instellen, route via Valhalla, spits geschat, geen TomTom."""
+    res = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    with patch(f"{CC}.config_flow.tomtom.bereken_route", AsyncMock()) as test:
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], {})
+    test.assert_not_called()
+    assert res["step_id"] == "instellingen"
+    with patch(f"{CC}.async_setup_entry", return_value=True):
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], _blokken(OPTIES))
+    assert res["type"] is FlowResultType.CREATE_ENTRY and res["data"] == {"api_key": ""}
+
+    entry = MockConfigEntry(domain=DOMAIN, title="Reistijd", data={"api_key": ""}, options=OPTIES,
+                            unique_id="zonder")
+    entry.add_to_hass(hass)
+    rustig = _route(40, 40)
+    rustig.bron = "Valhalla"
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock()) as tt,
+        patch(f"{CC}.coordinator.valhalla.bereken_autoroute", AsyncMock(return_value=rustig)) as vh,
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        # Nog een ronde: de route zonder verkeer komt uit de cache.
+        await entry.runtime_data.async_refresh()
+    tt.assert_not_called()
+    vh.assert_called_once()
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    # Vertrek in de avondspits: 40 min + 20 % geschat (8) + spitsmarge 8 × (2 − 1).
+    assert a["bron"] == "Valhalla" and a["verkeer_geschat"] is True
+    assert (a["minuten_rustig"], a["minuten_tomtom"], a["spits_extra"], a["minuten"]) == (40, 48, 8, 56)
