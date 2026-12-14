@@ -174,7 +174,8 @@
       straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"], vertrek: iso(new Date(a.aankomst).getTime() - 31 * min) };
   }
 
-  await import("./reistijd-afspraken-card.js");
+  // Versie in het adres, zodat de browser na een nieuwe release niet de oude kaart uit de cache haalt.
+  await import("./reistijd-afspraken-card.js?v=__VERSIE__");
 
   const staat = { taal: (navigator.language || "nl").startsWith("nl") ? "nl" : "en", thema: matchMedia("(prefers-color-scheme: dark)").matches ? "donker" : "licht",
     display: "map", travel_mode: "appointment", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, breed: 1200, moment: "nu" };
