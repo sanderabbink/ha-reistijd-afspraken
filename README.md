@@ -24,6 +24,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - [Installeren](#installeren)
 - [De kaart](#de-kaart)
   - [Alleen een lijst, kaart in een popup](#alleen-een-lijst-kaart-in-een-popup)
+  - [Met de fiets](#met-de-fiets)
+  - [Agenda-items zonder route](#agenda-items-zonder-route)
   - [Hoogte en opties](#hoogte-en-opties)
 - [Entiteiten en acties](#entiteiten-en-acties)
 - [Hoe de rijtijd wordt berekend](#hoe-de-rijtijd-wordt-berekend)
@@ -36,6 +38,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - 🚦 **Verkeer meegerekend**: TomTom, plus extra marge voor de spits, gemeten reistijden van NDW en regen.
 - 🗺️ **Dashboardkaart** met de route, drukte per stuk weg, wegwerkzaamheden, ongevallen en flitsers,
   of een compacte lijst die de kaart in een grote popup opent.
+- 🚲 **Ook met de fiets**: zet "fiets" of 🚲 in een afspraak, of wissel op de kaart tussen auto en fiets.
+- 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
 - 🔑 Alleen een **gratis TomTom-sleutel** nodig; de rest is open data (PDOK, NDW, OpenStreetMap).
 
@@ -100,7 +104,9 @@ toont alleen wat er op de kaart staat.
 
 Met `display: list` toont de kaart alleen je afspraken: rijtijd, wanneer je weg moet en een
 kleur voor de drukte. Tik op een afspraak en de kaart opent in een grote popup, net als
-`large: true` bij browser_mod. Op een telefoon vult de popup het hele scherm.
+`large: true` bij browser_mod. Links de kaart met zoomknoppen en jouw foto als startpunt, rechts
+de datum, vertrek, rijden, verkeer, meldingen onderweg, aankomst en de wegen. Op een telefoon
+vult de popup het hele scherm en staan kaart en gegevens onder elkaar.
 
 <img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/lijst.png" alt="Lijstweergave met drie afspraken" width="460">
 
@@ -108,6 +114,33 @@ kleur voor de drukte. Tik op een afspraak en de kaart opent in een grote popup, 
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/popup-licht.jpg" alt="Grote popup met kaart en informatie" width="560"></td>
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/popup-mobiel.png" alt="Popup schermvullend op een telefoon" width="200"></td>
 </tr><tr><td>Popup op een groot scherm</td><td>Popup op een telefoon</td></tr></table>
+
+### Met de fiets
+
+Staat **"fiets"** of **🚲** in de titel of omschrijving van een afspraak, dan rekent de integratie
+die afspraak met de fiets: route over fietspaden, fietstijd zonder verkeer of spits, en de
+vertrektijd die daarbij hoort. De woorden stel je in bij *Configureren → Meer instellingen*
+(hele woorden: "fiets" telt, "fietsenmaker" niet).
+
+Op de kaart wissel je met de knop **Auto / Fiets** altijd tussen beide; de afspraak zelf verandert
+daar niet door. Met `travel_mode` kies je per kaart wat hij standaard toont:
+
+| `travel_mode` | Toont |
+|---|---|
+| `appointment` (standaard) | Wat bij de afspraak hoort: fiets bij een fietswoord, anders auto |
+| `car` | Altijd de auto |
+| `bicycle` | Altijd de fiets |
+
+Een fietsroute vraagt hij één keer op bij TomTom en onthoudt hij een week; hij hangt niet van het
+verkeer af.
+
+### Agenda-items zonder route
+
+Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voor is: omdat de
+titel is uitgesloten (zoals *thuiswerken*), het adres dicht bij huis ligt, het adres niet gevonden
+werd of het verder in de agenda staat dan de eerste 25 afspraken. Zo'n item heeft een gestippelde
+rand en een knop **Route berekenen**. Druk je erop, dan rekent de integratie de route meteen uit
+en neemt hij de afspraak voortaan mee.
 
 ### Hoogte en opties
 
@@ -128,6 +161,7 @@ In de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/) zie je
 ```yaml
 type: custom:reistijd-afspraken-card
 entity: sensor.reistijd_volgende_afspraak
+travel_mode: appointment  # appointment = bicycle with a bicycle word in the appointment | car | bicycle
 display: map              # map = map with details; list = only a list, tap for the map in a large popup
 show_list: true           # buttons at the top to switch between appointments (display: map)
 map_size: fixed           # fixed | ratio | screen
@@ -137,7 +171,7 @@ map_screen_height: 50     # with screen: height in % of the screen height
 hs_route: false           # follow the appointment from window.__hsRoute (browser_mod popup)
 ```
 
-Zonder eigen `map_size` neemt de kaart in de popup 60 % van de schermhoogte.
+In de popup vult de kaart op een groot scherm de hoogte van het venster; daar telt `map_size` niet.
 
 De opties hebben Engelse namen. Oudere Nederlandse namen (`lijst`, `kaart_hoogte`, …) blijven werken.
 
@@ -149,7 +183,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 | Entiteit | Inhoud |
 |---|---|
-| `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek en aankomst. |
+| `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
 | `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
@@ -162,7 +196,8 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
 regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, bron,
-berekend, voorspeld. Daarnaast heeft de sensor het attribuut `bijgewerkt`.
+berekend, voorspeld, vervoer (`auto` of `fiets`). Daarnaast heeft de sensor de attributen
+`zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
 </details>
 
 ## Hoe de rijtijd wordt berekend
@@ -248,7 +283,11 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 3. Pick a person and your calendars. Everything else has sensible defaults in collapsible sections.
 4. Add the **Reistijd naar afspraken** card to a dashboard; it has a visual editor.
 
-Card options: `display: map | list` (list opens the map in a large popup), `show_list`,
+Bicycle: put "fiets" or 🚲 in an appointment's title or description, or use the Auto/Fiets button
+on the card. Calendar items with an address but no route get a *Route berekenen* (calculate route)
+button.
+
+Card options: `travel_mode: appointment | car | bicycle`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`.
 Try them all in the [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/).
 

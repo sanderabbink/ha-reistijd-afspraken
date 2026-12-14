@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import ReistijdConfigEntry
 from .bronnen import rekenen
-from .const import DOMAIN, NAAM
+from .const import CONF_PERSOON, DOMAIN, NAAM
 from .coordinator import ReistijdCoordinator
 
 PARALLEL_UPDATES = 0
@@ -71,7 +71,7 @@ class ReistijdSensor(_Basis, SensorEntity):
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_state_class = SensorStateClass.MEASUREMENT
     # De lijst is groot en verandert elke paar minuten: niet in de database.
-    _unrecorded_attributes = frozenset({"afspraken"})
+    _unrecorded_attributes = frozenset({"afspraken", "zonder_route"})
 
     def __init__(self, coordinator: ReistijdCoordinator) -> None:
         super().__init__(coordinator, "volgende_afspraak")
@@ -84,7 +84,15 @@ class ReistijdSensor(_Basis, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data or {}
-        return {"afspraken": data.get("afspraken", []), "bijgewerkt": data.get("bijgewerkt")}
+        return {
+            "afspraken": data.get("afspraken", []),
+            # Agenda-items met een adres zonder route (uitgesloten, dicht bij huis, niet gevonden, later):
+            # de kaart toont ze met een knop 'Route berekenen'.
+            "zonder_route": data.get("zonder_route", []),
+            # Voor de kaart: de foto van deze persoon op het startpunt.
+            "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
+            "bijgewerkt": data.get("bijgewerkt"),
+        }
 
 
 class VertrekSensor(_Basis, SensorEntity):

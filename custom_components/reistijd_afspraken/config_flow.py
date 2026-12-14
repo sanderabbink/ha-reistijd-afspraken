@@ -23,6 +23,7 @@ from .const import (
     CONF_AGENDAS,
     CONF_API_KEY,
     CONF_DAGEN,
+    CONF_FIETS,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
     CONF_INTERVAL,
@@ -39,6 +40,7 @@ from .const import (
     DOMAIN,
     NAAM,
     STANDAARD_DAGEN,
+    STANDAARD_FIETS,
     STANDAARD_INTERVAL,
     STANDAARD_MARGE,
     STANDAARD_SPITSTIJDEN,
@@ -92,6 +94,7 @@ BLOKKEN = {
         CONF_NDW,
         CONF_FLITSERS,
         CONF_UITSLUITEN,
+        CONF_FIETS,
         CONF_DAGEN,
         CONF_INTERVAL,
         CONF_RITTEN_IMPORT,
@@ -149,6 +152,7 @@ def _instellingen_schema(
         vol.Required(
             CONF_UITSLUITEN, default=huidig.get(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)
         ): selector.TextSelector(),
+        vol.Required(CONF_FIETS, default=huidig.get(CONF_FIETS, STANDAARD_FIETS)): selector.TextSelector(),
         vol.Required(CONF_DAGEN, default=huidig.get(CONF_DAGEN, STANDAARD_DAGEN)): _getal(1, 62, "d"),
         vol.Required(CONF_INTERVAL, default=huidig.get(CONF_INTERVAL, STANDAARD_INTERVAL)): _getal(5, 60, "min"),
     }

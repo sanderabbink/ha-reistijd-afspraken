@@ -27,6 +27,7 @@ OPTIES = {
     "ndw": True,
     "flitsers": True,
     "uitgesloten_titels": "thuis werken, thuiswerken",
+    "fiets_woorden": "fiets, 🚲, 🚴",
     "dagen_vooruit": 31,
     "interval_minuten": 10,
 }
@@ -137,6 +138,7 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
         "ndw": True,
         "flitsers": True,
         "uitgesloten_titels": "thuis werken, thuiswerken",
+        "fiets_woorden": "fiets, 🚲, 🚴",
         "dagen_vooruit": 31,
         "interval_minuten": 10,
     }
@@ -299,3 +301,45 @@ async def test_afspraken_blijven_als_agenda_nog_opstart(hass: HomeAssistant, bas
     hass.states.async_remove("zone.home")
     await c.async_refresh()
     assert hass.states.get("sensor.reistijd_volgende_afspraak").state == "39"
+
+
+async def test_zonder_route_en_route_berekenen(hass: HomeAssistant, basis, hass_ws_client):
+    """Uitgesloten agenda-items staan in `zonder_route`; 'Route berekenen' neemt ze alsnog mee."""
+    entry, _, _ = await _installeer(hass)
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    (z,) = st.attributes["zonder_route"]
+    assert z["titel"] == "Thuiswerken" and z["reden"] == "uitgesloten"
+    ws = await hass_ws_client(hass)
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/bereken", "titel": z["titel"], "start": z["start"]})
+        res = await ws.receive_json()
+    assert res["success"], res
+    assert res["result"]["afspraak"]["titel"] == "Thuiswerken"
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    assert {a["titel"] for a in st.attributes["afspraken"]} == {"Kerstdiner", "Thuiswerken"}
+    assert st.attributes["zonder_route"] == []
+
+
+async def test_fiets_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
+    """De wisselknop op de kaart vraagt dezelfde afspraak met de fiets op, zonder verkeer."""
+    await _installeer(hass)
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    assert a["vervoer"] == "auto"
+    ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(150, 150))) as tt:
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        res = await ws.receive_json()
+        assert tt.call_args.kwargs["vervoer"] == "fiets"
+        # Nog een keer: uit de cache (een fietsroute hangt niet van het verkeer af).
+        await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        assert (await ws.receive_json())["success"]
+        tt.assert_called_once()
+    assert res["success"], res
+    r = res["result"]
+    assert r["afspraak"]["vervoer"] == "fiets" and r["afspraak"]["minuten"] == 150
+    assert r["afspraak"]["spits_extra"] == 0 and r["flitsers"] == [] and r["meldingen"] == []
+    # De afspraak zelf blijft met de auto.
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["minuten"] == 39

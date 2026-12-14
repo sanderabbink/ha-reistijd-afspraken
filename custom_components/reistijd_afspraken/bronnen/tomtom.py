@@ -133,23 +133,27 @@ async def bereken_route(
     *,
     aankomst: datetime | None = None,
     vertrek: datetime | None = None,
+    vervoer: str = "auto",
     timeout: float = 20,
 ) -> Route:
     """Vraag een route op. Met `aankomst` rekent TomTom terug (arriveAt), met `vertrek` vooruit
     (departAt), anders vertrek nu."""
     url = ROUTE_URL.format(van=f"{van[0]:.6f},{van[1]:.6f}", naar=f"{naar[0]:.6f},{naar[1]:.6f}")
+    fiets = vervoer == "fiets"
     params = {
         "key": sleutel,
-        "traffic": "true",
-        "travelMode": "car",
+        # Voor de fiets geen verkeer: files gelden niet voor fietsers.
+        "traffic": "false" if fiets else "true",
+        "travelMode": "bicycle" if fiets else "car",
         "routeType": "fastest",
         "computeTravelTimeFor": "all",
-        "sectionType": "traffic",
         "instructionsType": "coded",
         "language": "nl-NL",
         "extendedRouteRepresentation": "travelTime",
         "routeRepresentation": "polyline",
     }
+    if not fiets:
+        params["sectionType"] = "traffic"
     if aankomst is not None:
         params["arriveAt"] = aankomst.isoformat(timespec="seconds")
     elif vertrek is not None:

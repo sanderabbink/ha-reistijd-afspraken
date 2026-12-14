@@ -122,14 +122,34 @@ def _als_datetime(waarde: Any) -> datetime | None:
         return None
 
 
+def is_fiets(tekst: str, woorden: Iterable[str]) -> bool:
+    """Staat een fietswoord in de tekst? Woorden als heel woord (dus niet 'fietsenmaker'),
+    tekens als 🚲 overal."""
+    laag = tekst.lower()
+    for w in woorden:
+        w = w.strip().lower()
+        if not w:
+            continue
+        if w[0].isalnum():
+            if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", laag):
+                return True
+        elif w in laag:
+            return True
+    return False
+
+
 def kandidaten(
     agenda: Mapping[str, Mapping[str, Any]],
     nu: datetime,
     uitgesloten: Iterable[str],
-    maximum: int = 25,
-) -> list[dict[str, str]]:
-    """Afspraken met een tijd en een locatie, in de toekomst, zonder dubbele (titel+start)."""
+    maximum: int | None = 25,
+    fiets_woorden: Iterable[str] = (),
+    met_uitgesloten: bool = False,
+) -> list[dict[str, Any]]:
+    """Afspraken met een tijd en een locatie, in de toekomst, zonder dubbele (titel+start).
+    Met een fietswoord in de titel of omschrijving gaat de afspraak met de fiets."""
     weg = {t.strip().lower() for t in uitgesloten if t.strip()}
+    fiets_woorden = list(fiets_woorden)
     gezien: set[str] = set()
     lijst: list[dict[str, str]] = []
     for gegevens in agenda.values():
@@ -137,7 +157,8 @@ def kandidaten(
             loc = str(e.get("location") or "").strip()
             titel = str(e.get("summary") or "Afspraak").strip()
             start = str(e.get("start") or "")
-            if not loc or "T" not in start or titel.lower() in weg:
+            uitgesloten = titel.lower() in weg
+            if not loc or "T" not in start or (uitgesloten and not met_uitgesloten):
                 continue
             begin = _als_datetime(start)
             if begin is None or begin <= nu:
@@ -146,9 +167,14 @@ def kandidaten(
             if sleutel in gezien:
                 continue
             gezien.add(sleutel)
-            lijst.append({"titel": titel, "start": start, "locatie": loc})
+            tekst = titel + " " + str(e.get("description") or "")
+            vervoer = "fiets" if is_fiets(tekst, fiets_woorden) else "auto"
+            k: dict[str, Any] = {"titel": titel, "start": start, "locatie": loc, "vervoer": vervoer}
+            if uitgesloten:
+                k["uitgesloten"] = True
+            lijst.append(k)
     lijst.sort(key=lambda x: _als_datetime(x["start"]) or nu)
-    return lijst[:maximum]
+    return lijst if maximum is None else lijst[:maximum]
 
 
 def zoek_vorige(vorige: Iterable[Mapping[str, Any]], kandidaat: Mapping[str, str]) -> dict[str, Any] | None:
@@ -158,6 +184,7 @@ def zoek_vorige(vorige: Iterable[Mapping[str, Any]], kandidaat: Mapping[str, str
             v.get("titel") == kandidaat["titel"]
             and v.get("start") == kandidaat["start"]
             and v.get("locatie") == kandidaat["locatie"]
+            and v.get("vervoer", "auto") == kandidaat.get("vervoer", "auto")
         ):
             return dict(v)
     return None
@@ -208,6 +235,7 @@ def bouw_afspraak(
     start = _als_datetime(kandidaat["start"])
     assert start is not None
     aankomst = start - timedelta(minutes=marge)
+    fiets = kandidaat.get("vervoer") == "fiets"
 
     vertrek_tt = aankomst - timedelta(minutes=route.minuten)
     spits = spits_extra(
@@ -217,6 +245,8 @@ def bouw_afspraak(
         vensters,
         spitsfactor,
     )
+    if fiets:  # spits, NDW en regenvertraging gelden voor auto's
+        spits, ndw, verwachting = 0, None, []
     ndw_extra = int((ndw or {}).get("extra", 0)) if (ndw or {}).get("ok") else 0
     ndw_km = int((ndw or {}).get("km", 0)) if (ndw or {}).get("ok") else 0
     extra = max(spits, ndw_extra)
@@ -238,7 +268,7 @@ def bouw_afspraak(
         "spits_extra": spits,
         "ndw_extra": ndw_extra,
         "ndw_km": ndw_km,
-        "minuten_rustig": route.rustig if route.rustig > 0 else None,
+        "minuten_rustig": route.rustig if route.rustig > 0 and not fiets else None,
         "berekend": nu.isoformat(),
         "bron": BRON,
         "voorspeld": True,
@@ -253,6 +283,7 @@ def bouw_afspraak(
         "straten": list(route.wegen),
         "aankomst": aankomst.isoformat(),
         "vertrek": (aankomst - timedelta(minutes=totaal)).isoformat(),
+        "vervoer": "fiets" if fiets else "auto",
     }
 
 

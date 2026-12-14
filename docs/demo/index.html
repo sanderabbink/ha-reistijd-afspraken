@@ -56,6 +56,8 @@
     <div class="knoppen" id="display">
       <button data-waarde="map" data-t="kaart"></button><button data-waarde="list" data-t="lijst"></button>
     </div>
+    <label class="veld"><span data-t="travel_mode"></span>
+      <select id="travel_mode"><option value="appointment" data-t="tm_afspraak"></option><option value="car" data-t="tm_auto"></option><option value="bicycle" data-t="tm_fiets"></option></select></label>
     <label class="schakel" id="rij_show_list"><span data-t="show_list"></span><input type="checkbox" id="show_list" checked></label>
 
     <h2 data-t="kop_hoogte"></h2>
@@ -92,24 +94,26 @@
     nl: {
       titel: "Reistijd naar afspraken", sub: "Playground: probeer de kaart met voorbeeldgegevens (Utrecht → Amersfoort)",
       github: "Naar GitHub", kop_weergave: "Weergave", kaart: "Kaart", lijst: "Lijst + popup",
-      show_list: "Knoppen om tussen afspraken te wisselen", kop_hoogte: "Hoogte van de kaart", map_size: "Manier",
+      show_list: "Knoppen om tussen afspraken te wisselen",
+      travel_mode: "Vervoer", tm_afspraak: "Volgens de afspraak (🚲 bij Tennistraining)", tm_auto: "Altijd auto", tm_fiets: "Altijd fiets", kop_hoogte: "Hoogte van de kaart", map_size: "Manier",
       fixed: "Vaste hoogte", ratio: "Verhouding", screen: "Percentage van het scherm", map_height: "Hoogte",
       map_aspect_ratio: "Verhouding (breedte:hoogte)", map_screen_height: "Deel van de schermhoogte",
       kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte",
       moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "Vandaag 17:30 (spits)", m_laat: "Had al weg gemoeten",
       kopieer: "Kopieer YAML", gekopieerd: "Gekopieerd ✓",
-      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen en flitsers. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom en NDW.",
+      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen en flitsers. Met de knop Auto/Fiets wissel je van vervoer. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom en NDW.",
     },
     en: {
       titel: "Reistijd naar afspraken", sub: "Playground: try the card with sample data (Utrecht → Amersfoort)",
       github: "View on GitHub", kop_weergave: "Display", kaart: "Map", lijst: "List + popup",
-      show_list: "Buttons to switch between appointments", kop_hoogte: "Map height", map_size: "Mode",
+      show_list: "Buttons to switch between appointments",
+      travel_mode: "Travel mode", tm_afspraak: "Per appointment (🚲 for Tennistraining)", tm_auto: "Always car", tm_fiets: "Always bicycle", kop_hoogte: "Map height", map_size: "Mode",
       fixed: "Fixed height", ratio: "Aspect ratio", screen: "Percentage of the screen", map_height: "Height",
       map_aspect_ratio: "Aspect ratio (width:height)", map_screen_height: "Share of the screen height",
       kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width",
       moment: "Moment", m_nu: "In an hour and a half", m_spits: "Today 17:30 (rush hour)", m_laat: "Should have left already",
       kopieer: "Copy YAML", gekopieerd: "Copied ✓",
-      uitleg: "Tap the icons on the route for details on roadworks, incidents and speed cameras. In list display, tapping an appointment opens the map in a large popup. The data is made up; in Home Assistant it comes from your calendar, TomTom and NDW (Dutch road authority).",
+      uitleg: "Tap the icons on the route for details on roadworks, incidents and speed cameras. The Auto/Fiets button switches between car and bicycle. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom and NDW (Dutch road authority).",
     },
   };
 
@@ -124,6 +128,7 @@
       this.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" style="display:block"><path fill="currentColor" d="${mdi[n] || ""}"/></svg>`; } });
 
   const route = await (await fetch("route.json")).json();
+  const AVATAR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b8def"/><circle cx="32" cy="25" r="12" fill="#fff"/><path d="M10 60c2-13 11-20 22-20s20 7 22 20z" fill="#fff"/></svg>');
   const min = 60000;
   const iso = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, "0"), o = -d.getTimezoneOffset();
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00${o >= 0 ? "+" : "-"}${p(Math.floor(Math.abs(o) / 60))}:${p(Math.abs(o) % 60)}`; };
@@ -143,23 +148,43 @@
       km: 28.7, route: "A28", marge: 10, van: { lat: 52.0907, lon: 5.1214 }, naar: { lat: 52.1561, lon: 5.3878 }, adres,
       straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"],
       aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), ...x });
-    return [
-      maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5 }),
-      maak("Tennistraining", rond(s1 + (27 * 60 - 30) * min), "Sportlaan 10, Amersfoort", 31),
-      maak("Verjaardag", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30),
-    ];
+    const tennis = rond(s1 + (27 * 60 - 30) * min);
+    const opDag = (dagen, uur) => { const d = new Date(nu + dagen * 864e5); d.setHours(uur, 0, 0, 0); return d.getTime(); };
+    return {
+      afspraken: [
+        maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5, vervoer: "auto" }),
+        fiets(maak("Tennistraining 🚲", tennis, "Sportlaan 10, Amersfoort", 31)),
+        maak("Verjaardag", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30, { vervoer: "auto" }),
+      ],
+      zonder: [
+        { titel: "Kapper", start: iso(opDag(2, 10)), locatie: "Domplein 2, Utrecht", vervoer: "auto", reden: "dicht_bij_huis" },
+        { titel: "Thuiswerken", start: iso(opDag(3, 9)), locatie: "Thuis", vervoer: "auto", reden: "uitgesloten" },
+      ],
+      maak,
+    };
+  }
+  // Dezelfde afspraak met de fiets: zonder verkeer, spits of NDW.
+  function fiets(a) {
+    const minuten = 95;
+    return { ...a, vervoer: "fiets", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, route: "", straten: ["Fietspad"], vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
+  }
+  function auto(a) {
+    return { ...a, vervoer: "auto", minuten: 31, minuten_tomtom: 31, minuten_rustig: 29, route: "A28",
+      straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"], vertrek: iso(new Date(a.aankomst).getTime() - 31 * min) };
   }
 
   await import("./reistijd-afspraken-card.js");
 
   const staat = { taal: (navigator.language || "nl").startsWith("nl") ? "nl" : "en", thema: matchMedia("(prefers-color-scheme: dark)").matches ? "donker" : "licht",
-    display: "map", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, breed: 1200, moment: "nu" };
+    display: "map", travel_mode: "appointment", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, breed: 1200, moment: "nu" };
   const $ = (id) => document.getElementById(id);
-  const STANDAARD = { display: "map", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50 };
+  const STANDAARD = { display: "map", travel_mode: "appointment", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50 };
   let kaart;
 
   function config() {
     const c = { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak" };
+    if (staat.travel_mode !== STANDAARD.travel_mode) c.travel_mode = staat.travel_mode;
     if (staat.display !== STANDAARD.display) c.display = staat.display;
     if (staat.display === "map" && !staat.show_list) c.show_list = false;
     if (staat.map_size !== STANDAARD.map_size) c.map_size = staat.map_size;
@@ -192,21 +217,46 @@
     const { type, ...rest } = c;
     kaart.setConfig(rest);
     $("voorbeeld").appendChild(kaart);
-    const lijst = afspraken(staat.moment);
-    kaart.hass = {
-      states: { "sensor.reistijd_volgende_afspraak": { state: String(lijst[0].minuten), attributes: { afspraken: lijst } } },
+    const data = afspraken(staat.moment);
+    const maakHass = () => ({
+      states: { "sensor.reistijd_volgende_afspraak": { state: String(data.afspraken[0].minuten),
+        attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], persoon: "person.demo" } },
+        // Voorbeeldpersoon met een getekende avatar (geen echte foto), net onderweg.
+        "person.demo": { state: "not_home", attributes: { latitude: 52.0935, longitude: 5.1782, entity_picture: AVATAR } } },
       themes: { darkMode: staat.thema === "donker" },
       locale: { language: staat.taal },
-      callWS: async (m) => m.type.endsWith("/route") ? { afspraak: lijst[0], ...structuredClone(route) } : null,
+      callWS,
       fetchWithAuth: async () => ({ ok: false }),
-    };
+    });
+    // Nagebootste integratie: route (ook met ander vervoer) en 'Route berekenen'.
+    async function callWS(m) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (m.type.endsWith("/bereken")) {
+        const i = data.zonder.findIndex((z) => z.titel === m.titel && z.start === m.start);
+        if (i < 0) return { afspraak: null, reden: "geen_route" };
+        const [z] = data.zonder.splice(i, 1);
+        await new Promise((r) => setTimeout(r, 900));
+        const a = data.maak(z.titel, new Date(z.start).getTime(), z.locatie, 33, { vervoer: "auto" });
+        data.afspraken.push(a);
+        data.afspraken.sort((x, y) => new Date(x.start) - new Date(y.start));
+        kaart.hass = maakHass();
+        return { afspraak: a };
+      }
+      if (!m.type.endsWith("/route")) return null;
+      let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
+      if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : auto(a);
+      const r = structuredClone(route);
+      if (a.vervoer === "fiets") return { afspraak: a, punten: r.punten, secties: [], ndw: [], flitsers: [], drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: [] };
+      return { afspraak: a, ...r };
+    }
+    kaart.hass = maakHass();
   }
 
   document.querySelectorAll(".taal button").forEach((b) => b.addEventListener("click", () => { staat.taal = b.dataset.taal; teken(); }));
   for (const groep of ["display", "thema"])
     $(groep).querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { staat[groep] = b.dataset.waarde; teken(); }));
   $("show_list").addEventListener("change", (e) => { staat.show_list = e.target.checked; teken(); });
-  for (const id of ["map_size", "map_aspect_ratio", "moment"]) $(id).addEventListener("change", (e) => { staat[id] = e.target.value; teken(); });
+  for (const id of ["map_size", "map_aspect_ratio", "moment", "travel_mode"]) $(id).addEventListener("change", (e) => { staat[id] = e.target.value; teken(); });
   for (const id of ["map_height", "map_screen_height", "breed"]) {
     $(id).addEventListener("input", (e) => {
       staat[id] = Number(e.target.value);

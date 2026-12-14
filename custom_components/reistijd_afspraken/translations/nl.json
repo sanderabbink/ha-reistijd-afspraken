@@ -51,7 +51,8 @@
               "uitgesloten_titels": "Titels overslaan",
               "dagen_vooruit": "Dagen vooruit",
               "interval_minuten": "Bijwerken elke",
-              "ritten_importeren_van": "Ritten overnemen van"
+              "ritten_importeren_van": "Ritten overnemen van",
+              "fiets_woorden": "Fiets bij deze woorden"
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Leeg laten = geen regenmarge.",
@@ -62,7 +63,8 @@
               "uitgesloten_titels": "Komma-gescheiden, bijvoorbeeld: thuis werken, thuiswerken.",
               "dagen_vooruit": "Hoe ver vooruit in de agenda's (max. 25 afspraken). Verder dan een week weg: eens per dag herberekend; verder dan 6 uur: eens per uur.",
               "interval_minuten": "Hoe vaak de integratie kijkt. Dichtbij afspraken worden dan opnieuw bij TomTom opgevraagd.",
-              "ritten_importeren_van": "Alleen als je overstapt van een eigen opzet: neem eenmalig de ritten over uit het attribuut 'ritten' van een bestaande sensor."
+              "ritten_importeren_van": "Alleen als je overstapt van een eigen opzet: neem eenmalig de ritten over uit het attribuut 'ritten' van een bestaande sensor.",
+              "fiets_woorden": "Staat een van deze woorden (komma-gescheiden) in de titel of omschrijving van een afspraak, dan rekent hij met de fiets. Hele woorden: \"fiets\" telt, \"fietsenmaker\" niet."
             }
           }
         }
@@ -141,7 +143,8 @@
               "flitsers": "Flitsers tonen",
               "uitgesloten_titels": "Titels overslaan",
               "dagen_vooruit": "Dagen vooruit",
-              "interval_minuten": "Bijwerken elke"
+              "interval_minuten": "Bijwerken elke",
+              "fiets_woorden": "Fiets bij deze woorden"
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Leeg laten = geen regenmarge.",
@@ -151,7 +154,8 @@
               "flitsers": "Vaste flitsers en trajectcontroles uit OpenStreetMap langs de route, voor de kaart.",
               "uitgesloten_titels": "Komma-gescheiden, bijvoorbeeld: thuis werken, thuiswerken.",
               "dagen_vooruit": "Hoe ver vooruit in de agenda's (max. 25 afspraken). Verder dan een week weg: eens per dag herberekend; verder dan 6 uur: eens per uur.",
-              "interval_minuten": "Hoe vaak de integratie kijkt. Dichtbij afspraken worden dan opnieuw bij TomTom opgevraagd."
+              "interval_minuten": "Hoe vaak de integratie kijkt. Dichtbij afspraken worden dan opnieuw bij TomTom opgevraagd.",
+              "fiets_woorden": "Staat een van deze woorden (komma-gescheiden) in de titel of omschrijving van een afspraak, dan rekent hij met de fiets. Hele woorden: \"fiets\" telt, \"fietsenmaker\" niet."
             }
           }
         }

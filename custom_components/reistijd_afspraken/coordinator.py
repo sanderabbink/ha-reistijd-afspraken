@@ -28,6 +28,7 @@ from .const import (
     CONF_AGENDAS,
     CONF_API_KEY,
     CONF_DAGEN,
+    CONF_FIETS,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
     CONF_INTERVAL,
@@ -41,8 +42,11 @@ from .const import (
     CONF_WEER,
     CONF_WERK_AGENDAS,
     DOMAIN,
+    FIETS,
     MAX_AFSPRAKEN,
+    MAX_ZONDER_ROUTE,
     STANDAARD_DAGEN,
+    STANDAARD_FIETS,
     STANDAARD_INTERVAL,
     STANDAARD_MARGE,
     STANDAARD_SPITSTIJDEN,
@@ -58,6 +62,8 @@ GEO_CACHE_DAGEN = 30
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
 TOMTOM_MELDINGEN_MAX_LEEFTIJD = 600  # s per afspraak
+ALT_AUTO_MAX_LEEFTIJD = 600  # s; een autoroute op aanvraag hangt af van het verkeer
+ALT_FIETS_MAX_LEEFTIJD = 7 * 86400  # s; een fietsroute verandert zelden
 
 
 def sleutel(titel: str, start: str) -> str:
@@ -267,8 +273,13 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._geo: dict[str, dict[str, Any]] = {}
         self._nacht: dict[str, dict[str, Any]] = {}
         self._tt_meldingen: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._alt: dict[str, tuple[float, tomtom.Route]] = {}
         self._vorige: list[dict[str, Any]] = []
         self._forceer = False
+        # Afspraken waarvoor je zelf op 'Route berekenen' drukte (ook als ze uitgesloten zijn,
+        # dicht bij huis liggen of buiten de eerste 25 vallen).
+        self._handmatig: set[str] = set()
+        self._reden = ""
 
     # ---------- opslag ----------
 
@@ -278,6 +289,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.details = data.get("details", {})
             self._geo = data.get("geo", {})
             self._nacht = data.get("nacht", {})
+            self._handmatig = set(data.get("handmatig", []))
 
     def _opslag(self) -> dict[str, Any]:
         afspraken = (self.data or {}).get("afspraken", self._vorige)
@@ -289,6 +301,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "details": {k: v for k, v in self.details.items() if k in bewaar},
             "geo": {k: v for k, v in self._geo.items() if v.get("t", "") >= grens},
             "nacht": {k: v for k, v in self._nacht.items() if v.get("t", "") >= nacht_grens},
+            "handmatig": sorted(self._handmatig),
         }
 
     async def async_opslaan_nu(self) -> None:
@@ -358,12 +371,17 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         gewenst = self.gewenste_agendas()
         kalenders = self.agendas()
         thuis = self.thuis()
+        zonder_vorig = (self.data or {}).get("zonder_route", [])
         if not gewenst:
-            return {"afspraken": [], "bijgewerkt": nu.isoformat()}
+            return {"afspraken": [], "zonder_route": [], "bijgewerkt": nu.isoformat()}
         # Tijdens het opstarten zijn agenda's of de thuislocatie vaak nog niet beschikbaar: dan de
         # vorige afspraken houden in plaats van ze te wissen. Na het opstarten volgt een nieuwe ronde.
         if thuis is None or not kalenders or (len(kalenders) < len(gewenst) and not self.hass.is_running):
-            return {"afspraken": vorige, "bijgewerkt": (self.data or {}).get("bijgewerkt", nu.isoformat())}
+            return {
+                "afspraken": vorige,
+                "zonder_route": zonder_vorig,
+                "bijgewerkt": (self.data or {}).get("bijgewerkt", nu.isoformat()),
+            }
 
         try:
             agenda = await self.hass.services.async_call(
@@ -378,13 +396,15 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         except HomeAssistantError as err:
             _LOGGER.warning("Agenda's lezen mislukt: %s", err)
-            return {"afspraken": vorige, "bijgewerkt": nu.isoformat()}
+            return {"afspraken": vorige, "zonder_route": zonder_vorig, "bijgewerkt": nu.isoformat()}
 
         kandidaten = rekenen.kandidaten(
             agenda or {},
             nu,
             str(self._opt(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)).split(","),
-            MAX_AFSPRAKEN,
+            None,
+            str(self._opt(CONF_FIETS, STANDAARD_FIETS)).split(","),
+            met_uitgesloten=True,
         )
         verwachting = await self._weer()
         marge = self.marge()
@@ -395,22 +415,57 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         sessie = async_get_clientsession(self.hass)
 
         resultaten: list[dict[str, Any]] = []
+        zonder: list[dict[str, Any]] = []
+        self._handmatig &= {sleutel(k["titel"], k["start"]) for k in kandidaten}
+
+        def zonder_route(k: dict[str, Any], reden: str) -> None:
+            zonder.append({x: k[x] for x in ("titel", "start", "locatie")} | {"vervoer": k["vervoer"], "reden": reden})
+
         for k in kandidaten:
+            hand = sleutel(k["titel"], k["start"]) in self._handmatig
+            if k.get("uitgesloten") and not hand:
+                zonder_route(k, "uitgesloten")
+                continue
+            if len(resultaten) >= MAX_AFSPRAKEN and not hand:
+                zonder_route(k, "later")
+                continue
             vorig = rekenen.zoek_vorige(vorige, k)
             if not forceer and rekenen.mag_hergebruiken(vorig, nu):
                 resultaten.append(vorig)  # type: ignore[arg-type]
                 continue
             nieuw = await self._bereken(
-                sessie, sleutel_tt, k, nu, thuis, herkomst, marge, vensters, factor, verwachting
+                sessie, sleutel_tt, k, nu, thuis, herkomst, marge, vensters, factor, verwachting, handmatig=hand
             )
             if nieuw is not None:
                 resultaten.append(nieuw)
             elif vorig is not None:
                 resultaten.append(vorig)
+            else:
+                zonder_route(k, self._reden or "geen_route")
 
         self._vorige = resultaten
         self._store.async_delay_save(self._opslag, 5)
-        return {"afspraken": resultaten, "bijgewerkt": nu.isoformat()}
+        return {"afspraken": resultaten, "zonder_route": zonder[:MAX_ZONDER_ROUTE], "bijgewerkt": nu.isoformat()}
+
+    async def async_bereken_handmatig(self, titel: str, start: str) -> dict[str, Any] | None:
+        """'Route berekenen' op de kaart: deze afspraak voortaan meenemen en meteen rekenen."""
+        self._handmatig.add(sleutel(titel, start))
+        self._store.async_delay_save(self._opslag, 5)
+        await self.async_refresh()
+        afspraak = next(
+            (a for a in (self.data or {}).get("afspraken", []) if a["titel"] == titel and a["start"] == start), None
+        )
+        if afspraak is None:
+            reden = next(
+                (
+                    z["reden"]
+                    for z in (self.data or {}).get("zonder_route", [])
+                    if z["titel"] == titel and z["start"] == start
+                ),
+                "geen_route",
+            )
+            return {"afspraak": None, "reden": reden}
+        return {"afspraak": afspraak}
 
     async def _weer(self) -> list[dict[str, Any]]:
         weer = self._opt(CONF_WEER)
@@ -457,13 +512,22 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vensters: list[rekenen.Venster],
         factor: float | None,
         verwachting: list[dict[str, Any]],
+        *,
+        handmatig: bool = False,
     ) -> dict[str, Any] | None:
         start = datetime.fromisoformat(k["start"])
         van = herkomst if rekenen.vanaf_huidige_plek(start, nu) else thuis
         punt = await self._geocode(sessie, k["locatie"])
-        if punt is None or afstand_km((punt["lat"], punt["lon"]), thuis) <= rekenen.DICHT_BIJ_HUIS_KM:
+        if punt is None:
+            self._reden = "niet_gevonden"
+            return None
+        if afstand_km((punt["lat"], punt["lon"]), van) <= rekenen.DICHT_BIJ_HUIS_KM or (
+            not handmatig and afstand_km((punt["lat"], punt["lon"]), thuis) <= rekenen.DICHT_BIJ_HUIS_KM
+        ):
+            self._reden = "dicht_bij_huis"
             return None
         live = rekenen.live_rekenen(start, marge, nu)
+        fiets = k.get("vervoer") == FIETS
         try:
             route = await tomtom.bereken_route(
                 sessie,
@@ -471,15 +535,17 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 van,
                 (punt["lat"], punt["lon"]),
                 aankomst=None if live else start - timedelta(minutes=marge),
+                vervoer=k.get("vervoer", "auto"),
             )
         except tomtom.TomTomSleutelFout as err:
             raise ConfigEntryAuthFailed(str(err)) from None
         except tomtom.TomTomFout as err:
             _LOGGER.debug("Geen route voor %s: %s", k["titel"], err)
+            self._reden = "geen_route"
             return None
 
         vergelijking = None
-        if live and self._opt(CONF_NDW, True):
+        if live and not fiets and self._opt(CONF_NDW, True):
             vergelijking = await self.opendata.async_vergelijk(route)
 
         afspraak = rekenen.bouw_afspraak(
@@ -496,7 +562,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             tijdzone=dt_util.get_default_time_zone(),
             vanaf_huis=afstand_km(van, thuis) <= rekenen.DICHT_BIJ_HUIS_KM,
         )
-        flitsers = osm.langs_route(self.opendata.flitsers, route.punten) if self._opt(CONF_FLITSERS, True) else []
+        flitsers = (
+            osm.langs_route(self.opendata.flitsers, route.punten)
+            if self._opt(CONF_FLITSERS, True) and not fiets
+            else []
+        )
         self.details[sleutel(k["titel"], k["start"])] = {
             "punten": [[round(a, 5), round(b, 5)] for a, b in route.punten],
             "secties": route.secties,
@@ -559,11 +629,14 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 
-    async def async_kaart(self, afspraak: dict[str, Any]) -> dict[str, Any]:
+    async def async_kaart(
+        self, afspraak: dict[str, Any], details: dict[str, Any] | None = None, k: str | None = None
+    ) -> dict[str, Any]:
         """Drukte per stuk route en meldingen langs de route (voor de kaart)."""
-        k = sleutel(afspraak["titel"], afspraak["start"])
-        details = self.details.get(k) or {}
-        if len(details.get("punten", [])) < 2:
+        k = k or sleutel(afspraak["titel"], afspraak["start"])
+        if details is None:
+            details = self.details.get(k) or {}
+        if afspraak.get("vervoer") == FIETS or len(details.get("punten", [])) < 2:
             return {"drukte": {"stukken": [], "wegen": {}, "nacht": False}, "meldingen": []}
         route = self._route_uit(details)
         nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
@@ -597,7 +670,60 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         return {"drukte": samen, "meldingen": [{v: m.get(v) for v in velden} for m in op[:30]]}
 
-    async def async_live(self, titel: str, start: str) -> dict[str, Any] | None:
+    async def async_alternatief(self, afspraak: dict[str, Any], vervoer: str) -> dict[str, Any]:
+        """Dezelfde afspraak met ander vervoer (de wisselknop op de kaart): route, rijtijd en
+        vertrektijd, zonder de afspraak zelf te veranderen."""
+        van, naar = afspraak["van"], afspraak["naar"]
+        start = datetime.fromisoformat(afspraak["start"])
+        marge = int(afspraak.get("marge", self.marge()))
+        nu = dt_util.now()
+        fiets = vervoer == FIETS
+        live = rekenen.live_rekenen(start, marge, nu)
+        # Een fietsroute hangt niet van het verkeer af: per van-naar een week bewaren.
+        k = f"{vervoer}|{van['lat']:.4f},{van['lon']:.4f}>{naar['lat']:.4f},{naar['lon']:.4f}"
+        if not fiets:
+            k += "|" + afspraak["start"]
+        tijd, route = self._alt.get(k, (0.0, None))
+        if route is None or time.monotonic() - tijd > (ALT_FIETS_MAX_LEEFTIJD if fiets else ALT_AUTO_MAX_LEEFTIJD):
+            route = await tomtom.bereken_route(
+                async_get_clientsession(self.hass),
+                self.entry.data[CONF_API_KEY],
+                (van["lat"], van["lon"]),
+                (naar["lat"], naar["lon"]),
+                aankomst=None if live and not fiets else start - timedelta(minutes=marge),
+                vervoer=vervoer,
+            )
+            self._alt[k] = (time.monotonic(), route)
+        alt = rekenen.bouw_afspraak(
+            {**{x: afspraak[x] for x in ("titel", "start", "locatie")}, "vervoer": vervoer},
+            route,
+            nu=nu,
+            marge=marge,
+            van=(van["lat"], van["lon"]),
+            naar={**naar, "naam": afspraak.get("adres", "")},
+            vensters=self.vensters(),
+            spitsfactor=self.ritten.spitsfactor if hasattr(self, "ritten") else None,
+            tijdzone=dt_util.get_default_time_zone(),
+            vanaf_huis=afspraak.get("vanaf_huis"),
+        )
+        details = {
+            "punten": [[round(a, 5), round(b, 5)] for a, b in route.punten],
+            "secties": [] if fiets else route.secties,
+            "voortgang": route.voortgang,
+            "wegnummers": route.wegnummers,
+            "ndw": [],
+            "flitsers": []
+            if fiets or not self._opt(CONF_FLITSERS, True)
+            else osm.langs_route(self.opendata.flitsers, route.punten),
+        }
+        extra = await self.async_kaart(alt, details, sleutel(alt["titel"], alt["start"]) + "|" + vervoer)
+        return {
+            "afspraak": alt,
+            **{x: v for x, v in details.items() if x not in ("voortgang", "wegnummers")},
+            **extra,
+        }
+
+    async def async_live(self, titel: str, start: str, vervoer: str | None = None) -> dict[str, Any] | None:
         """Live aankomst vanaf je huidige plek (voor de kaart, als je onderweg bent)."""
         afspraak = next(
             (a for a in (self.data or {}).get("afspraken", []) if a["titel"] == titel and a["start"] == start),
@@ -611,6 +737,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.entry.data[CONF_API_KEY],
             hier,
             (afspraak["naar"]["lat"], afspraak["naar"]["lon"]),
+            vervoer=vervoer or afspraak.get("vervoer", "auto"),
         )
         nu = dt_util.now()
         return {

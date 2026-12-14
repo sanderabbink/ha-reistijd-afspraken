@@ -15,7 +15,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .bronnen import tomtom
-from .const import DOMAIN
+from .const import AUTO, DOMAIN, FIETS
 from .coordinator import ReistijdCoordinator, sleutel
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,6 +26,7 @@ LIVE_MIN_INTERVAL = 60  # s tussen twee live-routes per afspraak
 def registreer_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_route)
     websocket_api.async_register_command(hass, ws_live)
+    websocket_api.async_register_command(hass, ws_bereken)
 
 
 def _coordinators(hass: HomeAssistant, entry_id: str | None) -> list[ReistijdCoordinator]:
@@ -48,6 +49,7 @@ def _zoek(
         vol.Required("titel"): str,
         vol.Required("start"): str,
         vol.Optional("entry_id"): str,
+        vol.Optional("vervoer"): vol.In([AUTO, FIETS]),
     }
 )
 @websocket_api.async_response
@@ -58,6 +60,13 @@ async def ws_route(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_error(msg["id"], "niet_gevonden", "Afspraak niet gevonden")
         return
     c, afspraak = gevonden
+    vervoer = msg.get("vervoer")
+    if vervoer and vervoer != afspraak.get("vervoer", AUTO):
+        try:
+            connection.send_result(msg["id"], await c.async_alternatief(afspraak, vervoer))
+        except tomtom.TomTomFout as err:
+            connection.send_error(msg["id"], "tomtom", str(err))
+        return
     details = c.details.get(sleutel(msg["titel"], msg["start"]), {})
     try:
         extra = await c.async_kaart(afspraak)
@@ -70,6 +79,26 @@ async def ws_route(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     )
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/bereken",
+        vol.Required("titel"): str,
+        vol.Required("start"): str,
+        vol.Optional("entry_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_bereken(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """'Route berekenen' voor een agenda-item zonder route."""
+    for c in _coordinators(hass, msg.get("entry_id")):
+        if any(
+            z["titel"] == msg["titel"] and z["start"] == msg["start"] for z in (c.data or {}).get("zonder_route", [])
+        ):
+            connection.send_result(msg["id"], await c.async_bereken_handmatig(msg["titel"], msg["start"]))
+            return
+    connection.send_error(msg["id"], "niet_gevonden", "Agenda-item niet gevonden")
+
+
 _live_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
 
@@ -79,6 +108,7 @@ _live_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
         vol.Required("titel"): str,
         vol.Required("start"): str,
         vol.Optional("entry_id"): str,
+        vol.Optional("vervoer"): vol.In([AUTO, FIETS]),
     }
 )
 @websocket_api.async_response
@@ -89,11 +119,11 @@ async def ws_live(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         connection.send_error(msg["id"], "niet_gevonden", "Afspraak niet gevonden")
         return
     c, _ = gevonden
-    k = c.entry.entry_id + sleutel(msg["titel"], msg["start"])
+    k = c.entry.entry_id + sleutel(msg["titel"], msg["start"]) + "|" + str(msg.get("vervoer"))
     tijd, uitkomst = _live_cache.get(k, (0.0, None))
     if time.monotonic() - tijd >= LIVE_MIN_INTERVAL:
         try:
-            uitkomst = await c.async_live(msg["titel"], msg["start"])
+            uitkomst = await c.async_live(msg["titel"], msg["start"], msg.get("vervoer"))
         except tomtom.TomTomFout as err:
             connection.send_error(msg["id"], "tomtom", str(err))
             return
