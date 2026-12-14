@@ -112,7 +112,7 @@ class VertrekSensor(_Basis, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         v = self._volgende() or {}
-        return {k: v.get(k) for k in ("titel", "start", "adres", "minuten", "route")}
+        return {k: v.get(k) for k in ("titel", "start", "adres", "minuten", "route", "vervoer")}
 
 
 class RitErvaringSensor(_Basis, SensorEntity):

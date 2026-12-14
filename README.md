@@ -28,6 +28,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   - [Agenda-items zonder route](#agenda-items-zonder-route)
   - [Hoogte en opties](#hoogte-en-opties)
 - [Entiteiten en acties](#entiteiten-en-acties)
+- [Voorbeelden van automations](#voorbeelden-van-automations)
 - [Hoe de rijtijd wordt berekend](#hoe-de-rijtijd-wordt-berekend)
 - [Privacy](#privacy)
 - [Overstappen van een eigen opzet](#overstappen-van-een-eigen-opzet)
@@ -85,12 +86,13 @@ Alles is later aan te passen via *Configureren* bij de integratie, de sleutel vi
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-mobiel.png" alt="Kaart op een smal scherm" width="200"></td>
 </tr><tr><td>Donker thema</td><td>Smal scherm (telefoon)</td></tr></table>
 
-Rechts (of op een telefoon eronder) staan vertrek, rijtijd, aankomst (live als je onderweg bent),
-meldingen onderweg, flitsers en de wegen. Met meer dan één afspraak staan ze bovenaan als knoppen.
+Rechts (of op een telefoon eronder) staan vertrek, rijtijd, verkeer, meldingen onderweg, aankomst
+(live als je onderweg bent), flitsers en de wegen, met rechtsboven de knop **Auto / Fiets**. Met meer
+dan één afspraak staan ze bovenaan als knoppen.
 
 | Op de kaart | Betekenis |
 |---|---|
-| Blauwe lijn | De route; groene stip = vertrek, rode stip = bestemming. |
+| Blauwe lijn (groen met de fiets) | De route; rode stip = bestemming. Op het startpunt je foto uit de persoon in Home Assistant, of een groene stip als je geen foto hebt. |
 | Geel · oranje · rood | Iets drukker · druk · erg druk op het tijdstip van de rit; donkerrood is een afsluiting. |
 | Gestreepte lijn rechts | Wegwerkzaamheden, met een pylon aan het begin en een doorgestreepte pylon aan het einde. |
 | Rondje met icoon | Een melding, zoals een ongeval. |
@@ -136,11 +138,23 @@ verkeer af.
 
 ### Agenda-items zonder route
 
-Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voor is: omdat de
-titel is uitgesloten (zoals *thuiswerken*), het adres dicht bij huis ligt, het adres niet gevonden
-werd of het verder in de agenda staat dan de eerste 25 afspraken. Zo'n item heeft een gestippelde
-rand en een knop **Route berekenen**. Druk je erop, dan rekent de integratie de route meteen uit
-en neemt hij de afspraak voortaan mee.
+Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voor is:
+
+| Reden | Wanneer |
+|---|---|
+| nieuw, route volgt zo | Net toegevoegd of verplaatst; de route volgt bij de volgende ronde (standaard binnen 10 minuten) |
+| uitgesloten titel | De titel staat bij *Titels overslaan* (zoals *thuiswerken*) |
+| dicht bij huis | Het adres ligt binnen 300 m van huis |
+| adres niet gevonden | PDOK vindt het adres niet |
+| geen route gevonden | TomTom vond geen route |
+| verder in de agenda | Na de eerste 25 afspraken |
+
+Zo'n item heeft een gestippelde rand en een knop **Route berekenen**. Druk je erop, dan rekent de
+integratie de route meteen uit en neemt hij de afspraak voortaan mee.
+
+Staat een afspraak er helemaal niet in? Dan heeft hij geen begintijd (hele dag), staat het adres
+niet in het veld *Locatie*, is de agenda niet gekozen bij de integratie, of ligt hij verder dan
+31 dagen vooruit (instelbaar).
 
 ### Hoogte en opties
 
@@ -184,7 +198,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | Entiteit | Inhoud |
 |---|---|
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
-| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak. |
+| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
 - De agenda wordt **elke minuut** gelezen (lokaal, zonder TomTom). Een nieuwe of verplaatste afspraak
@@ -196,10 +210,105 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 <details>
 <summary>Alle velden van een afspraak</summary>
 
+
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
 regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, bron,
 berekend, voorspeld, vervoer (`auto` of `fiets`). Daarnaast heeft de sensor de attributen
 `zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
+</details>
+
+## Voorbeelden van automations
+
+Vervang `notify.mobile_app_jouw_telefoon` door je eigen meldingsdienst. Je kunt elk voorbeeld in
+de automation-editor plakken via *⋮ → Bewerken in YAML*.
+
+<details>
+<summary>Melding een kwartier voor je weg moet</summary>
+
+```yaml
+alias: Reistijd – over 15 minuten vertrekken
+triggers:
+  - trigger: time
+    at:
+      entity_id: sensor.reistijd_vertrek
+      offset: "-00:15:00"
+actions:
+  - action: notify.mobile_app_jouw_telefoon
+    data:
+      title: "Over 15 minuten weg naar {{ state_attr('sensor.reistijd_vertrek', 'titel') }}"
+      message: >-
+        {{ 'Fietsen' if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'fiets' else 'Rijden' }}:
+        {{ state_attr('sensor.reistijd_vertrek', 'minuten') }} min naar
+        {{ state_attr('sensor.reistijd_vertrek', 'adres') }}.
+```
+</details>
+
+<details>
+<summary>Melding als je nu moet vertrekken</summary>
+
+```yaml
+alias: Reistijd – nu vertrekken
+triggers:
+  - trigger: time
+    at: sensor.reistijd_vertrek
+conditions:
+  # Alleen als je thuis bent (vervang door je eigen persoon).
+  - condition: state
+    entity_id: person.jij
+    state: home
+actions:
+  - action: notify.mobile_app_jouw_telefoon
+    data:
+      title: "Tijd om te gaan"
+      message: >-
+        {{ state_attr('sensor.reistijd_vertrek', 'titel') }} om
+        {{ as_timestamp(state_attr('sensor.reistijd_vertrek', 'start')) | timestamp_custom('%H:%M') }}
+        ({{ 'pak de fiets' if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'fiets' else 'via ' ~ state_attr('sensor.reistijd_vertrek', 'route') }}).
+```
+</details>
+
+<details>
+<summary>Waarschuwing als de rijtijd flink oploopt</summary>
+
+```yaml
+alias: Reistijd – opeens drukker
+triggers:
+  - trigger: state
+    entity_id: sensor.reistijd_volgende_afspraak
+conditions:
+  # Zelfde afspraak, en minstens 10 minuten langer dan bij de vorige berekening.
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state.attributes.get('afspraken', [{}])[:1] | map(attribute='titel') | list
+         == trigger.to_state.attributes.get('afspraken', [{}])[:1] | map(attribute='titel') | list
+         and trigger.to_state.state | int(0) - trigger.from_state.state | int(0) >= 10 }}
+actions:
+  - action: notify.mobile_app_jouw_telefoon
+    data:
+      title: "Het wordt drukker"
+      message: >-
+        Naar {{ state_attr('sensor.reistijd_vertrek', 'titel') }} nu
+        {{ states('sensor.reistijd_volgende_afspraak') }} min; vertrek om
+        {{ as_timestamp(states('sensor.reistijd_vertrek')) | timestamp_custom('%H:%M') }}.
+```
+</details>
+
+<details>
+<summary>Gemeten rit in het logboek zetten</summary>
+
+```yaml
+alias: Reistijd – rit gemeten
+triggers:
+  - trigger: event
+    event_type: reistijd_afspraken_rit_gelogd
+actions:
+  - action: logbook.log
+    data:
+      name: Reistijd
+      message: >-
+        Rit van {{ trigger.event.data.km }} km in {{ trigger.event.data.werkelijk }} min
+        (verwacht {{ trigger.event.data.voorspeld }} min).
+```
 </details>
 
 ## Hoe de rijtijd wordt berekend
@@ -208,9 +317,10 @@ berekend, voorspeld, vervoer (`auto` of `fiets`). Daarnaast heeft de sensor de a
 <summary>Rijtijd en marges</summary>
 
 - Afspraken van de komende 31 dagen (max. 25) met een tijd en een locatie. Het adres komt van de
-  **PDOK Locatieserver** en wordt 30 dagen onthouden. Titels zoals "thuiswerken" worden overgeslagen.
-- **Startpunt**: binnen 2 uur voor de afspraak je huidige plek, anders thuis. Adressen binnen 300 m
-  van huis worden overgeslagen.
+  **PDOK Locatieserver** en wordt 30 dagen onthouden. Titels zoals "thuiswerken" en adressen binnen
+  300 m van huis krijgen geen route, maar staan wel in de kaart (zie
+  [Agenda-items zonder route](#agenda-items-zonder-route)).
+- **Startpunt**: binnen 2 uur voor de afspraak je huidige plek, anders thuis.
 - **TomTom** rekent zo dat je *marge* minuten voor de afspraak aankomt. In de 90 minuten voor
   aankomst met het verkeer van nu.
 - **Spitsmarge**: vertrek je op een werkdag in de spits (standaard 07:00–09:00 en 16:00–18:30), dan
@@ -229,7 +339,7 @@ berekend, voorspeld, vervoer (`auto` of `fiets`). Daarnaast heeft de sensor de a
 Vertrek je van huis rond de vertrektijd van een afspraak, dan meet de integratie hoe lang je er
 echt over doet (herkend aan de locatie van de persoon: weg van thuis en binnen 1 km van het adres).
 Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tussen 1 en 3; tot er
-3 ritten zijn geldt 2.
+3 ritten zijn geldt 2. Afspraken met de fiets tellen niet mee.
 </details>
 
 <details>
@@ -287,7 +397,9 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 
 Bicycle: put "fiets" or 🚲 in an appointment's title or description, or use the Auto/Fiets button
 on the card. Calendar items with an address but no route get a *Route berekenen* (calculate route)
-button.
+button. Calendars are read every minute, so new appointments show up right away; the route follows
+in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
+leave now, traffic getting worse).
 
 Card options: `travel_mode: appointment | car | bicycle`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`.
