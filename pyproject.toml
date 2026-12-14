@@ -1,6 +1,6 @@
 [project]
 name = "ha-reistijd-afspraken"
-version = "0.3.8"
+version = "0.3.9"
 requires-python = ">=3.13"
 
 [tool.ruff]

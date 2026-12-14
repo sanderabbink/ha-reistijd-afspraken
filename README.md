@@ -95,10 +95,17 @@ toont alleen wat er op de kaart staat.
 ```yaml
 type: custom:reistijd-afspraken-card
 entity: sensor.reistijd_volgende_afspraak
-lijst: true          # knoppen bovenaan om tussen afspraken te wisselen
-kaart_hoogte: 340    # in pixels
+weergave: kaart      # kaart = kaart met informatie; lijst = alleen een lijst, tik voor de kaart in een popup
+lijst: true          # knoppen bovenaan om tussen afspraken te wisselen (bij weergave: kaart)
+kaart_formaat: vast  # vast | verhouding | scherm
+kaart_hoogte: 340    # bij vast: hoogte in pixels
+kaart_verhouding: "16:9"  # bij verhouding: breedte:hoogte, schaalt mee met de breedte
+kaart_scherm: 50     # bij scherm: hoogte in % van de schermhoogte
 hs_route: false      # volg de afspraak uit window.__hsRoute (voor een browser_mod-popup)
 ```
+
+Alles is ook in de visuele editor in te stellen. Bij `weergave: lijst` gebruikt de popup dezelfde
+hoogte-instelling.
 
 De kaart haalt de route bij de integratie op; hij kent de TomTom-sleutel niet. Als achtergrond
 gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
