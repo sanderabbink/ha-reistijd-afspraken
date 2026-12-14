@@ -111,7 +111,7 @@
       kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte",
       moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "Vandaag 17:30 (spits)", m_laat: "Had al weg gemoeten",
       kopieer: "Kopieer YAML", gekopieerd: "Gekopieerd ✓",
-      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen en flitsers. Met de knop Auto/Fiets/OV wissel je van vervoer. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap en Transitous.",
+      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen, flitsers en bruggen. Met de knop Auto/Fiets/OV wissel je van vervoer; bij de fiets (Tennistraining) zie je ook wind, regen en een brug die open gaat. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap, Transitous en Buienradar.",
     },
     en: {
       titel: "Reistijd naar afspraken", sub: "Playground: try the card with sample data (Utrecht → Amersfoort)",
@@ -126,7 +126,7 @@
       kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width",
       moment: "Moment", m_nu: "In an hour and a half", m_spits: "Today 17:30 (rush hour)", m_laat: "Should have left already",
       kopieer: "Copy YAML", gekopieerd: "Copied ✓",
-      uitleg: "Tap the icons on the route for details on roadworks, incidents and speed cameras. The Auto/Fiets/OV button switches between car, bicycle and public transport. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom, NDW (Dutch road authority), OpenStreetMap and Transitous.",
+      uitleg: "Tap the icons on the route for details on roadworks, incidents, speed cameras and bridges. The Auto/Fiets/OV button switches between car, bicycle and public transport; by bicycle (Tennistraining) you also see wind, rain and a bridge opening. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom, NDW (Dutch road authority), OpenStreetMap, Transitous and Buienradar.",
     },
   };
 
@@ -141,6 +141,9 @@
       this.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" style="display:block"><path fill="currentColor" d="${mdi[n] || ""}"/></svg>`; } });
 
   const route = await (await fetch("route.json")).json();
+  // Echte voorbeeldroutes voor fiets (Valhalla) en OV (Transitous), Domplein → Amersfoort.
+  const fietsroute = await (await fetch("route-fiets.json")).json();
+  const ovroute = await (await fetch("route-ov.json")).json();
   const AVATAR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b8def"/><circle cx="32" cy="25" r="12" fill="#fff"/><path d="M10 60c2-13 11-20 22-20s20 7 22 20z" fill="#fff"/></svg>');
   const min = 60000;
   const iso = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, "0"), o = -d.getTimezoneOffset();
@@ -179,26 +182,19 @@
   // Dezelfde afspraak met de fiets: zonder verkeer, spits of NDW.
   function fiets(a) {
     // Met windkracht 4 uit het oosten (tegenwind: 9 min langer) en een bui rond vertrek.
-    const minuten = 95, vertrek = new Date(a.aankomst).getTime() - minuten * min;
-    return { ...a, vervoer: "fiets", minuten, minuten_tomtom: 86, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
-      regen_extra: 0, route: "", straten: ["Fietspad"], vertrek: iso(vertrek), bron: "Valhalla", wind_extra: 9,
+    const minuten = fietsroute.minuten + 9, vertrek = new Date(a.aankomst).getTime() - minuten * min;
+    return { ...a, vervoer: "fiets", minuten, minuten_tomtom: fietsroute.minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, route: "", km: fietsroute.km, straten: fietsroute.straten, vertrek: iso(vertrek), bron: "Valhalla", wind_extra: 9,
       wind: { kmh: 24, bft: 4, van: 80, tegen: 11.4, tegen_deel: 0.8, factor: 1.1, extra: 9 },
       regen: { bron: "Buienradar", mm: 0.8, droog: false, droog_vanaf: iso(vertrek + 25 * min) } };
   }
-  // Dezelfde afspraak met het OV: lopen, bus, trein, bus, lopen (zoals Transitous het geeft).
+  // Dezelfde afspraak met het OV: een echte reis van Transitous (lopen, trein, bus, lopen).
   function ov(a) {
-    const aankomst = new Date(a.aankomst).getTime() - 6 * min, minuten = 49, t0 = aankomst - minuten * min;
-    const d = (soort, lijn, richting, van, naar, m0, m1, begin, eind) =>
-      ({ soort, lijn, richting, van, naar, vertrek: iso(t0 + m0 * min), aankomst: iso(t0 + m1 * min), begin, eind });
+    const aankomst = new Date(a.aankomst).getTime() - 5 * min, minuten = ovroute.minuten, t0 = aankomst - minuten * min;
+    const delen = ovroute.delen.map(({ m0, m1, ...d }) => ({ ...d, vertrek: iso(t0 + m0 * min), aankomst: iso(t0 + m1 * min) }));
     return { ...a, vervoer: "ov", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
-      regen_extra: 0, route: "bus 8 · IC6 · bus 4", straten: ["bus 8", "IC6", "bus 4"], bron: "Transitous",
-      aankomst: iso(aankomst), vertrek: iso(t0), delen: [
-        d("lopen", "", "", "", "Utrecht, Janskerkhof", 0, 5, 0, 40),
-        d("bus", "8", "Lunetten", "Utrecht, Janskerkhof", "Utrecht Centraal", 7, 15, 40, 120),
-        d("trein", "IC6", "Leeuwarden", "Utrecht Centraal", "Amersfoort Centraal", 19, 35, 120, 620),
-        d("bus", "4", "Schothorst", "Amersfoort Centraal", "Amersfoort, Hof", 40, 45, 620, 715),
-        d("lopen", "", "", "Amersfoort, Hof", "", 45, 49, 715, 741),
-      ] };
+      regen_extra: 0, route: ovroute.lijnen.join(" · "), km: ovroute.km, straten: ovroute.lijnen, bron: "Transitous",
+      aankomst: iso(aankomst), vertrek: iso(t0), delen };
   }
   function auto(a) {
     return { ...a, vervoer: "auto", minuten: 31, minuten_tomtom: 31, minuten_rustig: 29, route: "A28",
@@ -256,7 +252,7 @@
       states: { "sensor.reistijd_volgende_afspraak": { state: String(data.afspraken[0].minuten),
         attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], persoon: "person.demo" } },
         // Voorbeeldpersoon met een getekende avatar (geen echte foto), net onderweg.
-        "person.demo": { state: "not_home", attributes: { latitude: 52.0935, longitude: 5.1782, entity_picture: AVATAR } } },
+        "person.demo": { state: "home", attributes: { latitude: 52.0907, longitude: 5.1214, entity_picture: AVATAR } } },
       themes: { darkMode: staat.thema === "donker" },
       locale: { language: staat.taal },
       callWS,
@@ -281,10 +277,11 @@
       if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
       const r = structuredClone(route);
       // Fiets: alleen bruggen die tijdens de rit open staan; OV: geen meldingen.
-      const brug = { tekst: "Brug open (gepland)", niveau: 2, icoon: "mdi:bridge", werk: false, van: 520, tot: 520, bron: "NDW",
-        begin: new Date(a.vertrek).getTime() / 1000 + 1200, eind: new Date(a.vertrek).getTime() / 1000 + 1560, lijn: [r.punten[520]] };
-      if (a.vervoer !== "auto") return { afspraak: a, punten: r.punten, secties: [], ndw: [], flitsers: [], drukte: { stukken: [], wegen: {}, nacht: false },
-        meldingen: a.vervoer === "fiets" ? [brug] : [] };
+      const fp = fietsroute.punten, b = Math.round(fp.length * 0.7);
+      const brug = { tekst: "Brug open (gepland)", niveau: 2, icoon: "mdi:bridge", werk: false, van: b, tot: b, bron: "NDW",
+        begin: new Date(a.vertrek).getTime() / 1000 + 3600, eind: new Date(a.vertrek).getTime() / 1000 + 3960, lijn: [fp[b]] };
+      if (a.vervoer !== "auto") return { afspraak: a, punten: a.vervoer === "fiets" ? fp : ovroute.punten, secties: [], ndw: [], flitsers: [],
+        drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: a.vervoer === "fiets" ? [brug] : [] };
       return { afspraak: a, ...r };
     }
     kaart.hass = maakHass();

@@ -17,7 +17,7 @@
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup)
  */
 
-const VERSIE = "0.8.0";
+const VERSIE = "0.8.1";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -579,7 +579,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const ernstig = meld.reduce((x, m) => Math.max(x, m.niveau || 1), 0);
     const meldRij = meld.length ? this._rij(meld.every((m) => m.icoon === "mdi:bridge") ? "mdi:bridge" : "mdi:alert-outline",
       KLEUR[Math.min(3, Math.max(1, ernstig))], meld.every((m) => m.nu) ? "Onderweg · nu" : "Onderweg", meld.length === 1 ? esc(meld[0].tekst) : `${meld.length} meldingen`,
-      meld.slice(0, 4).map((m) => `${m.weg ? `<b>${esc(m.weg)}</b> · ` : ""}${esc(m.tekst)}${m.vertraging ? ` +${m.vertraging} min` : ""} · ${wanneer(m)}`)
+      // Bij één melding staat de tekst al als titel: niet nog eens herhalen.
+      meld.slice(0, 4).map((m) => `${m.weg ? `<b>${esc(m.weg)}</b> · ` : ""}${meld.length === 1 ? "" : esc(m.tekst)}${m.vertraging ? ` +${m.vertraging} min` : ""}`
+        .replace(/ · $/, "") + `${meld.length === 1 && !m.weg && !m.vertraging ? "" : " · "}${wanneer(m)}`)
         .concat(meld.length > 4 ? [`en nog ${meld.length - 4}`] : []).join("<br>")) : "";
     let aankomst = this._rij("mdi:flag-checkered", "#7fb38f", "Je bent er", hm(a.aankomst || a.start),
       `${a.aankomst ? Math.round((new Date(a.start) - new Date(a.aankomst)) / 60000) : a.marge ?? 10} min voor de afspraak`);

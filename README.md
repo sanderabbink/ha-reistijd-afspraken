@@ -78,7 +78,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
      meteen getest en afgeschermd bewaard; toevoegen of weghalen kan later via *Opnieuw configureren*.
    - Kies **wie je bent** en **welke agenda's**. Thuis en 10 minuten marge staan al goed.
    - Meer hoeft niet. Wil je iets aanpassen, klap dan **Werk** (werkagenda's overslaan op vrije
-     dagen) of **Meer instellingen** (spits, regen, NDW, flitsers, …) open.
+     dagen) of **Meer instellingen** (spits, weer, NDW, flitsers, soort fiets, …) open.
 
 4. **Kaart toevoegen.** Bewerk een dashboard → *Kaart toevoegen* → zoek **Reistijd naar afspraken**.
    De kaart heeft een eigen editor; YAML is niet nodig.
@@ -93,7 +93,8 @@ Alles is later aan te passen via *Configureren* bij de integratie, de sleutel vi
 </tr><tr><td>Donker thema</td><td>Smal scherm (telefoon)</td></tr></table>
 
 Rechts (of op een telefoon eronder) staan vertrek, rijtijd, verkeer, meldingen onderweg, aankomst
-(live als je onderweg bent), flitsers en de wegen, met rechtsboven de knop **Auto / Fiets / OV**. Met meer
+(live als je onderweg bent), flitsers en de wegen (met de fiets ook wind en regen, met het OV alle
+delen van de reis), met rechtsboven de knop **Auto / Fiets / OV**. Met meer
 dan één afspraak staan ze bovenaan als knoppen.
 
 | Op de kaart | Betekenis |
@@ -137,15 +138,17 @@ woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiet
   fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Is Valhalla niet bereikbaar (en heb
   je een TomTom-sleutel), dan rekent TomTom de fietsroute. Op de kaart staat voor de fiets ook:
   - **Wind**: windkracht en -richting rond je rit (uit de weer-entiteit bij *Meer instellingen*), met
-    een pijl die laat zien waar hij heen waait. Per stuk route telt hoeveel wind je tegen hebt;
+    een pijl die laat zien waar hij heen waait. De wind van halverwege je rit telt; per stuk route
+    kijkt de integratie hoeveel daarvan je tegen hebt;
     tegenwind maakt de rit langer en je vertrektijd eerder (windkracht 4 recht tegen: op een gewone
     fiets ongeveer 45 % langer, op een e-bike ongeveer 10 %). Wind mee noemt hij wel, maar rekent hij
     niet af: dat is speling.
   - **Regen**: binnen 2 uur voor vertrek per 5 minuten van [Buienradar](https://www.buienradar.nl),
     met een tip als het iets later de hele rit droog is; verder vooruit de neerslag uit de
     uurverwachting van je weer-entiteit.
-  - **Bruggen**: brugopeningen van NDW (gepland voor het komende etmaal, en wat nu open staat) die
-    tijdens je rit op je route liggen. Wegwerkzaamheden en files laat hij voor de fiets weg.
+  - **Bruggen**: brugopeningen van NDW (gepland, ongeveer een dag vooruit, en wat nu open staat) die
+    tijdens je rit op je route liggen; NDW moet aan staan bij *Meer instellingen* (standaard aan).
+    Wegwerkzaamheden, files en flitsers laat hij voor de fiets weg.
 
   <img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/fiets.jpg" alt="Kaart met een fietsrit: wind, regen en een brug die open gaat" width="620">
 
@@ -154,8 +157,9 @@ woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiet
   minuten voor de afspraak aflevert. Lopen telt mee aan het begin en eind: tot 30 minuten naar en van
   de halte, en als helemaal lopen sneller is, wordt het lopen. Tussendoor alleen korte stukjes om
   over te stappen (hoogstens 5 minuten). Zijn twee reizen bijna even kort (binnen 2 minuten),
-  dan gaat die met de minste overstappen voor, en daarna die het laatst vertrekt. Vertrek en aankomst zijn die van de reis zelf; in de
-  kaart staan alle delen: lopen, bus 8 naar Lunetten, IC6 naar Leeuwarden, met tijden en overstappen.
+  dan gaat die met de minste overstappen voor, en daarna die het laatst vertrekt. Vertrek en
+  aankomst zijn die van de reis zelf, dus je bent er soms iets eerder dan *marge*. In de kaart
+  staan alle delen: lopen, IC15 naar Enschede, bus 7 naar Schothorst, met tijden en overstappen.
   Op de kaart zelf staan de halte waar je instapt, elke **overstap** (⇄) en de halte waar je
   uitstapt; tik erop voor de lijn, de tijden en hoeveel overstaptijd je hebt.
   Vertragingen van vandaag zitten er alleen in als Transitous ze heeft.
@@ -173,7 +177,8 @@ verandert daar niet door. Met `travel_mode` kies je per kaart wat hij standaard 
 | `transit` | Altijd het OV |
 
 Fiets en OV hangen niet van het verkeer af: ze worden hoogstens elk half uur opnieuw opgevraagd (je
-startplek kan veranderen), en een fietsroute via de knop onthoudt de integratie een week.
+startplek, de wind en de regen kunnen veranderen). Een fietsroute via de knop onthoudt de
+integratie een week; wind en regen rekent hij dan wel steeds opnieuw.
 
 ### Agenda-items zonder route
 
@@ -271,7 +276,8 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
 regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, bron,
-berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`); met het OV ook `delen` (soort, lijn, richting,
+berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`), `verkeer_geschat` (alleen zonder TomTom, als
+de spits geschat is); met het OV ook `delen` (soort, lijn, richting,
 van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
 en `regen` (bron, mm, droog, droog_vanaf). `bron` is TomTom, Valhalla (fiets, of auto zonder
 TomTom) of Transitous (OV). Daarnaast heeft de sensor de attributen
@@ -384,7 +390,7 @@ actions:
 | Verkeer voor een rit later | Verwacht verkeer van TomTom op dat tijdstip | In de spits een geschatte vertraging (20 % van de rijtijd) |
 | Verkeer vlak voor vertrek | Live verkeer van TomTom + gemeten reistijden van NDW | Gemeten reistijden van NDW |
 | Drukte op de kaart | TomTom-verwachting, files en NDW | NDW (vlak voor vertrek) |
-| Meldingen op de kaart | NDW en TomTom | NDW (werkzaamheden, ongevallen, afsluitingen) |
+| Meldingen op de kaart | NDW en TomTom | NDW (werkzaamheden, ongevallen, afsluitingen, bruggen) |
 | Fiets en OV | Valhalla en Transitous | Valhalla en Transitous |
 
 Zonder sleutel zie je in de kaart *route zonder verkeersdata* en, in de spits, *spits geschat*.
@@ -414,7 +420,7 @@ Reistijd naar afspraken → ⋮ → Opnieuw configureren*.
   6 uur bewaard. Lukt het niet, dan blijft de vorige uitkomst staan.
 - **Fiets en OV**: geen spits, NDW of regenmarge. Bij de fiets wel tegenwind: per stuk route de
   wind tegen de rijrichting in, 0,2 km/u langzamer per km/u tegenwind (racefiets 0,25, e-bike 0,08),
-  hoogstens tot de helft van je snelheid. Fiets via Valhalla met de snelheid van je soort fiets;
+  nooit langzamer dan ruim de helft (55 %) van je gewone snelheid. Wind mee trekt hij er niet af. Fiets via Valhalla met de snelheid van je soort fiets;
   OV via Transitous: de kortste reis (lopen telt mee) met aankomst uiterlijk *marge* minuten voor
   de afspraak.
 </details>
@@ -437,7 +443,8 @@ Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tusse
   vlak voor vertrek, de metingen van NDW (1,25× / 1,6× / 2,2× zo lang als TomTom verwacht, of
   2 / 5 / 10 minuten extra).
   De nachtroute wordt een week onthouden.
-- **Wegwerkzaamheden en meldingen**: elk uur het actuele beeld en de Melvin-afsluitingen van NDW,
+- **Wegwerkzaamheden en meldingen**: elk uur het actuele beeld, de Melvin-afsluitingen en de
+  geplande brugopeningen van NDW,
   plus de meldingen van TomTom rond de route als je de kaart opent. Alleen wat op je route ligt,
   in jouw rijrichting, en geldt tussen vertrek en aankomst.
 </details>
@@ -494,11 +501,13 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 Bicycle and public transport: put "fiets"/🚲 or "ov"/"trein"/🚆/🚌 in an appointment's title or
 description, or use the Auto/Fiets/OV button on the card. Bicycle routes come from Valhalla on
 OpenStreetMap (real cycle paths; pick regular bike, e-bike or road bike in the settings, TomTom as
-fallback; the card also shows wind along the route with extra time for headwind, rain from Buienradar
-around departure, and bridge openings from NDW on the route); public transport from Transitous (the shortest trip that still gets you there in time, walking
-included at the start and end: up to 30 minutes to and from stops, or all the way when that is
-faster; in between only short transfer walks of at most 5 minutes; every leg, line
-and transfer is shown on the card, with boarding, transfer and alighting stops as tappable points on the map). Calendar items with an address but no route get a *Route berekenen* (calculate route)
+fallback). For the bicycle the card also shows wind along the route (headwind adds time, using the
+weather entity), rain from Buienradar around departure, and NDW bridge openings on the route.
+Public transport comes from Transitous: the shortest trip that still gets you there in time,
+walking included at the start and end (up to 30 minutes to and from stops, or all the way when
+that is faster), with only short transfer walks of at most 5 minutes in between. Every leg, line
+and transfer is shown on the card, with boarding, transfer and alighting stops as tappable points
+on the map. Calendar items with an address but no route get a *Route berekenen* (calculate route)
 button. Calendars are read every minute, so new appointments show up right away; the route follows
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
 leave now, traffic getting worse).
