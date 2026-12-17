@@ -19,6 +19,7 @@ CONF_MARGE_ENTITEIT = "marge_entiteit"
 CONF_SPITSTIJDEN = "spitstijden"
 CONF_WEER = "weer_entiteit"
 CONF_NDW = "ndw"
+CONF_TOMTOM = "tomtom"  # TomTom gebruiken (de sleutel blijft bewaard als dit uit staat)
 CONF_FLITSERS = "flitsers"
 CONF_UITSLUITEN = "uitgesloten_titels"
 CONF_DAGEN = "dagen_vooruit"

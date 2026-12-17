@@ -36,6 +36,7 @@ from .const import (
     CONF_RITTEN_IMPORT,
     CONF_SPITSTIJDEN,
     CONF_THUIS,
+    CONF_TOMTOM,
     CONF_UITSLUITEN,
     CONF_WEER,
     CONF_WERK_AGENDAS,
@@ -94,6 +95,7 @@ EXTRA = "extra"
 BLOKKEN = {
     WERK: (CONF_WERK_AGENDAS, CONF_GEEN_WERK),
     EXTRA: (
+        CONF_TOMTOM,
         CONF_MARGE_ENTITEIT,
         CONF_SPITSTIJDEN,
         CONF_WEER,
@@ -148,6 +150,7 @@ def _instellingen_schema(
         ),
     }
     extra: dict[Any, Any] = {
+        vol.Required(CONF_TOMTOM, default=huidig.get(CONF_TOMTOM, True)): selector.BooleanSelector(),
         vol.Optional(CONF_WEER, description=voorstel(CONF_WEER)): _entiteit("weather"),
         vol.Required(
             CONF_SPITSTIJDEN, default=huidig.get(CONF_SPITSTIJDEN, STANDAARD_SPITSTIJDEN)

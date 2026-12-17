@@ -414,6 +414,10 @@ Zonder sleutel zie je in de kaart *route zonder verkeersdata* en, in de spits, *
 Wil je later toch TomTom, voeg dan de sleutel toe via *Instellingen → Apparaten en diensten →
 Reistijd naar afspraken → ⋮ → Opnieuw configureren*.
 
+Even zonder TomTom rekenen, bijvoorbeeld om te vergelijken? Zet onder *Configureren → Meer
+instellingen* **TomTom gebruiken** uit. De integratie rekent dan meteen alles opnieuw alsof er geen
+sleutel is; de sleutel blijft bewaard, en met het vinkje weer aan is TomTom terug.
+
 <details>
 <summary>Rijtijd en marges</summary>
 

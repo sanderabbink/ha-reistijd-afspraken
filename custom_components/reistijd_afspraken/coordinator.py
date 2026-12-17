@@ -44,6 +44,7 @@ from .const import (
     CONF_PERSOON,
     CONF_SPITSTIJDEN,
     CONF_THUIS,
+    CONF_TOMTOM,
     CONF_UITSLUITEN,
     CONF_WEER,
     CONF_WERK_AGENDAS,
@@ -455,7 +456,10 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return taalcode(self.hass.config.language)
 
     def tomtom_sleutel(self) -> str | None:
-        """De TomTom-sleutel, of None: dan route via Valhalla en verkeer alleen van NDW."""
+        """De TomTom-sleutel, of None (geen sleutel, of TomTom uitgezet): dan route via Valhalla en
+        verkeer alleen van NDW en Autobahn."""
+        if not self._opt(CONF_TOMTOM, True):
+            return None
         return (self.entry.data.get(CONF_API_KEY) or "").strip() or None
 
     async def _lees_kandidaten(self, kalenders: list[str], nu: datetime) -> list[dict[str, Any]]:
@@ -555,7 +559,13 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zonder_route(k, "later")
                 continue
             vorig = rekenen.zoek_vorige(vorige, k)
-            if not forceer and rekenen.mag_hergebruiken(vorig, nu):
+            # TomTom aan- of uitgezet: een autoroute van de andere bron niet hergebruiken.
+            andere_bron = (
+                vorig is not None
+                and vorig.get("vervoer", "auto") == "auto"
+                and (vorig.get("bron") == "TomTom") != bool(sleutel_tt)
+            )
+            if not forceer and not andere_bron and rekenen.mag_hergebruiken(vorig, nu):
                 resultaten.append(vorig)  # type: ignore[arg-type]
                 continue
             nieuw = await self._bereken(

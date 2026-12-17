@@ -44,6 +44,7 @@
             "description": "Spits, regen, NDW, flitsers en hoe vaak er gerekend wordt.",
             "data": {
               "weer_entiteit": "Weer (regen en wind)",
+              "tomtom": "TomTom gebruiken",
               "spitstijden": "Spitstijden",
               "marge_entiteit": "Marge uit entiteit",
               "ndw": "NDW-reistijden gebruiken",
@@ -58,6 +59,7 @@
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting. Auto: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Fiets: wind langs de route (tegenwind maakt de rit langer) en regen rond de rit. Leeg laten = geen regenmarge en geen wind.",
+              "tomtom": "Uit: rekenen zonder TomTom, alsof er geen sleutel is (route via OpenStreetMap, verkeer alleen van NDW en Autobahn). De sleutel blijft bewaard; zet dit weer aan om TomTom terug te krijgen. Zonder sleutel maakt dit niets uit.",
               "spitstijden": "Op werkdagen, bijvoorbeeld 07:00-09:00, 16:00-18:30. Vertrek je dan, dan komt de verwachte vertraging × (spitsfactor − 1) erbij (max. 30 min).",
               "marge_entiteit": "Neemt de marge uit een input_number en gaat dan voor de marge hierboven (handig om vanaf een dashboard te schuiven).",
               "ndw": "In de 90 min voor aankomst de gemeten reistijden van NDW naast TomTom leggen; meet NDW meer, dan komt het verschil erbij (max. 45 min). Ook wegwerkzaamheden, meldingen en brugopeningen van NDW op de kaart.",
@@ -141,6 +143,7 @@
             "description": "Spits, regen, NDW, flitsers en hoe vaak er gerekend wordt.",
             "data": {
               "weer_entiteit": "Weer (regen en wind)",
+              "tomtom": "TomTom gebruiken",
               "spitstijden": "Spitstijden",
               "marge_entiteit": "Marge uit entiteit",
               "ndw": "NDW-reistijden gebruiken",
@@ -154,6 +157,7 @@
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting. Auto: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Fiets: wind langs de route (tegenwind maakt de rit langer) en regen rond de rit. Leeg laten = geen regenmarge en geen wind.",
+              "tomtom": "Uit: rekenen zonder TomTom, alsof er geen sleutel is (route via OpenStreetMap, verkeer alleen van NDW en Autobahn). De sleutel blijft bewaard; zet dit weer aan om TomTom terug te krijgen. Zonder sleutel maakt dit niets uit.",
               "spitstijden": "Op werkdagen, bijvoorbeeld 07:00-09:00, 16:00-18:30. Vertrek je dan, dan komt de verwachte vertraging × (spitsfactor − 1) erbij (max. 30 min).",
               "marge_entiteit": "Neemt de marge uit een input_number en gaat dan voor de marge hierboven (handig om vanaf een dashboard te schuiven).",
               "ndw": "In de 90 min voor aankomst de gemeten reistijden van NDW naast TomTom leggen; meet NDW meer, dan komt het verschil erbij (max. 45 min). Ook wegwerkzaamheden, meldingen en brugopeningen van NDW op de kaart.",

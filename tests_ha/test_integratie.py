@@ -24,6 +24,7 @@ OPTIES = {
     "thuis_zone": "zone.home",
     "marge": 10,
     "spitstijden": "07:00-09:00, 16:00-18:30",
+    "tomtom": True,
     "ndw": True,
     "flitsers": True,
     "uitgesloten_titels": "thuis werken, thuiswerken",
@@ -133,6 +134,7 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
     assert res["type"] is FlowResultType.CREATE_ENTRY
     assert res["options"] == {
         "persoon": "person.sander",
+        "tomtom": True,
         "agendas": ["calendar.prive"],
         "thuis_zone": "zone.home",
         "marge": 10,
@@ -427,8 +429,15 @@ async def test_lange_fietsrit_via_osrm(hass: HomeAssistant, basis, hass_ws_clien
     from custom_components.reistijd_afspraken.bronnen.valhalla import ValhallaFout
 
     entry, _, _ = await _installeer(hass)
-    hass.config_entries.async_update_entry(entry, data={**entry.data, "api_key": ""})
     a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    zonder = _route()
+    zonder.bron = "Valhalla"
+    with (
+        patch(f"{CC}.coordinator.valhalla.bereken_autoroute", AsyncMock(return_value=zonder)),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "api_key": ""})
+        await hass.async_block_till_done()
     ws = await hass_ws_client(hass)
     lang = _route(1300, 1300)
     lang.bron = "OSRM"
@@ -573,3 +582,31 @@ async def test_duitse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_
     assert res["success"], res
     haal.assert_called_once()
     assert [m["tekst"] for m in res["result"]["meldingen"]] == ["Wegwerkzaamheden · A3 Kaiserberg – Breitscheid"]
+
+
+async def test_tomtom_tijdelijk_uit(hass: HomeAssistant, basis):
+    """TomTom uitgezet: sleutel blijft bewaard, route meteen opnieuw via Valhalla; weer aan: TomTom."""
+    entry, tt, _ = await _installeer(hass)
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["bron"] == "TomTom"
+    rustig = _route(40, 40)
+    rustig.bron = "Valhalla"
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock()) as tt_uit,
+        patch(f"{CC}.coordinator.valhalla.bereken_autoroute", AsyncMock(return_value=rustig)) as vh,
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        hass.config_entries.async_update_entry(entry, options={**OPTIES, "tomtom": False})
+        await hass.async_block_till_done()
+    tt_uit.assert_not_called()
+    vh.assert_called_once()
+    assert entry.data["api_key"] == SLEUTEL
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["bron"] == "Valhalla"
+
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())) as tt_aan,
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        hass.config_entries.async_update_entry(entry, options={**OPTIES, "tomtom": True})
+        await hass.async_block_till_done()
+    tt_aan.assert_called()
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["bron"] == "TomTom"
