@@ -32,23 +32,38 @@ TOMTOM_URL = "https://api.tomtom.com/search/2/search/{q}.json"
 KOP = {"User-Agent": "ha-reistijd-afspraken (https://github.com/sanderabbink/ha-reistijd-afspraken)"}
 NOMINATIM_PAUZE = 1.1  # gebruiksregels van Nominatim: hooguit één vraag per seconde
 
-# Landnamen in het Nederlands, Engels en de eigen taal (zonder accenten, kleine letters).
-_LANDEN = {
-    "duitsland", "deutschland", "germany",
-    "belgie", "belgique", "belgien", "belgium",
-    "frankrijk", "france", "luxemburg", "luxembourg",
-    "oostenrijk", "osterreich", "austria", "zwitserland", "schweiz", "suisse", "svizzera", "switzerland",
-    "spanje", "espana", "spain", "portugal", "italie", "italia", "italy",
-    "denemarken", "danmark", "denmark", "zweden", "sverige", "sweden", "noorwegen", "norge", "norway",
-    "polen", "polska", "poland", "tsjechie", "cesko", "czechia", "czech republic",
-    "verenigd koninkrijk", "united kingdom", "uk", "engeland", "england", "schotland", "scotland",
-    "ierland", "ireland", "griekenland", "greece", "kroatie", "hrvatska", "croatia",
-    "hongarije", "magyarorszag", "hungary", "slovenie", "slovenija", "slovenia",
-    "verenigde staten", "united states", "usa", "canada", "turkije", "turkiye", "turkey",
+# Landnamen in het Nederlands, Engels en de eigen taal (zonder accenten, kleine letters) → ISO-code.
+_LANDCODES = {
+    "de": ("duitsland", "deutschland", "germany"),
+    "be": ("belgie", "belgique", "belgien", "belgium"),
+    "fr": ("frankrijk", "france"),
+    "lu": ("luxemburg", "luxembourg"),
+    "at": ("oostenrijk", "osterreich", "austria"),
+    "ch": ("zwitserland", "schweiz", "suisse", "svizzera", "switzerland"),
+    "es": ("spanje", "espana", "spain"),
+    "pt": ("portugal",),
+    "it": ("italie", "italia", "italy"),
+    "dk": ("denemarken", "danmark", "denmark"),
+    "se": ("zweden", "sverige", "sweden"),
+    "no": ("noorwegen", "norge", "norway"),
+    "pl": ("polen", "polska", "poland"),
+    "cz": ("tsjechie", "cesko", "czechia", "czech republic"),
+    "gb": ("verenigd koninkrijk", "united kingdom", "uk", "engeland", "england", "schotland", "scotland"),
+    "ie": ("ierland", "ireland"),
+    "gr": ("griekenland", "greece"),
+    "hr": ("kroatie", "hrvatska", "croatia"),
+    "hu": ("hongarije", "magyarorszag", "hungary"),
+    "si": ("slovenie", "slovenija", "slovenia"),
+    "us": ("verenigde staten", "united states", "usa"),
+    "ca": ("canada",),
+    "tr": ("turkije", "turkiye", "turkey"),
 }
+_LANDEN = {naam: code for code, namen in _LANDCODES.items() for naam in namen}
 _NEDERLAND = {"nederland", "netherlands", "the netherlands", "holland", "nl"}
 _POSTCODE_5 = re.compile(r"(?<![\d-])\d{5}(?![\d-])")
 _POSTCODE_NL = re.compile(r"\b\d{4}\s?[A-Za-z]{2}\b")
+_POSTCODE = re.compile(r"(?<![\d-])(\d{4,5})(?![\d-])")
+_HUISNUMMER_REEKS = re.compile(r"(\d+[a-zA-Z]?)\s*[-/–]\s*\d+[a-zA-Z]?\b")  # '21-7', '12/14' → '21', '12'
 
 _nominatim_slot = asyncio.Lock()
 _nominatim_vorige = 0.0
@@ -131,14 +146,46 @@ def lees_tomtom(data: Any) -> dict[str, Any] | None:
     return {"lat": lat, "lon": lon, "naam": naam, "land": (adres.get("countryCode") or "").lower(), "bron": "tomtom"}
 
 
-async def _nominatim(sessie: aiohttp.ClientSession, q: str, taal: str, timeout: float) -> dict[str, Any] | None:
+def nominatim_vragen(adres: str) -> tuple[list[dict[str, str]], dict[str, str] | None]:
+    """Vragen voor Nominatim, van precies naar grof, plus een laatste redmiddel (alleen postcode).
+
+    Nominatim zoekt vrije tekst streng: één woord dat OpenStreetMap niet kent ('21-7',
+    'Frankfurt am Main-Innenstadt II', een restaurantnaam vooraan) en er komt niets. Daarom ook
+    gestructureerd: straat met huisnummer, postcode en land los."""
+    stukken = delen(adres)
+    land = _LANDEN.get(_plat(stukken[-1])) if stukken else None
+    landfilter = {"countrycodes": land} if land else {}
+    vragen = [{"q": ", ".join(stukken[i:]), **landfilter} for i in range(min(2, max(1, len(stukken) - 1)))]
+    if not vragen:
+        vragen = [{"q": adres}]
+    postcode_i, postcode = next(
+        ((i, m.group(1)) for i, d in enumerate(stukken) if (m := _POSTCODE.search(d)) and not _POSTCODE_NL.search(d)),
+        (None, None),
+    )
+    if postcode_i is None:
+        return vragen, None
+    # De straat is het stuk vóór de postcode met letters én een cijfer, of de postcode staat er zelf in.
+    straat = None
+    for i in range(postcode_i, -1, -1):
+        tekst = _POSTCODE.sub("", stukken[i]).strip() if i == postcode_i else stukken[i]
+        if re.search(r"[^\W\d_]", tekst) and re.search(r"\d", tekst):
+            straat = _HUISNUMMER_REEKS.sub(r"\1", tekst)
+            break
+    if straat:
+        vragen.append({"street": straat, "postalcode": postcode, **landfilter})
+    return vragen, {"postalcode": postcode, **landfilter}
+
+
+async def _nominatim(
+    sessie: aiohttp.ClientSession, vraag: dict[str, str], taal: str, timeout: float
+) -> dict[str, Any] | None:
     global _nominatim_vorige
     async with _nominatim_slot:
         wacht = _nominatim_vorige + NOMINATIM_PAUZE - time.monotonic()
         if wacht > 0:
             await asyncio.sleep(wacht)
         try:
-            params = {"q": q, "format": "jsonv2", "limit": "1", "addressdetails": "1", "accept-language": taal}
+            params = {**vraag, "format": "jsonv2", "limit": "1", "addressdetails": "1", "accept-language": taal}
             async with sessie.get(
                 NOMINATIM_URL, params=params, headers=KOP, timeout=aiohttp.ClientTimeout(total=timeout)
             ) as resp:
@@ -171,19 +218,25 @@ async def zoek_wereld(
     taal: str = "nl-NL",
     timeout: float = 15,
 ) -> dict[str, Any] | None:
-    """Wereldwijd zoeken. Nominatim struikelt over een naam vooraan ('Restaurant X, Straat 2,
-    Plaats'): lukt het niet, dan proberen we het zonder het eerste stuk. AdresFout als geen
-    enkele vraag beantwoord werd."""
-    stukken = delen(adres)
-    pogingen = [", ".join(stukken[i:]) for i in range(min(2, max(1, len(stukken) - 1)))] or [adres]
+    """Wereldwijd zoeken: Nominatim (zie nominatim_vragen), dan TomTom Search, en als laatste
+    het midden van de postcode. AdresFout als geen enkele vraag beantwoord werd."""
+    vragen, alleen_postcode = nominatim_vragen(adres)
+    nom_taal = taal.split("-")[0]
     beantwoord = False
-    for q in pogingen:
+
+    async def nominatim(vraag: dict[str, str]) -> dict[str, Any] | None:
+        nonlocal beantwoord
         try:
-            if treffer := await _nominatim(sessie, q, taal.split("-")[0], timeout):
-                return treffer
-            beantwoord = True
+            treffer = await _nominatim(sessie, vraag, nom_taal, timeout)
         except (TimeoutError, aiohttp.ClientError, ValueError) as err:
-            _LOGGER.debug("Nominatim kon %r niet opzoeken: %s", q, err)
+            _LOGGER.debug("Nominatim kon %r niet opzoeken: %s", vraag, err)
+            return None
+        beantwoord = True
+        return treffer
+
+    for vraag in vragen:
+        if treffer := await nominatim(vraag):
+            return treffer
     if tomtom_sleutel:
         try:
             if treffer := await _tomtom(sessie, adres, tomtom_sleutel, taal, timeout):
@@ -191,6 +244,8 @@ async def zoek_wereld(
             beantwoord = True
         except (TimeoutError, aiohttp.ClientError, ValueError) as err:
             _LOGGER.debug("TomTom Search kon %r niet opzoeken: %s", adres, err)
+    if alleen_postcode and (treffer := await nominatim(alleen_postcode)):
+        return {**treffer, "grof": True}
     if not beantwoord:
         raise AdresFout("geen adresdienst bereikbaar")
     return None

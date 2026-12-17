@@ -67,7 +67,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
-GEO_VERSIE = 2  # 2: ook buitenlandse adressen (0.9)
+GEO_VERSIE = 3  # 2: ook buitenlandse adressen (0.9 beta.1); 3: gestructureerd zoeken (0.9 beta.2)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
 TOMTOM_MELDINGEN_MAX_LEEFTIJD = 600  # s per afspraak

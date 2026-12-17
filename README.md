@@ -476,6 +476,9 @@ er een beetje op lijkt. Daarom:
 - Wereldwijd zoeken gaat via **Nominatim** (OpenStreetMap, zonder sleutel, hooguit één vraag per
   seconde) en daarna **TomTom Search** als je een sleutel hebt. Staat de Search API niet aan voor
   je sleutel, dan wordt TomTom overgeslagen.
+- Nominatim vindt vrije tekst niet als er één onbekend woord in staat (een wijknaam, een
+  huisnummer als *21-7*). Dan zoekt de integratie op straat, postcode en land apart, en als niets
+  helpt op het midden van de postcode.
 
 Route en reistijd werken over de grens gewoon: TomTom en OpenStreetMap kennen heel Europa,
 Transitous ook het OV in de meeste buurlanden. NDW-verkeer en -meldingen, Buienradar en flitsers

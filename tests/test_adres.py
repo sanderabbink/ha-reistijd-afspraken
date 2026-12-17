@@ -103,8 +103,36 @@ async def test_naam_vooraan_wordt_weggelaten(bronnen):
     punt = await adres.zoek_adres(None, "Weinhaus Tante Anna, Andreasstraße 2, 40213 Düsseldorf, Duitsland")
     assert punt == DUSSELDORF
     vragen = [c.args[1] for c in bronnen["nominatim"].call_args_list]
-    assert vragen == ["Weinhaus Tante Anna, Andreasstraße 2, 40213 Düsseldorf, Duitsland",
-                      "Andreasstraße 2, 40213 Düsseldorf, Duitsland"]
+    assert vragen == [
+        {"q": "Weinhaus Tante Anna, Andreasstraße 2, 40213 Düsseldorf, Duitsland", "countrycodes": "de"},
+        {"q": "Andreasstraße 2, 40213 Düsseldorf, Duitsland", "countrycodes": "de"},
+    ]
+
+
+def test_nominatim_vragen():
+    # Adres uit Google Agenda dat Nominatim als vrije tekst niet vindt.
+    vragen, grof = adres.nominatim_vragen("Friedrichstraße 21-7, 60323 Frankfurt am Main-Innenstadt II, Duitsland")
+    assert vragen[-1] == {"street": "Friedrichstraße 21", "postalcode": "60323", "countrycodes": "de"}
+    assert grof == {"postalcode": "60323", "countrycodes": "de"}
+    vragen, grof = adres.nominatim_vragen("Grote Markt 1, 1000 Brussel, België")
+    assert vragen[-1] == {"street": "Grote Markt 1", "postalcode": "1000", "countrycodes": "be"}
+    vragen, grof = adres.nominatim_vragen("Hauptstraße 5, Emmerich am Rhein")
+    assert grof is None and all("q" in v for v in vragen)
+    vragen, _ = adres.nominatim_vragen("Rue de la Loi 16/18, 1000 Bruxelles")
+    assert vragen[-1] == {"street": "Rue de la Loi 16", "postalcode": "1000"}
+
+
+async def test_gestructureerd_en_postcode_als_laatste(bronnen):
+    frankfurt = {"lat": 50.11, "lon": 8.66, "naam": "21, Friedrichstraße, Frankfurt", "land": "de", "bron": "nominatim"}
+    q = "Friedrichstraße 21-7, 60323 Frankfurt am Main-Innenstadt II, Duitsland"
+    bronnen["nominatim"].side_effect = [None, None, frankfurt]
+    assert await adres.zoek_adres(None, q) == frankfurt
+    assert "street" in bronnen["nominatim"].call_args.args[1]
+    # Straat onvindbaar en geen TomTom: dan het midden van de postcode, gemarkeerd als grof.
+    bronnen["nominatim"].reset_mock()
+    bronnen["nominatim"].side_effect = [None, None, None, frankfurt]
+    assert await adres.zoek_adres(None, q) == {**frankfurt, "grof": True}
+    assert bronnen["nominatim"].call_args.args[1] == {"postalcode": "60323", "countrycodes": "de"}
 
 
 async def test_tomtom_als_laatste_met_sleutel(bronnen):
