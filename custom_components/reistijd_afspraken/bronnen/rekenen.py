@@ -281,6 +281,7 @@ def bouw_afspraak(
     verwachting: Iterable[Mapping[str, Any]] | None = None,
     tijdzone: Any = None,
     vanaf_huis: bool | None = None,
+    pauzes: bool = True,
 ) -> dict[str, Any]:
     """Eén afspraak in precies het formaat van het attribuut `afspraken` van nu."""
     start = _als_datetime(kandidaat["start"])
@@ -322,7 +323,7 @@ def bouw_afspraak(
         route.rustig,
     )
     # Lange ritten met de auto of fiets: pauzes meerekenen (OV: de reis zelf bepaalt de tijd).
-    pauze = pauze_extra(minuten + extra + regen) if vervoer != "ov" else 0
+    pauze = pauze_extra(minuten + extra + regen) if vervoer != "ov" and pauzes else 0
     totaal = minuten + extra + regen + pauze
     return {
         "titel": kandidaat["titel"],

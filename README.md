@@ -535,7 +535,8 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
 - **Zonder TomTom-sleutel** weet de integratie buiten Nederland niets over het verkeer; de kaart
   zegt dan *Verkeer: onbekend* in plaats van *Rustig*.
 - **Pauzes**: met de auto en de fiets telt de integratie na elke volle 2 uur onderweg een kwartier
-  pauze mee (niet als je daarna al aankomt); de kaart zegt hoeveel. Lange tijden staan in uren en
+  pauze mee (niet als je daarna al aankomt); de kaart zegt hoeveel. Wil je dat niet, zet dan onder
+  *Meer instellingen* **Pauzes meetellen** uit. Lange tijden staan in uren en
   minuten (*18 u 39 min*, *2 dagen 3 u*). Adressen die vóór 0.9 zijn opgezocht,
 worden één keer opnieuw opgezocht. Teksten van TomTom-meldingen volgen de taal van Home Assistant.
 

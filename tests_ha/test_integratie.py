@@ -29,6 +29,7 @@ OPTIES = {
     "marge": 10,
     "spitstijden": "07:00-09:00, 16:00-18:30",
     "tomtom": True,
+    "pauzes": True,
     "ndw": True,
     "flitsers": True,
     "uitgesloten_titels": "thuis werken, thuiswerken",
@@ -161,6 +162,7 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
     assert res["options"] == {
         "persoon": "person.sander",
         "tomtom": True,
+        "pauzes": True,
         "agendas": ["calendar.prive"],
         "thuis_zone": "zone.home",
         "marge": 10,
@@ -984,3 +986,30 @@ async def test_franse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_
     assert [m["tekst"] for m in res["result"]["meldingen"]] == ["Rijstrook dicht · A31 Metz – Marly"]
     haal.assert_called_once()
     vl.assert_not_called()  # niet door Vlaanderen
+
+
+async def test_pauzes_instelbaar(hass: HomeAssistant, basis):
+    """Pauzes uitgezet: een lange rit wordt meteen zonder kwartier pauze gerekend; weer aan: met."""
+    entry, _, _ = await _installeer(hass)
+    lang = _route(150, 150)
+
+    def eerste():
+        return hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=lang)),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        await hass.services.async_call(DOMAIN, "herberekenen", blocking=True)
+        await hass.async_block_till_done()
+        met = eerste()
+        assert met["pauze_extra"] == 15
+
+        hass.config_entries.async_update_entry(entry, options={**OPTIES, "pauzes": False})
+        await hass.async_block_till_done()
+        zonder = eerste()
+        assert "pauze_extra" not in zonder and zonder["minuten"] == met["minuten"] - 15
+
+        hass.config_entries.async_update_entry(entry, options={**OPTIES, "pauzes": True})
+        await hass.async_block_till_done()
+        assert eerste()["pauze_extra"] == 15

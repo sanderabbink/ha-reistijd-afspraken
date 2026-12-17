@@ -60,6 +60,7 @@ from .const import (
     CONF_NDW,
     CONF_OV,
     CONF_OV_AGENDAS,
+    CONF_PAUZES,
     CONF_PERSOON,
     CONF_SPITSTIJDEN,
     CONF_THUIS,
@@ -650,7 +651,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and vorig.get("vervoer", "auto") == "auto"
                 and (vorig.get("bron") == "TomTom") != bool(sleutel_tt)
             )
-            if not forceer and not andere_bron and rekenen.mag_hergebruiken(vorig, nu):
+            # Pauzes aan- of uitgezet: een lange rit opnieuw rekenen.
+            pauzes_anders = vorig is not None and bool(vorig.get("pauze_extra")) != bool(
+                self._opt(CONF_PAUZES, True) and vorig.get("vervoer") != "ov" and vorig.get("minuten", 0) > 120
+            )
+            if not forceer and not andere_bron and not pauzes_anders and rekenen.mag_hergebruiken(vorig, nu):
                 resultaten.append(vorig)  # type: ignore[arg-type]
                 continue
             nieuw = await self._bereken(
@@ -732,7 +737,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 uit["wind_extra"] = w["extra"]
                 # Met de tegenwind erbij kan de rit over een grens van 2 uur gaan: pauzes opnieuw.
                 oud = int(afspraak.get("pauze_extra", 0))
-                nieuw = rekenen.pauze_extra(afspraak["minuten"] - oud + w["extra"])
+                nieuw = (
+                    rekenen.pauze_extra(afspraak["minuten"] - oud + w["extra"]) if self._opt(CONF_PAUZES, True) else 0
+                )
                 uit.pop("pauze_extra", None)
                 if nieuw:
                     uit["pauze_extra"] = nieuw
@@ -853,6 +860,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             verwachting=verwachting,
             tijdzone=dt_util.get_default_time_zone(),
             vanaf_huis=afstand_km(van, thuis) <= rekenen.DICHT_BIJ_HUIS_KM,
+            pauzes=bool(self._opt(CONF_PAUZES, True)),
         )
         if vervoer == FIETS:
             afspraak = await self._fietsweer(afspraak, route, verwachting)
@@ -1029,6 +1037,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             spitsfactor=self.ritten.spitsfactor if hasattr(self, "ritten") else None,
             tijdzone=dt_util.get_default_time_zone(),
             vanaf_huis=afspraak.get("vanaf_huis"),
+            pauzes=bool(self._opt(CONF_PAUZES, True)),
         )
         if vervoer == FIETS:
             alt = await self._fietsweer(alt, route, await self._weer())
