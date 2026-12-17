@@ -250,7 +250,7 @@ kruisje om te sluiten altijd bereikbaar is.
 
 ```yaml
 type: custom:reistijd-afspraken-card
-entity: sensor.reistijd_volgende_afspraak
+entity: sensor.reistijd_volgende_afspraak  # optional: without it the card finds the sensor itself
 travel_mode: appointment  # appointment = bicycle/transit with such a word in the appointment | car | bicycle | transit
 display: map              # map = map with details; list = only a list, tap for the map in a large popup
 show_list: true           # buttons at the top to switch between appointments (display: map)

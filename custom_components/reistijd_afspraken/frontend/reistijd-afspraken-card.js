@@ -6,7 +6,7 @@
  * TomTom-sleutel niet en gebruikt geen externe routeplanner.
  *
  * Options (YAML, English keys; the old Dutch keys still work):
- *   entity:            sensor with the attribute `afspraken` (required)
+ *   entity:            sensor with the attribute `afspraken` (optional: found automatically)
  *   display:           map (default) | list = only a list; tap an appointment for the map in a popup
  *   travel_mode:       appointment (default: bicycle/transit when the appointment has such a word) | car | bicycle | transit
  *   show_list:         false = no buttons to switch between appointments (display: map)
@@ -163,12 +163,25 @@ class ReistijdAfsprakenCard extends HTMLElement {
     this._kaartSleutel = null;
   }
 
-  static getStubConfig(hass) {
-    // Liefst de sensor van deze integratie, anders een sensor met het attribuut 'afspraken'.
+  // De sensor zonder 'entity' in de configuratie: liefst sensor.reistijd_volgende_afspraak, anders de
+  // sensor van deze integratie, anders een sensor met het attribuut 'afspraken'.
+  static zoekSensor(hass) {
+    const standaard = "sensor.reistijd_volgende_afspraak";
+    if (!hass) return standaard;
+    const isOns = (k) => hass.states[k] && Array.isArray(hass.states[k].attributes.afspraken);
+    if (isOns(standaard)) return standaard;
     const reg = hass.entities || {};
-    const metAfspraken = Object.keys(hass.states).filter((k) => k.startsWith("sensor.") && Array.isArray(hass.states[k].attributes.afspraken));
-    const e = metAfspraken.find((k) => reg[k] && reg[k].platform === DOMEIN) || metAfspraken[0];
-    return { entity: e || "sensor.reistijd_volgende_afspraak" };
+    const metAfspraken = Object.keys(hass.states).filter((k) => k.startsWith("sensor.") && isOns(k));
+    return metAfspraken.find((k) => reg[k] && reg[k].platform === DOMEIN) || metAfspraken[0] || standaard;
+  }
+
+  static getStubConfig(hass) {
+    return { entity: ReistijdAfsprakenCard.zoekSensor(hass) };
+  }
+
+  // De sensor uit de configuratie, of (zonder 'entity') de gevonden sensor.
+  get _entity() {
+    return (this._config && this._config.entity) || ReistijdAfsprakenCard.zoekSensor(this._hass);
   }
 
   static getConfigElement() {
@@ -176,7 +189,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error("Kies een entity (de sensor met het attribuut 'afspraken').");
+    if (!config) throw new Error("Geen configuratie voor de kaart.");
     this._ruweConfig = config;
     this._config = { ...STANDAARD, ...normaliseer(config) };
     // In een browser_mod-popup (hs_route): zelfde indeling als de eigen popup, kaart zo groot als het venster.
@@ -230,12 +243,12 @@ class ReistijdAfsprakenCard extends HTMLElement {
   // ---------- gegevens ----------
 
   _afspraken() {
-    const st = this._hass && this._hass.states[this._config.entity];
+    const st = this._hass && this._hass.states[this._entity];
     return (st && st.attributes.afspraken) || [];
   }
 
   _zonder() {
-    const st = this._hass && this._hass.states[this._config.entity];
+    const st = this._hass && this._hass.states[this._entity];
     return (st && st.attributes.zonder_route) || [];
   }
 
@@ -874,7 +887,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   }
 
   _jij() {
-    const st = this._hass && this._hass.states[this._config.entity];
+    const st = this._hass && this._hass.states[this._entity];
     const p = st && st.attributes.persoon && this._hass.states[st.attributes.persoon];
     const foto = p && p.attributes.entity_picture;
     if (!foto) return null;
@@ -1041,7 +1054,7 @@ const MOBIEL_POPUP = {
   en: [["fullscreen", "Full screen"], ["dialog", "Large window with margin"]],
 };
 const editorSchema = (formaat, taal, weergave) => [
-  { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: DOMEIN } } },
+  { name: "entity", selector: { entity: { domain: "sensor", integration: DOMEIN } } },
   { name: "travel_mode", selector: { select: { mode: "dropdown", options: VERVOER_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   { name: "display", selector: { select: { mode: "dropdown", options: WEERGAVE_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   ...(weergave === "list" ? [] : [{ name: "show_list", selector: { boolean: {} } }]),
