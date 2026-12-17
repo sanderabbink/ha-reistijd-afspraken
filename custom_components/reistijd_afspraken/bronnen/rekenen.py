@@ -325,6 +325,26 @@ def bouw_afspraak(
     }
 
 
+def nu_vertrekken(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> dict[str, Any] | None:
+    """De afspraak waarvoor je nu weg moet: vertrektijd voorbij, afspraak nog niet begonnen."""
+    for a in afspraken:
+        start, vertrek = _als_datetime(a.get("start")), _als_datetime(a.get("vertrek"))
+        if start is not None and vertrek is not None and vertrek <= nu < start:
+            return dict(a)
+    return None
+
+
+def volgend_omslagpunt(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> datetime | None:
+    """Eerstvolgende vertrek- of begintijd na nu: dan kan 'nu vertrekken' veranderen."""
+    tijden = [
+        t
+        for a in afspraken
+        for t in (_als_datetime(a.get("vertrek")), _als_datetime(a.get("start")))
+        if t is not None and t > nu
+    ]
+    return min(tijden, default=None)
+
+
 def volgende(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> dict[str, Any] | None:
     """De eerstvolgende afspraak die nog niet begonnen is."""
     for a in afspraken:

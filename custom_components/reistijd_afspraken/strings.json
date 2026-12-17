@@ -211,6 +211,11 @@
           }
         }
       }
+    },
+    "binary_sensor": {
+      "tijd_om_te_vertrekken": {
+        "name": "Time to leave"
+      }
     }
   },
   "services": {

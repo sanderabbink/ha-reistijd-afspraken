@@ -53,6 +53,7 @@ RIT_VENSTER_MIN = 30
 RITTEN_BEWAREN = 50
 
 EVENT_RIT_GELOGD = f"{DOMAIN}_rit_gelogd"
+EVENT_VERTREKKEN = f"{DOMAIN}_vertrekken"  # op de vertrektijd, eenmaal per afspraak
 SERVICE_HERBEREKENEN = "herberekenen"
 
 KAART_URL = f"/{DOMAIN}/reistijd-afspraken-card.js"

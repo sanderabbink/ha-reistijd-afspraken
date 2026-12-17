@@ -279,12 +279,15 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 |---|---|
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
 | `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer. |
+| `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
 - De agenda wordt **elke minuut** gelezen (lokaal, zonder TomTom). Een nieuwe of verplaatste afspraak
   staat dan meteen in de kaart als *nieuw, route volgt zo*; een verwijderde verdwijnt meteen. De route
   zelf volgt bij de gewone ronde (standaard elke 10 minuten), of meteen met *Route berekenen*.
 - Actie **`reistijd_afspraken.herberekenen`**: alles meteen opnieuw uitrekenen.
+- Event **`reistijd_afspraken_vertrekken`** op de vertrektijd, eenmaal per afspraak (niet opnieuw na
+  een herstart), met dezelfde velden als de binary sensor plus `persoon`.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
 
 <details>
@@ -333,8 +336,9 @@ actions:
 ```yaml
 alias: Reistijd – nu vertrekken
 triggers:
-  - trigger: time
-    at: sensor.reistijd_vertrek
+  - trigger: state
+    entity_id: binary_sensor.reistijd_tijd_om_te_vertrekken
+    to: "on"
 conditions:
   # Alleen als je thuis bent (vervang door je eigen persoon).
   - condition: state
@@ -345,11 +349,11 @@ actions:
     data:
       title: "Tijd om te gaan"
       message: >-
-        {{ state_attr('sensor.reistijd_vertrek', 'titel') }} om
-        {{ as_timestamp(state_attr('sensor.reistijd_vertrek', 'start')) | timestamp_custom('%H:%M') }}
-        ({{ 'pak de fiets' if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'fiets'
-            else 'met ' ~ state_attr('sensor.reistijd_vertrek', 'route') if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'ov'
-            else 'via ' ~ state_attr('sensor.reistijd_vertrek', 'route') }}).
+        {{ state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'titel') }} om
+        {{ as_timestamp(state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'start')) | timestamp_custom('%H:%M') }}
+        ({{ 'pak de fiets' if state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'vervoer') == 'fiets'
+            else 'met ' ~ state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'route') if state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'vervoer') == 'ov'
+            else 'via ' ~ state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'route') }}).
 ```
 </details>
 

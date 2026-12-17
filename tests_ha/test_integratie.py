@@ -6,10 +6,14 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, ServiceResponse, SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
 
 from custom_components.reistijd_afspraken.bronnen.tomtom import Route, TomTomSleutelFout
-from custom_components.reistijd_afspraken.const import DOMAIN, EVENT_RIT_GELOGD
+from custom_components.reistijd_afspraken.const import DOMAIN, EVENT_RIT_GELOGD, EVENT_VERTREKKEN
 
 SLEUTEL = "GEHEIM-TOMTOM-SLEUTEL-123456"
 THUIS = (52.0907, 5.1214)
@@ -610,3 +614,40 @@ async def test_tomtom_tijdelijk_uit(hass: HomeAssistant, basis):
         await hass.async_block_till_done()
     tt_aan.assert_called()
     assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["bron"] == "TomTom"
+
+
+async def test_tijd_om_te_vertrekken(hass: HomeAssistant, basis, freezer):
+    """Binary sensor aan van vertrek tot begin; event eenmaal op de vertrektijd."""
+    entry, _, _ = await _installeer(hass)
+    events = async_capture_events(hass, EVENT_VERTREKKEN)
+    bs = "binary_sensor.reistijd_tijd_om_te_vertrekken"
+    assert hass.states.get(bs).state == "off"
+    vertrek = dt_util.parse_datetime(hass.states.get("sensor.reistijd_vertrek").state)
+
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        freezer.move_to(vertrek + timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        st = hass.states.get(bs)
+        assert st.state == "on" and st.attributes["titel"] == "Kerstdiner"
+        assert len(events) == 1
+        assert events[0].data["titel"] == "Kerstdiner" and events[0].data["persoon"] == "person.sander"
+
+        # Nog een ronde rekenen: geen tweede melding.
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        assert len(events) == 1 and hass.states.get(bs).state == "on"
+
+        freezer.move_to(basis["start"] + timedelta(seconds=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert hass.states.get(bs).state == "off"
+
+        # Herstart tijdens het vertrekvenster: aan, maar geen nieuwe melding.
+        freezer.move_to(vertrek + timedelta(minutes=1))
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass.states.get(bs).state == "on" and len(events) == 1

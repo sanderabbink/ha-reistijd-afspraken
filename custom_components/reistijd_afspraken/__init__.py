@@ -20,7 +20,7 @@ from .coordinator import OpenData, ReistijdCoordinator
 from .ritten_volger import RittenVolger
 from .websocket_api import registreer_websocket
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type ReistijdConfigEntry = ConfigEntry[ReistijdCoordinator]
