@@ -23,7 +23,21 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .bronnen import autobahn, drukte, fietsweer, meldingen, ndw, osm, osrm, pdok, rekenen, tomtom, transitous, valhalla
+from .bronnen import (
+    autobahn,
+    drukte,
+    fietsweer,
+    meldingen,
+    ndw,
+    osm,
+    osrm,
+    pdok,
+    rekenen,
+    tomtom,
+    transitous,
+    valhalla,
+    vlaanderen,
+)
 from .bronnen.adres import taalcode
 from .bronnen.adres import zoek_adres as adres_zoeken
 from .bronnen.geo import afstand_km
@@ -112,6 +126,8 @@ class OpenData:
         self._reistijden_tijd = 0.0
         self._entries: dict[str, ReistijdCoordinator] = {}
         self._autobahn: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._vlaanderen: tuple[float, list[dict[str, Any]]] = (-1e9, [])
+        self._vlaanderen_slot = asyncio.Lock()
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -138,6 +154,20 @@ class OpenData:
         uit = [m for w in wegen for m in self._autobahn[w][1]]
         _LOGGER.debug("Autobahn: %d meldingen opgehaald voor %s", len(uit), ", ".join(wegen))
         return uit
+
+    async def vlaamse_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Meldingen van het Verkeerscentrum Vlaanderen, als de route door Vlaanderen gaat (hooguit eens per 5 min)."""
+        if not vlaanderen.route_door_vlaanderen(route.punten):
+            return []
+        # Eén ophaalronde tegelijk: twee kaarten tegelijk open halen de feed (± 1 MB) maar één keer.
+        async with self._vlaanderen_slot:
+            if time.monotonic() - self._vlaanderen[0] > AUTOBAHN_MAX_LEEFTIJD:
+                ruw = await vlaanderen.haal(async_get_clientsession(self.hass))
+                if ruw is not None:
+                    lijst = await self.hass.async_add_executor_job(vlaanderen.lees, ruw)
+                    self._vlaanderen = (time.monotonic(), lijst)
+                    _LOGGER.debug("Verkeerscentrum: %d meldingen opgehaald", len(lijst))
+        return self._vlaanderen[1]
 
     @property
     def ndw_nodig(self) -> bool:
@@ -911,6 +941,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for bron, haal in (
             ("TomTom", lambda: self._tomtom_meldingen(k, route.punten)),
             ("Autobahn", lambda: self.opendata.autobahn_meldingen(route)),
+            ("Verkeerscentrum", lambda: self.opendata.vlaamse_meldingen(route)),
         ):
             try:
                 alle += await haal()

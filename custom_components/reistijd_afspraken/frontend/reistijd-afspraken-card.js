@@ -727,7 +727,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       ${!this._inPopup && flits.length ? this._rij("mdi:cctv", KLEUR[1], "Flitsers onderweg", `${flits.length}`,
         flits.filter((f) => f.max).slice(0, 4).map((f) => (f.soort === "traject" ? "trajectcontrole " : "") + f.max + " km/u").join(" · ")) : ""}
       ${!fiets && chips.length ? `<div class="wegen">${chips.map((w) => `<span class="weg"${wegDrukte[w] ? ` style="background:${KLEUR[wegDrukte[w]]}40;box-shadow:inset 0 0 0 1px ${KLEUR[wegDrukte[w]]}"` : ""}>${esc(w)}</span>`).join("")}</div>` : ""}
-      <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${modus === "fiets" && (a.bron || "TomTom") === "TomTom" ? " (fiets)" : ""}${ov ? " · OpenStreetMap" : ""}${a.ndw_km || meld.some((m) => m.bron !== "TomTom") ? " · NDW" : ""}</div>`;
+      <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${modus === "fiets" && (a.bron || "TomTom") === "TomTom" ? " (fiets)" : ""}${ov ? " · OpenStreetMap" : ""}${this._bronnen(a, meld)}</div>`;
     info.querySelectorAll(".wissel button").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.v === this._modusNu) return;
       this._vervoer = b.dataset.v;
@@ -831,6 +831,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
   }
 
   // Kaart weg, met zijn ResizeObserver (anders blijft die een verwijderde kaart aanroepen).
+  // Open bronnen van de meldingen onder de kaart: " · NDW · Verkeerscentrum".
+  _bronnen(a, meld) {
+    const namen = new Set(meld.map((m) => m.bron === "Melvin" ? "NDW" : m.bron).filter((b) => b && b !== "TomTom"));
+    if (a.ndw_km) namen.add("NDW");
+    return [...namen].map((n) => " · " + esc(n)).join("");
+  }
+
   _verwijderKaart() {
     if (this._kijker) { this._kijker.disconnect(); this._kijker = null; }
     if (this._kaart) { this._kaart.remove(); this._kaart = null; }

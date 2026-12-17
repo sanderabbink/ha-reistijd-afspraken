@@ -523,6 +523,10 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   [Autobahn-dienst](https://verkehr.autobahn.de) (zonder sleutel) staan op de kaart, net als de
   NDW-meldingen: alleen op jouw route, in jouw rijrichting, en een file van nu alleen voor een rit
   binnen 2 uur. Een file noemt zijn vertraging, maar telt niet mee in de rijtijd.
+- **Vlaanderen en Brussel**: files (met lengte), ongevallen, wegwerkzaamheden en afsluitingen van
+  het [Verkeerscentrum Vlaanderen](https://www.verkeerscentrum.be) (open data, zonder sleutel)
+  staan op dezelfde manier op de kaart, op snelwegen en een deel van de gewestwegen. Wallonië deelt
+  zijn meldingen alleen met een account; daar zie je alleen die van TomTom.
 - **Zonder TomTom-sleutel** weet de integratie buiten Nederland niets over het verkeer; de kaart
   zegt dan *Verkeer: onbekend* in plaats van *Rustig*.
 - **Pauzes**: met de auto en de fiets telt de integratie na elke volle 2 uur onderweg een kwartier
@@ -537,6 +541,8 @@ worden één keer opnieuw opgezocht. Teksten van TomTom-meldingen volgen de taal
 - Naar TomTom (alleen met sleutel) of anders Valhalla gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
 - Loopt een autoroute over een Duitse snelweg, dan vraagt de kaart de meldingen van die snelweg op
   bij de Autobahn-dienst: alleen het wegnummer, geen punten van je route.
+- Loopt een route door Vlaanderen, dan haalt de kaart de hele Vlaamse meldingenlijst op bij het
+  Verkeerscentrum en kiest er zelf uit. Er gaat niets van je route of afspraken naartoe.
 - Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
   naar TomTom Search. Alleen het adres, geen titel.
 - Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), bij ritten langer dan 150 km naar
