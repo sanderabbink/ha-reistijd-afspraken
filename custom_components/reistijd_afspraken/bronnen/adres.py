@@ -117,6 +117,23 @@ def plaats_klopt(adres: str, treffer: dict[str, Any]) -> bool:
     return any(re.search(rf"(?<![a-z]){re.escape(_plat(p))}(?![a-z])", plat) for p in plaatsen)
 
 
+_KLEINE_WOORDEN = {"van", "de", "den", "der", "het", "aan", "op", "bij", "ter", "ten", "in", "en", "the"}
+
+
+def naam_klopt(adres: str, treffer: dict[str, Any]) -> bool:
+    """Lijkt de naam van de PDOK-treffer (straat of plaats, vóór de eerste komma) op het adres?
+
+    PDOK zoekt vaag: 'Hart van Holland' geeft 'Hoek van Holland'. Elk betekenisvol woord van de
+    treffer moet in het adres staan; een afkorting telt mee ('Burg.' voor 'Burgemeester')."""
+    naam = _plat(str(treffer.get("naam") or "").split(",")[0])
+    woorden = [w for w in re.findall(r"[a-z]{3,}", naam) if w not in _KLEINE_WOORDEN]
+    if not woorden:
+        return True
+    plat = _plat(adres)
+    eigen = re.findall(r"[a-z]{3,}", plat)
+    return all(w in plat or any(w.startswith(e) for e in eigen) for w in woorden)
+
+
 def lees_nominatim(data: Any) -> dict[str, Any] | None:
     if not isinstance(data, list) or not data or not isinstance(data[0], dict):
         return None
@@ -263,16 +280,30 @@ async def zoek_adres(
     if buitenland(schoon):
         return await zoek_wereld(sessie, schoon, tomtom_sleutel=tomtom_sleutel, taal=taal)
     treffer = await pdok.zoek_adres(sessie, schoon)
-    if treffer is not None and plaats_klopt(schoon, treffer):
+    naam_goed = treffer is not None and naam_klopt(schoon, treffer)
+    if naam_goed and plaats_klopt(schoon, treffer):  # type: ignore[arg-type]
         return treffer
+    # Een treffer met een andere naam (vaag gevonden) is geen kandidaat meer.
+    twijfel = treffer if naam_goed else None
     try:
         elders = await zoek_wereld(sessie, schoon, tomtom_sleutel=tomtom_sleutel, taal=taal)
     except AdresFout:
-        if treffer is None:
+        if twijfel is None:
             raise
-        return treffer
-    if elders is None:
-        return treffer
-    if treffer is None or elders.get("land") not in ("", "nl"):
+        return twijfel
+    if elders is not None:
+        # Alleen de plaats twijfelachtig ('Den Haag' heet in PDOK 's-Gravenhage) en de wereld zegt
+        # ook Nederland: PDOK is dan preciezer.
+        if twijfel is not None and elders.get("land") in ("", "nl"):
+            return twijfel
         return elders
-    return treffer
+    if twijfel is not None:
+        return twijfel
+    # Naam vooraan (zaal, bedrijf) die PDOK niet kent: zoek op de rest, bijv. de straat of plaats.
+    stukken = delen(schoon)
+    if treffer is not None and len(stukken) > 1:
+        rest = ", ".join(stukken[1:])
+        tweede = await pdok.zoek_adres(sessie, rest)
+        if tweede is not None and naam_klopt(rest, tweede) and plaats_klopt(rest, tweede):
+            return {**tweede, "grof": True}
+    return None

@@ -313,6 +313,8 @@ def bouw_afspraak(
         "van": {"lat": round(van[0], 5), "lon": round(van[1], 5)},
         "naar": {"lat": round(float(naar["lat"]), 5), "lon": round(float(naar["lon"]), 5)},
         "adres": naar.get("naam", ""),
+        # Alleen ongeveer gevonden (bijv. alleen de postcode of de plaats): dan zegt de kaart dat.
+        **({"adres_grof": True} if naar.get("grof") else {}),
         "straten": list(route.wegen),
         "aankomst": aankomst.isoformat(),
         "vertrek": (aankomst - timedelta(minutes=totaal)).isoformat(),

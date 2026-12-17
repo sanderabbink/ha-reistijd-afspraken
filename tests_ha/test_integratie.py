@@ -63,7 +63,7 @@ async def basis(hass: HomeAssistant, freezer):
             "calendar.prive": {"events": [
                 {"summary": "Kerstdiner", "start": start.isoformat(), "end": start.isoformat(),
                  "location": "Tellegenlaan 3, 6814 BT Arnhem, Nederland"},
-                {"summary": "Thuiswerken", "start": start.isoformat(), "end": start.isoformat(), "location": "Thuis"},
+                {"summary": "Thuiswerken", "start": start.isoformat(), "end": start.isoformat(), "location": "Tellegenlaan 3, Arnhem"},
             ]},
         }
 

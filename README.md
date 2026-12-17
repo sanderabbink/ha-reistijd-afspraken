@@ -480,6 +480,14 @@ er een beetje op lijkt. Daarom:
   slaat de integratie PDOK over.
 - Ligt de plaats die PDOK vond niet in het adres, dan zoekt ze ook wereldwijd. Ligt die treffer
   buiten Nederland, dan wint hij.
+- PDOK zoekt ook in Nederland vaag: *Hart van Holland* geeft *Hoek van Holland*. Staat de straat of
+  plaats die PDOK vond niet in het adres, dan telt die treffer niet en zoekt de integratie via
+  Nominatim (die kent ook zalen en bedrijven). Vindt niemand iets, dan zoekt ze op de rest van het
+  adres (de naam vooraan weggelaten) of meldt ze *adres niet gevonden*: liever dat dan een
+  verkeerde plek.
+- De kaart toont onder de locatie uit je agenda welke plek gevonden is (*Gevonden: …*), in oranje
+  met *alleen ongeveer* als alleen de plaats of postcode gevonden is. Een foute plek zie je zo
+  meteen. In de sensor staat hij als `adres` (en `adres_grof`).
 - Wereldwijd zoeken gaat via **Nominatim** (OpenStreetMap, zonder sleutel, hooguit één vraag per
   seconde) en daarna **TomTom Search** als je een sleutel hebt. Staat de Search API niet aan voor
   je sleutel, dan wordt TomTom overgeslagen.

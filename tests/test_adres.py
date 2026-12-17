@@ -149,10 +149,45 @@ async def test_niets_bereikbaar_is_fout_en_geen_niet_gevonden(bronnen):
     bronnen["nominatim"].side_effect = TimeoutError
     with pytest.raises(adres.AdresFout):
         await adres.zoek_adres(None, "Königsallee 1, 40212 Düsseldorf, Duitsland")
-    # Wel een (twijfelachtige) PDOK-treffer: die gebruiken we dan.
+    # Wel een PDOK-treffer met de goede naam maar twijfel over de plaats: die gebruiken we dan.
     bronnen["pdok"].return_value = UTRECHT
-    assert await adres.zoek_adres(None, "Hauptstraße 5, Emmerich am Rhein") == UTRECHT
+    assert await adres.zoek_adres(None, "Emmerich Kálmánlaan 5, Utreg") == UTRECHT
     # Wel bereikbaar maar niets gevonden: None (wordt onthouden als 'niet gevonden').
     bronnen["nominatim"].side_effect = None
     bronnen["pdok"].return_value = None
     assert await adres.zoek_adres(None, "Königsallee 1, 40212 Düsseldorf, Duitsland") is None
+
+
+HOEK = {"lat": 51.98, "lon": 4.13, "naam": "Hoek van Holland, Rotterdam, Zuid-Holland",
+        "plaatsen": ["Hoek van Holland", "Rotterdam"]}
+NIJKERK_OSM = {"lat": 52.22, "lon": 5.49, "naam": "Hart van Holland, 4, Berencamperweg, Nijkerk", "land": "nl",
+               "bron": "nominatim"}
+
+
+def test_naam_klopt():
+    assert not adres.naam_klopt("Hart van Holland, Nijkerk", HOEK)
+    assert adres.naam_klopt("Zijpendaalseweg 24, Arnhem", ARNHEM)
+    assert adres.naam_klopt("Burg. de Withstraat 3, Arnhem", {"naam": "Burgemeester de Withstraat 3, Arnhem"})
+    assert adres.naam_klopt("Spui 70, Den Haag", {"naam": "Spui 70, 's-Gravenhage"})
+
+
+async def test_vage_pdok_treffer_verliest_van_nominatim(bronnen):
+    # PDOK: 'Hart van Holland' → 'Hoek van Holland'. Nominatim vindt de zaal in Nijkerk, ook in NL.
+    bronnen["pdok"].return_value = HOEK
+    bronnen["nominatim"].return_value = NIJKERK_OSM
+    assert await adres.zoek_adres(None, "Hart van Holland, Nijkerk") == NIJKERK_OSM
+    assert await adres.zoek_adres(None, "Hart van Holland") == NIJKERK_OSM
+
+
+async def test_vage_treffer_en_niets_elders_zoekt_op_de_rest(bronnen):
+    nijkerk = {"lat": 52.22, "lon": 5.48, "naam": "Nijkerk, Nijkerk, Gelderland", "plaatsen": ["Nijkerk", "Nijkerk"]}
+    bronnen["pdok"].side_effect = [HOEK, nijkerk]
+    assert await adres.zoek_adres(None, "Hart van Holland, Nijkerk") == {**nijkerk, "grof": True}
+    # Zonder rest: liever 'niet gevonden' dan een verkeerde plek.
+    bronnen["pdok"].side_effect = None
+    bronnen["pdok"].return_value = HOEK
+    assert await adres.zoek_adres(None, "Hart van Holland") is None
+    # Wereld onbereikbaar: fout (later opnieuw), niet de vage treffer onthouden.
+    bronnen["nominatim"].side_effect = TimeoutError
+    with pytest.raises(adres.AdresFout):
+        await adres.zoek_adres(None, "Hart van Holland")

@@ -356,6 +356,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .label { font-size: 12px; color: var(--secondary-text-color); }
         .waarde { font-size: 16px; color: var(--primary-text-color); }
         .sub { font-size: 12px; color: var(--secondary-text-color); }
+        .gevonden { margin-top: 2px; display: flex; align-items: center; gap: 4px; }
+        .gevonden ha-icon { --mdc-icon-size: 14px; flex: none; }
         .wegen { display: flex; flex-wrap: wrap; gap: 6px; }
         .weg { padding: 3px 10px; border-radius: 999px; background: rgba(127,127,127,.15); font-size: 14px; font-weight: 500; }
         .leeg { padding: 24px; color: var(--secondary-text-color); }
@@ -530,6 +532,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
       .reistijd-popup .kop button:hover { background: rgba(127,127,127,.15); }
       .reistijd-popup .titel { font-size: 22px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .reistijd-popup .sub { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .reistijd-popup .gevonden { margin-top: 2px; display: flex; align-items: center; gap: 4px; }
+      .reistijd-popup .gevonden ha-icon { --mdc-icon-size: 16px; flex: none; }
       .reistijd-popup .inhoud { overflow: auto; flex: 1; padding: 4px 24px 24px;
         --ha-card-background: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0; }
       @media ${MOBIEL} {
@@ -703,7 +707,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
       <div class="kopregel"><div style="min-width:0">
         <div class="datum">${dag(a.start)} · ${hm(a.start)}</div>
         <div class="waarde" style="font-size:18px;font-weight:500;line-height:1.2;margin-top:4px">${esc(a.titel)}</div>
-        <div class="sub" style="margin-top:3px">${esc(a.adres || a.locatie)}</div></div>${wissel}</div>
+        <div class="sub" style="margin-top:3px">${esc(a.locatie || a.adres)}</div>
+        ${a.adres && a.adres !== a.locatie ? `<div class="sub gevonden"${a.adres_grof ? ` style="color:${KLEUR[2]}"` : ""}><ha-icon icon="mdi:map-marker-check-outline"></ha-icon>Gevonden: ${esc(a.adres)}${a.adres_grof ? " · alleen ongeveer" : ""}</div>` : ""}</div>${wissel}</div>
       ${fout ? this._rij("mdi:alert-circle-outline", KLEUR[2], "Let op", esc(fout), "hieronder de route van de afspraak zelf") : ""}
       ${this._rij(VERVOER[modus] ? VERVOER[modus].klok : "mdi:car-clock", kv, "Vertrek", hm(a.vertrek), tot + (a.vanaf_huis ? "" : " · vanaf je huidige plek"))}
       ${rijden}
