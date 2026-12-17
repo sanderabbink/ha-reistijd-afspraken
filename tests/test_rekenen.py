@@ -214,3 +214,20 @@ def test_spits_geschat_zonder_tomtom():
     # Buiten de spits: gewoon de rustige rijtijd.
     a = rekenen.bouw_afspraak({**k, "start": "2026-12-15T13:00:00+01:00"}, route, **kw)
     assert "verkeer_geschat" not in a and a["minuten"] == 40
+
+
+def test_hele_dag_afspraken():
+    from datetime import time
+
+    nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
+    agenda = {"calendar.x": {"events": [
+        {"summary": "Beurs", "start": "2026-12-16", "end": "2026-12-17", "location": "Jaarbeurs, Utrecht"},
+        {"summary": "Vandaag", "start": "2026-12-14", "end": "2026-12-15", "location": "Arnhem"},
+        {"summary": "Zonder plek", "start": "2026-12-16", "end": "2026-12-17"},
+    ]}}
+    assert rekenen.kandidaten(agenda, nu, []) == []  # standaard overgeslagen
+    (k,) = rekenen.kandidaten(agenda, nu, [], hele_dag=time(9, 0))  # 'Vandaag' 09:00 is al voorbij
+    assert k["titel"] == "Beurs" and k["hele_dag"] is True
+    assert datetime.fromisoformat(k["start"]) == datetime(2026, 12, 16, 9, 0, tzinfo=TZ)
+    assert rekenen.tijd_uit_tekst("09:30:00") == time(9, 30)
+    assert rekenen.tijd_uit_tekst("") is None and rekenen.tijd_uit_tekst("geen") is None

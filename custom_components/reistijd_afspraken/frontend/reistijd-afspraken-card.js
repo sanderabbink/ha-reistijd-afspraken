@@ -505,7 +505,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       const weg = !alt ? "…" : over < 0 ? "had al weg gemoeten" : over < 90 ? `weg over ${Math.round(over)} min` : `weg om ${hm(toon.vertrek)}`;
       return `<button class="item" data-i="${r.i}">
         <div class="bol" style="background:${kl}26"><ha-icon icon="${VERVOER[m] ? VERVOER[m].klok : "mdi:car-clock"}" style="color:${kl}"></ha-icon></div>
-        <div class="tekst"><div class="titel">${esc(a.titel)}</div><div class="sub">${dag(a.start)} ${hm(a.start)}${a.adres || a.locatie ? " · " + esc(a.adres || a.locatie) : ""}</div></div>
+        <div class="tekst"><div class="titel">${esc(a.titel)}</div><div class="sub">${dag(a.start)} ${a.hele_dag ? "hele dag" : hm(a.start)}${a.adres || a.locatie ? " · " + esc(a.adres || a.locatie) : ""}</div></div>
         <div class="rechts"><div class="min">${alt ? duur(toon.minuten) : "…"}</div><div class="sub" style="color:${alt && over < 60 ? kl : ""}">${weg}</div></div>
         <ha-icon class="pijl" icon="mdi:chevron-right"></ha-icon></button>`;
     }).join("")}</div>`;
@@ -705,7 +705,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const chips = (groot.length ? groot : wegen.slice(0, 5));
     info.innerHTML = `
       <div class="kopregel"><div style="min-width:0">
-        <div class="datum">${dag(a.start)} · ${hm(a.start)}</div>
+        <div class="datum">${dag(a.start)} · ${a.hele_dag ? `hele dag, uitgegaan van ${hm(a.start)}` : hm(a.start)}</div>
         <div class="waarde" style="font-size:18px;font-weight:500;line-height:1.2;margin-top:4px">${esc(a.titel)}</div>
         <div class="sub" style="margin-top:3px">${esc(a.locatie || a.adres)}</div>
         ${a.adres && a.adres !== a.locatie ? `<div class="sub gevonden"${a.adres_grof ? ` style="color:${KLEUR[2]}"` : ""}><ha-icon icon="mdi:map-marker-check-outline"></ha-icon>Gevonden: ${esc(a.adres)}${a.adres_grof ? " · alleen ongeveer" : ""}</div>` : ""}</div>${wissel}</div>

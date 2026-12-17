@@ -205,6 +205,12 @@ Staat een afspraak er helemaal niet in? Dan heeft hij geen begintijd (hele dag),
 niet in het veld *Locatie*, is de agenda niet gekozen bij de integratie, of ligt hij verder dan
 31 dagen vooruit (instelbaar).
 
+Hele-dag-afspraken (een beurs, een dagje uit) slaat de integratie standaard over. Vul onder
+*Configureren → Meer instellingen* bij **Hele-dag-afspraken meenemen vanaf** een tijd in,
+bijvoorbeeld 09:00: dan rekent ze alsof de afspraak dan begint. De kaart zegt dan *hele dag,
+uitgegaan van 09:00*, en de afspraak heeft het attribuut `hele_dag`. Een afspraak van meer
+dagen telt alleen op de eerste dag.
+
 ### Hoogte en opties
 
 De hoogte van de kaart kan op drie manieren:

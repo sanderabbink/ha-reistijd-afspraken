@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from .tomtom import Route, grote_wegen
@@ -141,6 +141,14 @@ def is_fiets(tekst: str, woorden: Iterable[str]) -> bool:
     return False
 
 
+def tijd_uit_tekst(tekst: Any) -> time | None:
+    """'09:00' of '09:00:00' → time; leeg of onleesbaar → None."""
+    try:
+        return time.fromisoformat(str(tekst).strip()) if tekst else None
+    except ValueError:
+        return None
+
+
 def kandidaten(
     agenda: Mapping[str, Mapping[str, Any]],
     nu: datetime,
@@ -149,9 +157,11 @@ def kandidaten(
     fiets_woorden: Iterable[str] = (),
     met_uitgesloten: bool = False,
     ov_woorden: Iterable[str] = (),
+    hele_dag: time | None = None,
 ) -> list[dict[str, Any]]:
     """Afspraken met een tijd en een locatie, in de toekomst, zonder dubbele (titel+start).
-    Met een OV- of fietswoord in de titel of omschrijving gaat de afspraak met het OV of de fiets."""
+    Met een OV- of fietswoord in de titel of omschrijving gaat de afspraak met het OV of de fiets.
+    Een hele-dag-afspraak telt alleen mee met `hele_dag`: dan begint hij op die tijd."""
     weg = {t.strip().lower() for t in uitgesloten if t.strip()}
     fiets_woorden = list(fiets_woorden)
     ov_woorden = list(ov_woorden)
@@ -163,6 +173,13 @@ def kandidaten(
             titel = str(e.get("summary") or "Afspraak").strip()
             start = str(e.get("start") or "")
             uitgesloten = titel.lower() in weg
+            is_hele_dag = bool(start) and "T" not in start
+            if is_hele_dag and hele_dag is not None:
+                try:
+                    dag = datetime.fromisoformat(start[:10]).date()
+                except ValueError:
+                    continue
+                start = datetime.combine(dag, hele_dag, tzinfo=nu.tzinfo).isoformat()
             if not loc or "T" not in start or (uitgesloten and not met_uitgesloten):
                 continue
             begin = _als_datetime(start)
@@ -177,6 +194,8 @@ def kandidaten(
             k: dict[str, Any] = {"titel": titel, "start": start, "locatie": loc, "vervoer": vervoer}
             if uitgesloten:
                 k["uitgesloten"] = True
+            if is_hele_dag:
+                k["hele_dag"] = True
             lijst.append(k)
     lijst.sort(key=lambda x: _als_datetime(x["start"]) or nu)
     return lijst if maximum is None else lijst[:maximum]

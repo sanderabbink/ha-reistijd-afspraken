@@ -27,6 +27,7 @@ from .const import (
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
+    CONF_HELE_DAG,
     CONF_INTERVAL,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
@@ -102,6 +103,7 @@ BLOKKEN = {
         CONF_NDW,
         CONF_FLITSERS,
         CONF_UITSLUITEN,
+        CONF_HELE_DAG,
         CONF_FIETS,
         CONF_FIETSTYPE,
         CONF_OV,
@@ -163,6 +165,7 @@ def _instellingen_schema(
         vol.Required(
             CONF_UITSLUITEN, default=huidig.get(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)
         ): selector.TextSelector(),
+        vol.Optional(CONF_HELE_DAG, description=voorstel(CONF_HELE_DAG)): selector.TimeSelector(),
         vol.Required(CONF_FIETS, default=huidig.get(CONF_FIETS, STANDAARD_FIETS)): selector.TextSelector(),
         vol.Required(CONF_FIETSTYPE, default=huidig.get(CONF_FIETSTYPE, STANDAARD_FIETSTYPE)): selector.SelectSelector(
             selector.SelectSelectorConfig(

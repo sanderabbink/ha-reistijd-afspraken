@@ -36,6 +36,7 @@ from .const import (
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
+    CONF_HELE_DAG,
     CONF_INTERVAL,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
@@ -478,6 +479,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             str(self._opt(CONF_FIETS, STANDAARD_FIETS)).split(","),
             met_uitgesloten=True,
             ov_woorden=str(self._opt(CONF_OV, STANDAARD_OV)).split(","),
+            hele_dag=rekenen.tijd_uit_tekst(self._opt(CONF_HELE_DAG, "")),
         )
 
     async def async_kijk_agenda(self, _nu: datetime | None = None) -> None:
@@ -571,6 +573,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             nieuw = await self._bereken(
                 sessie, sleutel_tt, k, nu, thuis, herkomst, marge, vensters, factor, verwachting, handmatig=hand
             )
+            if nieuw is not None and k.get("hele_dag"):
+                nieuw["hele_dag"] = True  # starttijd aangenomen; de kaart zegt dat
             if nieuw is not None:
                 resultaten.append(nieuw)
             elif vorig is not None:
