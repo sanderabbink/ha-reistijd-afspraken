@@ -1,0 +1,130 @@
+from unittest.mock import AsyncMock
+
+import pytest
+from bronnen import adres, pdok
+
+ARNHEM = {"lat": 51.98, "lon": 5.90, "naam": "Zijpendaalseweg 24A, 6814CL Arnhem", "plaatsen": ["Arnhem", "Arnhem"]}
+SLUIS = {"lat": 51.3, "lon": 3.4, "naam": "1 Novemberstraat, Sluis", "plaatsen": ["Sluis", "Sluis"]}
+UTRECHT = {"lat": 52.0, "lon": 5.1, "naam": "Emmerich Kálmánlaan 5, Utrecht", "plaatsen": ["Utrecht", "Utrecht"]}
+DUSSELDORF = {"lat": 51.22, "lon": 6.77, "naam": "Königsallee 1, Düsseldorf", "land": "de", "bron": "nominatim"}
+ARNHEM_OSM = {"lat": 51.9876, "lon": 5.9024, "naam": "24, Zijpendaalseweg, Arnhem", "land": "nl", "bron": "nominatim"}
+
+
+def test_buitenland():
+    assert adres.buitenland("Königsallee 1, 40212 Düsseldorf, Deutschland")
+    assert adres.buitenland("Grote Markt 1, 1000 Brussel, België")
+    assert adres.buitenland("Andreasstraße 2, 40213 Düsseldorf")  # Duitse postcode
+    assert adres.buitenland("10 Downing St, London, United Kingdom")
+    assert not adres.buitenland("Zijpendaalseweg 24, 6814 CL Arnhem, Nederland")
+    assert not adres.buitenland("Stationsplein 1, Arnhem")
+    assert not adres.buitenland("Hauptstraße 5, Emmerich am Rhein")  # kan PDOK niet aan zien
+    assert not adres.buitenland("Postbus 12345, 6800 AB Arnhem")  # Nederlandse postcode ernaast
+
+
+def test_plaats_klopt():
+    assert adres.plaats_klopt("Stationsplein 1, Arnhem", ARNHEM)
+    assert adres.plaats_klopt("zijpendaalseweg 24 ARNHEM", ARNHEM)
+    assert not adres.plaats_klopt("Hauptstraße 5, Emmerich am Rhein", UTRECHT)
+    assert not adres.plaats_klopt("Arnhemseweg 5, Apeldoorn", {**ARNHEM, "plaatsen": ["Arnhem-Zuid"]})
+    assert adres.plaats_klopt("Iets zonder plaats", {"lat": 1, "lon": 2, "naam": "x"})  # niets te controleren
+
+
+def test_taalcode():
+    assert adres.taalcode("nl") == "nl-NL"
+    assert adres.taalcode("de") == "de-DE"
+    assert adres.taalcode("en-GB") == "en-GB"
+    assert adres.taalcode("pt-BR") == "pt-BR"
+    assert adres.taalcode("sv") == "en-GB"
+    assert adres.taalcode(None) == "en-GB"
+
+
+def test_pdok_plaatsen():
+    data = {"response": {"docs": [{"weergavenaam": "Stationsplein 1, 6811KG Arnhem", "woonplaatsnaam": "Arnhem",
+                                   "gemeentenaam": "Arnhem", "centroide_ll": "POINT(5.9 51.98)"}]}}
+    assert pdok.lees_antwoord(data)["plaatsen"] == ["Arnhem", "Arnhem"]
+
+
+def test_lees_nominatim_en_tomtom():
+    nom = [{"lat": "51.2258872", "lon": "6.7778305", "display_name": "Königsallee 1, Düsseldorf",
+            "address": {"country_code": "de"}}]
+    assert adres.lees_nominatim(nom) == {"lat": 51.2258872, "lon": 6.7778305, "naam": "Königsallee 1, Düsseldorf",
+                                         "land": "de", "bron": "nominatim"}
+    assert adres.lees_nominatim([]) is None
+    assert adres.lees_nominatim({"error": "x"}) is None
+    tt = {"results": [{"position": {"lat": 50.85, "lon": 4.35}, "poi": {"name": "Stadhuis"},
+                       "address": {"freeformAddress": "Grote Markt 1, 1000 Brussel", "countryCode": "BE"}}]}
+    assert adres.lees_tomtom(tt) == {"lat": 50.85, "lon": 4.35, "naam": "Stadhuis, Grote Markt 1, 1000 Brussel",
+                                     "land": "be", "bron": "tomtom"}
+    assert adres.lees_tomtom({"results": []}) is None
+
+
+@pytest.fixture
+def bronnen(monkeypatch):
+    nep = {
+        "pdok": AsyncMock(return_value=None),
+        "nominatim": AsyncMock(return_value=None),
+        "tomtom": AsyncMock(return_value=None),
+    }
+    monkeypatch.setattr(pdok, "zoek_adres", nep["pdok"])
+    monkeypatch.setattr(adres, "_nominatim", nep["nominatim"])
+    monkeypatch.setattr(adres, "_tomtom", nep["tomtom"])
+    return nep
+
+
+async def test_nederlands_adres_alleen_pdok(bronnen):
+    bronnen["pdok"].return_value = ARNHEM
+    assert await adres.zoek_adres(None, "Zijpendaalseweg 24, 6814 CL Arnhem, Nederland") == ARNHEM
+    bronnen["nominatim"].assert_not_called()
+
+
+async def test_buitenland_slaat_pdok_over(bronnen):
+    bronnen["nominatim"].return_value = DUSSELDORF
+    assert await adres.zoek_adres(None, "Königsallee 1, 40212 Düsseldorf, Duitsland") == DUSSELDORF
+    bronnen["pdok"].assert_not_called()
+
+
+async def test_verkeerde_pdok_treffer_wordt_vervangen(bronnen):
+    bronnen["pdok"].return_value = UTRECHT
+    bronnen["nominatim"].return_value = {**DUSSELDORF, "naam": "Hauptstraße, Emmerich am Rhein"}
+    punt = await adres.zoek_adres(None, "Hauptstraße 5, Emmerich am Rhein")
+    assert punt["land"] == "de"
+
+
+async def test_twijfel_maar_wereld_zegt_nederland_houdt_pdok(bronnen):
+    # 'Den Haag' staat in PDOK als 's-Gravenhage: plaats klopt niet, maar het adres ligt wel in NL.
+    haag = {"lat": 52.08, "lon": 4.31, "naam": "Spui 70, 's-Gravenhage", "plaatsen": ["'s-Gravenhage"]}
+    bronnen["pdok"].return_value = haag
+    bronnen["nominatim"].return_value = {**ARNHEM_OSM, "lat": 52.0, "lon": 4.0}
+    assert await adres.zoek_adres(None, "Spui 70, Den Haag") == haag
+
+
+async def test_naam_vooraan_wordt_weggelaten(bronnen):
+    bronnen["nominatim"].side_effect = [None, DUSSELDORF]
+    punt = await adres.zoek_adres(None, "Weinhaus Tante Anna, Andreasstraße 2, 40213 Düsseldorf, Duitsland")
+    assert punt == DUSSELDORF
+    vragen = [c.args[1] for c in bronnen["nominatim"].call_args_list]
+    assert vragen == ["Weinhaus Tante Anna, Andreasstraße 2, 40213 Düsseldorf, Duitsland",
+                      "Andreasstraße 2, 40213 Düsseldorf, Duitsland"]
+
+
+async def test_tomtom_als_laatste_met_sleutel(bronnen):
+    brussel = {"lat": 50.85, "lon": 4.35, "naam": "Grote Markt 1, Brussel", "land": "be", "bron": "tomtom"}
+    bronnen["tomtom"].return_value = brussel
+    assert await adres.zoek_adres(None, "Stadhuis, Grote Markt 1, 1000 Brussel, België") is None  # geen sleutel
+    bronnen["tomtom"].assert_not_called()
+    punt = await adres.zoek_adres(None, "Stadhuis, Grote Markt 1, 1000 Brussel, België", tomtom_sleutel="k",
+                                  taal="nl-NL")
+    assert punt == brussel
+
+
+async def test_niets_bereikbaar_is_fout_en_geen_niet_gevonden(bronnen):
+    bronnen["nominatim"].side_effect = TimeoutError
+    with pytest.raises(adres.AdresFout):
+        await adres.zoek_adres(None, "Königsallee 1, 40212 Düsseldorf, Duitsland")
+    # Wel een (twijfelachtige) PDOK-treffer: die gebruiken we dan.
+    bronnen["pdok"].return_value = UTRECHT
+    assert await adres.zoek_adres(None, "Hauptstraße 5, Emmerich am Rhein") == UTRECHT
+    # Wel bereikbaar maar niets gevonden: None (wordt onthouden als 'niet gevonden').
+    bronnen["nominatim"].side_effect = None
+    bronnen["pdok"].return_value = None
+    assert await adres.zoek_adres(None, "Königsallee 1, 40212 Düsseldorf, Duitsland") is None

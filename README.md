@@ -2,7 +2,8 @@
 
 **Hoe lang rijd je naar je volgende afspraak, en wanneer moet je weg?** Deze Home Assistant-integratie
 rekent het uit voor elke afspraak met een adres in je agenda's, met het verwachte verkeer, en toont
-de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt voor Nederland.
+de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt voor Nederland; afspraken
+over de grens krijgen ook een reistijd (zie [Buiten Nederland](#buiten-nederland)).
 
 [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
 [![Integratie instellen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=reistijd_afspraken)
@@ -32,6 +33,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - [Voorbeelden van automations](#voorbeelden-van-automations)
 - [Hoe de rijtijd wordt berekend](#hoe-de-rijtijd-wordt-berekend)
   - [Met of zonder TomTom](#met-of-zonder-tomtom)
+  - [Buiten Nederland](#buiten-nederland)
 - [Privacy](#privacy)
 - [Overstappen van een eigen opzet](#overstappen-van-een-eigen-opzet)
 
@@ -189,7 +191,7 @@ Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voo
 | nieuw, route volgt zo | Net toegevoegd of verplaatst; de route volgt bij de volgende ronde (standaard binnen 10 minuten) |
 | uitgesloten titel | De titel staat bij *Titels overslaan* (zoals *thuiswerken*) |
 | dicht bij huis | Het adres ligt binnen 300 m van huis |
-| adres niet gevonden | PDOK vindt het adres niet |
+| adres niet gevonden | PDOK, Nominatim en (met sleutel) TomTom vinden het adres niet |
 | geen route gevonden | De routeplanner (TomTom, Valhalla of Transitous) vond geen route |
 | verder in de agenda | Na de eerste 25 afspraken |
 
@@ -413,7 +415,8 @@ Reistijd naar afspraken → ⋮ → Opnieuw configureren*.
 <summary>Rijtijd en marges</summary>
 
 - Afspraken van de komende 31 dagen (max. 25) met een tijd en een locatie. Het adres komt van de
-  **PDOK Locatieserver** en wordt 30 dagen onthouden. Titels zoals "thuiswerken" en adressen binnen
+  **PDOK Locatieserver**, voor een adres over de grens van Nominatim (OpenStreetMap) of TomTom
+  (zie [Buiten Nederland](#buiten-nederland)), en wordt 30 dagen onthouden. Titels zoals "thuiswerken" en adressen binnen
   300 m van huis krijgen geen route, maar staan wel in de kaart (zie
   [Agenda-items zonder route](#agenda-items-zonder-route)).
 - **Startpunt**: binnen 2 uur voor de afspraak je huidige plek, anders thuis.
@@ -461,11 +464,31 @@ Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tusse
   in jouw rijrichting, en geldt tussen vertrek en aankomst.
 </details>
 
+### Buiten Nederland
+
+PDOK kent alleen Nederlandse adressen en geeft bij een buitenlands adres een Nederlandse straat die
+er een beetje op lijkt. Daarom:
+
+- Noemt het adres een ander land (*Duitsland*, *Belgique*, …) of een postcode van 5 cijfers, dan
+  slaat de integratie PDOK over.
+- Ligt de plaats die PDOK vond niet in het adres, dan zoekt ze ook wereldwijd. Ligt die treffer
+  buiten Nederland, dan wint hij.
+- Wereldwijd zoeken gaat via **Nominatim** (OpenStreetMap, zonder sleutel, hooguit één vraag per
+  seconde) en daarna **TomTom Search** als je een sleutel hebt. Staat de Search API niet aan voor
+  je sleutel, dan wordt TomTom overgeslagen.
+
+Route en reistijd werken over de grens gewoon: TomTom en OpenStreetMap kennen heel Europa,
+Transitous ook het OV in de meeste buurlanden. NDW-verkeer en -meldingen, Buienradar en flitsers
+gelden alleen in Nederland; daarbuiten tellen ze niet mee. Adressen die vóór 0.9 zijn opgezocht,
+worden één keer opnieuw opgezocht. Teksten van TomTom-meldingen volgen de taal van Home Assistant.
+
 ## Privacy
 
 - De TomTom-sleutel staat alleen in de integratie en verschijnt niet in de status, de diagnose of
   de logboeken.
 - Naar TomTom (alleen met sleutel) of anders Valhalla gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
+- Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
+  naar TomTom Search. Alleen het adres, geen titel.
 - Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), met het OV ook de gewenste
   aankomsttijd naar Transitous. Geen namen of titels van afspraken.
 - Voor de regen gaat het startpunt van een fietsrit, afgerond op ongeveer een kilometer, naar
@@ -500,7 +523,8 @@ De integratie raakt je bestaande opzet niet aan. Zo stap je over:
 integration computes it for every calendar appointment with an address, with expected traffic, and
 shows the route on a map with congestion, roadworks and speed cameras. Built for the Netherlands
 (PDOK geocoding, NDW travel times and incidents, OpenStreetMap speed cameras), also by bicycle
-(Valhalla) or public transport (Transitous).
+(Valhalla) or public transport (Transitous). Appointments abroad work too: addresses PDOK cannot
+place are looked up with Nominatim (OpenStreetMap) and, with a key, TomTom Search.
 
 1. Add this repository via the Marketplace or HACS (custom repository, category *Integration*), or
    use the *Toevoegen aan Home Assistant* button above, and download it. Restart Home Assistant.

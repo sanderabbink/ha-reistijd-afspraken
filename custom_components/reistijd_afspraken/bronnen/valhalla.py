@@ -70,6 +70,7 @@ async def bereken_fietsroute(
     naar: tuple[float, float],
     *,
     fietstype: str = "gewoon",
+    taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
     soort, snelheid = FIETSTYPES.get(fietstype, FIETSTYPES["gewoon"])
@@ -78,7 +79,7 @@ async def bereken_fietsroute(
         "costing": "bicycle",
         "costing_options": {"bicycle": {"bicycle_type": soort, "cycling_speed": snelheid}},
         "directions_type": "maneuvers",
-        "language": "nl-NL",
+        "language": taal,
         "units": "kilometers",
     }
     return await _vraag(sessie, vraag, timeout)
@@ -89,6 +90,7 @@ async def bereken_autoroute(
     van: tuple[float, float],
     naar: tuple[float, float],
     *,
+    taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
     """Autoroute zonder verkeer (minuten = rustig)."""
@@ -96,7 +98,7 @@ async def bereken_autoroute(
         "locations": [{"lat": van[0], "lon": van[1]}, {"lat": naar[0], "lon": naar[1]}],
         "costing": "auto",
         "directions_type": "maneuvers",
-        "language": "nl-NL",
+        "language": taal,
         "units": "kilometers",
     }
     return await _vraag(sessie, vraag, timeout)

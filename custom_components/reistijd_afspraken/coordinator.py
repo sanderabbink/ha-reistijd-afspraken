@@ -23,6 +23,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .bronnen import drukte, fietsweer, meldingen, ndw, osm, pdok, rekenen, tomtom, transitous, valhalla
+from .bronnen.adres import taalcode
+from .bronnen.adres import zoek_adres as adres_zoeken
 from .bronnen.geo import afstand_km
 from .const import (
     AUTO,
@@ -65,6 +67,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
+GEO_VERSIE = 2  # 2: ook buitenlandse adressen (0.9)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
 TOMTOM_MELDINGEN_MAX_LEEFTIJD = 600  # s per afspraak
@@ -403,9 +406,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return route
             try:
                 if vervoer == FIETS:
-                    route = await valhalla.bereken_fietsroute(sessie, van, naar, fietstype=fietstype)
+                    route = await valhalla.bereken_fietsroute(sessie, van, naar, fietstype=fietstype, taal=self.taal())
                 else:
-                    route = await valhalla.bereken_autoroute(sessie, van, naar)
+                    route = await valhalla.bereken_autoroute(sessie, van, naar, taal=self.taal())
             except valhalla.ValhallaFout as err:
                 if not sleutel_tt:
                     raise tomtom.TomTomFout(str(err)) from None
@@ -415,7 +418,13 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._valhalla.clear()
                 self._valhalla[k] = (time.monotonic(), route)
                 return route
-        return await tomtom.bereken_route(sessie, sleutel_tt, van, naar, aankomst=aankomst, vervoer=vervoer)
+        return await tomtom.bereken_route(
+            sessie, sleutel_tt, van, naar, aankomst=aankomst, vervoer=vervoer, taal=self.taal()
+        )
+
+    def taal(self) -> str:
+        """Taal voor TomTom, Valhalla en Nominatim, uit de instellingen van Home Assistant."""
+        return taalcode(self.hass.config.language)
 
     def tomtom_sleutel(self) -> str | None:
         """De TomTom-sleutel, of None: dan route via Valhalla en verkeer alleen van NDW."""
@@ -624,18 +633,20 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _geocode(self, sessie: Any, adres: str) -> dict[str, Any] | None:
         schoon = pdok.schoon_adres(adres)
-        if (hit := self._geo.get(schoon)) is not None:
+        # Zonder versie: opgezocht vóór 0.9, toen buitenlandse adressen een verkeerde
+        # Nederlandse treffer kregen. Die zoeken we opnieuw op.
+        if (hit := self._geo.get(schoon)) is not None and hit.get("v") == GEO_VERSIE:
             if hit.get("lat") is not None:
                 return hit
             # Niet gevonden: na een dag opnieuw proberen (misschien is de afspraak aangepast).
             if hit.get("t", "") >= (dt_util.now() - timedelta(days=1)).isoformat():
                 return None
         try:
-            punt = await pdok.zoek_adres(sessie, schoon)
+            punt = await adres_zoeken(sessie, schoon, tomtom_sleutel=self.tomtom_sleutel(), taal=self.taal())
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("PDOK kon %r niet opzoeken: %s", schoon, err)
+            _LOGGER.debug("Adres %r niet op te zoeken: %s", schoon, err)
             return None  # niet onthouden: volgende keer opnieuw proberen
-        self._geo[schoon] = {**(punt or {"lat": None}), "t": dt_util.now().isoformat()}
+        self._geo[schoon] = {**(punt or {"lat": None}), "t": dt_util.now().isoformat(), "v": GEO_VERSIE}
         return punt
 
     async def _bereken(
@@ -750,6 +761,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 (van["lat"], van["lon"]),
                 (naar["lat"], naar["lon"]),
                 vertrek=nacht,
+                taal=self.taal(),
             )
         except tomtom.TomTomFout as err:
             _LOGGER.debug("Geen nachtroute: %s", err)
@@ -766,7 +778,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vak = meldingen.vak_rond(punten)
         lijst = []
         if vak is not None and (sleutel_tt := self.tomtom_sleutel()):
-            lijst = await meldingen.haal_tomtom(async_get_clientsession(self.hass), sleutel_tt, vak)
+            lijst = await meldingen.haal_tomtom(
+                async_get_clientsession(self.hass), sleutel_tt, vak, taal=self.taal()
+            )
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 

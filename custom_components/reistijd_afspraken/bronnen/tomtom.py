@@ -140,6 +140,7 @@ async def bereken_route(
     aankomst: datetime | None = None,
     vertrek: datetime | None = None,
     vervoer: str = "auto",
+    taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
     """Vraag een route op. Met `aankomst` rekent TomTom terug (arriveAt), met `vertrek` vooruit
@@ -154,7 +155,7 @@ async def bereken_route(
         "routeType": "fastest",
         "computeTravelTimeFor": "all",
         "instructionsType": "coded",
-        "language": "nl-NL",
+        "language": taal,
         "extendedRouteRepresentation": "travelTime",
         "routeRepresentation": "polyline",
     }

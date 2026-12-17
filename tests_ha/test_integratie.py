@@ -177,10 +177,26 @@ async def test_sensor_zelfde_attributen_en_geen_sleutel(hass: HomeAssistant, bas
     assert basis["agenda_aanroepen"][0] == ["calendar.prive"]
     # arriveAt = start − marge
     assert tt.call_args.kwargs["aankomst"] == basis["start"] - timedelta(minutes=10)
+    assert tt.call_args.kwargs["taal"] == "en-GB"  # taal van Home Assistant (in tests 'en')
     pdok.assert_called_once()
     assert hass.states.get("sensor.reistijd_vertrek").state != "unknown"
     for s in hass.states.async_all():
         assert SLEUTEL not in str(s.attributes) and SLEUTEL not in s.state
+
+
+async def test_oud_onthouden_adres_wordt_opnieuw_opgezocht(hass: HomeAssistant, basis):
+    """Adressen van vóór 0.9 (zonder versie) kunnen een verkeerde Nederlandse treffer zijn."""
+    entry, tt, pdok = await _installeer(hass)
+    c = entry.runtime_data
+    for v in c._geo.values():
+        v.pop("v")
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)) as pdok2,
+    ):
+        await hass.services.async_call(DOMAIN, "herberekenen", blocking=True)
+        pdok2.assert_called_once()
+    assert all(v.get("v") for v in c._geo.values())
 
 
 async def test_zuinig_hergebruik_en_herberekenen(hass: HomeAssistant, basis):

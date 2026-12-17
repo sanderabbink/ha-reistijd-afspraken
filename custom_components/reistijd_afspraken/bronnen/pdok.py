@@ -27,16 +27,21 @@ def lees_antwoord(data: Any) -> dict[str, Any] | None:
     getallen = _POINT.findall(docs[0]["centroide_ll"])
     if len(getallen) < 2:
         return None
-    return {
+    treffer = {
         "lat": float(getallen[1]),
         "lon": float(getallen[0]),
         "naam": docs[0].get("weergavenaam", ""),
     }
+    # Woonplaats en gemeente: om te controleren of PDOK wel de bedoelde plaats vond.
+    plaatsen = [docs[0][v] for v in ("woonplaatsnaam", "gemeentenaam") if docs[0].get(v)]
+    if plaatsen:
+        treffer["plaatsen"] = plaatsen
+    return treffer
 
 
 async def zoek_adres(sessie: aiohttp.ClientSession, adres: str, timeout: float = 15) -> dict[str, Any] | None:
     """Zoek een adres op; None als er niets gevonden is."""
-    params = {"q": schoon_adres(adres), "rows": "1", "fl": "weergavenaam,centroide_ll"}
+    params = {"q": schoon_adres(adres), "rows": "1", "fl": "weergavenaam,centroide_ll,woonplaatsnaam,gemeentenaam"}
     async with sessie.get(PDOK_URL, params=params, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
         resp.raise_for_status()
         return lees_antwoord(await resp.json(content_type=None))
