@@ -939,3 +939,48 @@ async def test_vlaamse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws
             assert [m["tekst"] for m in res["result"]["meldingen"]] == ["File · 1,1 km"]
             assert res["result"]["meldingen"][0]["bron"] == "Verkeerscentrum"
     haal.assert_called_once()  # binnen 5 minuten niet opnieuw
+
+
+async def test_franse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_client):
+    """Een route door Frankrijk krijgt de meldingen van Bison Futé; een route door Nederland niet."""
+    entry, _, _ = await _installeer(hass)
+    c = entry.runtime_data
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    from custom_components.reistijd_afspraken.coordinator import sleutel
+
+    k = sleutel(a["titel"], a["start"])
+    lijn = [(49.10 - i * 0.01, 6.17) for i in range(20)]  # A31 van Metz naar het zuiden
+    c.details[k] = {
+        **c.details[k],
+        "punten": [list(p) for p in lijn],
+        "wegnummers": [],
+        "voortgang": [[0, 0], [19, 600]],
+    }
+    werk = {
+        "id": "bf-1",
+        "bron": "Bison Futé",
+        "tekst": "Rijstrook dicht · A31 Metz – Marly",
+        "niveau": 1,
+        "icoon": "mdi:cone",
+        "werk": True,
+        "begin": 0,
+        "eind": 4102444800,
+        "lijn": [lijn[5], lijn[8]],
+        "koers": None,
+        "vertraging": 0,
+        "voorkeur": True,
+    }
+    with (
+        patch(f"{CC}.coordinator.frankrijk.haal", AsyncMock(return_value=b"<x/>")) as haal,
+        patch(f"{CC}.coordinator.frankrijk.lees", return_value=[werk]),
+        patch(f"{CC}.coordinator.vlaanderen.haal", AsyncMock(return_value=None)) as vl,
+        patch(f"{CC}.coordinator.meldingen.haal_tomtom", AsyncMock(return_value=[])),
+        patch(f"{CC}.coordinator.autobahn.haal_weg", AsyncMock(return_value=[])),
+    ):
+        ws = await hass_ws_client(hass)
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"]})
+        res = await ws.receive_json()
+    assert res["success"], res
+    assert [m["tekst"] for m in res["result"]["meldingen"]] == ["Rijstrook dicht · A31 Metz – Marly"]
+    haal.assert_called_once()
+    vl.assert_not_called()  # niet door Vlaanderen

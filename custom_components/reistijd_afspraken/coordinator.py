@@ -27,6 +27,7 @@ from .bronnen import (
     autobahn,
     drukte,
     fietsweer,
+    frankrijk,
     meldingen,
     ndw,
     osm,
@@ -88,6 +89,7 @@ _LOGGER = logging.getLogger(__name__)
 OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
 AUTOBAHN_MAX_LEEFTIJD = 300  # s
+FRANKRIJK_MAX_LEEFTIJD = 900  # s; de feed zelf is hooguit een uur oud
 GEO_VERSIE = 5  # 2: buitenland (beta.1); 3: gestructureerd (beta.2); 4: naam (beta.9); 5: plaats (beta.14)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
@@ -128,6 +130,8 @@ class OpenData:
         self._autobahn: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._vlaanderen: tuple[float, list[dict[str, Any]]] = (-1e9, [])
         self._vlaanderen_slot = asyncio.Lock()
+        self._frankrijk: tuple[float, list[dict[str, Any]]] = (-1e9, [])
+        self._frankrijk_slot = asyncio.Lock()
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -168,6 +172,22 @@ class OpenData:
                     self._vlaanderen = (time.monotonic(), lijst)
                     _LOGGER.debug("Verkeerscentrum: %d meldingen opgehaald", len(lijst))
         return self._vlaanderen[1]
+
+    async def franse_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Meldingen van Bison Futé (Franse rijkswegen), als de route door Frankrijk gaat.
+
+        De feed wordt maar eens per uur bijgewerkt: hooguit eens per kwartier ophalen is genoeg.
+        """
+        if not frankrijk.route_door_frankrijk(route.punten):
+            return []
+        async with self._frankrijk_slot:
+            if time.monotonic() - self._frankrijk[0] > FRANKRIJK_MAX_LEEFTIJD:
+                ruw = await frankrijk.haal(async_get_clientsession(self.hass))
+                if ruw is not None:
+                    lijst = await self.hass.async_add_executor_job(frankrijk.lees, ruw)
+                    self._frankrijk = (time.monotonic(), lijst)
+                    _LOGGER.debug("Bison Futé: %d meldingen opgehaald", len(lijst))
+        return self._frankrijk[1]
 
     @property
     def ndw_nodig(self) -> bool:
@@ -942,6 +962,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ("TomTom", lambda: self._tomtom_meldingen(k, route.punten)),
             ("Autobahn", lambda: self.opendata.autobahn_meldingen(route)),
             ("Verkeerscentrum", lambda: self.opendata.vlaamse_meldingen(route)),
+            ("Bison Futé", lambda: self.opendata.franse_meldingen(route)),
         ):
             try:
                 alle += await haal()

@@ -527,6 +527,11 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   het [Verkeerscentrum Vlaanderen](https://www.verkeerscentrum.be) (open data, zonder sleutel)
   staan op dezelfde manier op de kaart, op snelwegen en een deel van de gewestwegen. Wallonië deelt
   zijn meldingen alleen met een account; daar zie je alleen die van TomTom.
+- **Frankrijk**: wegwerkzaamheden, afsluitingen (ook bergpassen die 's winters dicht zijn),
+  ongevallen, obstakels en sneeuw van [Bison Futé](https://www.bison-fute.gouv.fr) (open data,
+  zonder sleutel), op de N-wegen en de snelwegen zonder tol (zoals de A31, A20, A75 en rond
+  Parijs). De tolsnelwegen delen hun meldingen niet openlijk, en files staan er niet in; de lijst
+  wordt eens per uur bijgewerkt. Voor files in Frankrijk heb je TomTom nodig.
 - **Zonder TomTom-sleutel** weet de integratie buiten Nederland niets over het verkeer; de kaart
   zegt dan *Verkeer: onbekend* in plaats van *Rustig*.
 - **Pauzes**: met de auto en de fiets telt de integratie na elke volle 2 uur onderweg een kwartier
@@ -543,6 +548,7 @@ worden één keer opnieuw opgezocht. Teksten van TomTom-meldingen volgen de taal
   bij de Autobahn-dienst: alleen het wegnummer, geen punten van je route.
 - Loopt een route door Vlaanderen, dan haalt de kaart de hele Vlaamse meldingenlijst op bij het
   Verkeerscentrum en kiest er zelf uit. Er gaat niets van je route of afspraken naartoe.
+  Door Frankrijk gaat dat net zo bij Bison Futé.
 - Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
   naar TomTom Search. Alleen het adres, geen titel.
 - Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), bij ritten langer dan 150 km naar
