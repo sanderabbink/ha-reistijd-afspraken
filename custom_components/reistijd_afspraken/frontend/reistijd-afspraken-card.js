@@ -48,8 +48,21 @@ const ndwNiveau = (s) => {
   return f >= 2.2 || x >= 600 ? 3 : f >= 1.6 || x >= 300 ? 2 : f >= 1.25 || x >= 120 ? 1 : 0;
 };
 
+// Duur leesbaar: 45 min, 3 u 25 min, 1 dag 4 u (langer dan een dag: zonder minuten).
+const duur = (min) => {
+  const m = Math.round(Number(min) || 0);
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} u${m % 60 ? ` ${m % 60} min` : ""}`;
+  const uren = Math.round(m / 60), d = Math.floor(uren / 24), u = uren % 24;
+  return `${d} ${d === 1 ? "dag" : "dagen"}${u ? ` ${u} u` : ""}`;
+};
+
+const pauzeTekst = (a) => a.pauze_extra > 0
+  ? ` · incl. ${duur(a.pauze_extra)} pauze (${a.pauze_extra / 15}× een kwartier)` : "";
+
 const drukte = (a) => {
-  const n = a.minuten_rustig, x = n ? a.minuten - n : 0, f = n ? x / n : 0;
+  // Pauzes zijn geen drukte.
+  const n = a.minuten_rustig, x = n ? a.minuten - n - (a.pauze_extra || 0) : 0, f = n ? x / n : 0;
   if (!n) return null;
   if (x >= 25 || f >= 0.6) return { k: KLEUR[3], t: "Erg druk", x };
   if (x >= 10 || f >= 0.25) return { k: KLEUR[2], t: "Druk", x };
@@ -478,7 +491,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       return `<button class="item" data-i="${r.i}">
         <div class="bol" style="background:${kl}26"><ha-icon icon="${VERVOER[m] ? VERVOER[m].klok : "mdi:car-clock"}" style="color:${kl}"></ha-icon></div>
         <div class="tekst"><div class="titel">${esc(a.titel)}</div><div class="sub">${dag(a.start)} ${hm(a.start)}${a.adres || a.locatie ? " · " + esc(a.adres || a.locatie) : ""}</div></div>
-        <div class="rechts"><div class="min">${alt ? toon.minuten + " min" : "…"}</div><div class="sub" style="color:${alt && over < 60 ? kl : ""}">${weg}</div></div>
+        <div class="rechts"><div class="min">${alt ? duur(toon.minuten) : "…"}</div><div class="sub" style="color:${alt && over < 60 ? kl : ""}">${weg}</div></div>
         <ha-icon class="pijl" icon="mdi:chevron-right"></ha-icon></button>`;
     }).join("")}</div>`;
     inhoud.querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => this._openPopup(lijst[Number(b.dataset.i)])));
@@ -562,7 +575,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       }
       const a = c.a;
       const aan = gekozen && a.titel === gekozen.titel && a.start === gekozen.start;
-      return `<button class="chip${aan ? " aan" : ""}" data-i="${c.i}">${a.vervoer === "fiets" && !a.titel.includes("🚲") ? "🚲 " : a.vervoer === "ov" && !/[🚆🚌🚋]/u.test(a.titel) ? "🚆 " : ""}${esc(a.titel)}<small>${dag(a.start)} ${hm(a.start)} · ${a.minuten} min</small></button>`;
+      return `<button class="chip${aan ? " aan" : ""}" data-i="${c.i}">${a.vervoer === "fiets" && !a.titel.includes("🚲") ? "🚲 " : a.vervoer === "ov" && !/[🚆🚌🚋]/u.test(a.titel) ? "🚆 " : ""}${esc(a.titel)}<small>${dag(a.start)} ${hm(a.start)} · ${duur(a.minuten)}</small></button>`;
     }).join("");
     el.querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", () => {
       const a = lijst[Number(b.dataset.i)];
@@ -590,7 +603,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (a.ndw_extra && a.ndw_extra > (a.spits_extra || 0)) extra.push(`NDW +${a.ndw_extra} (${a.ndw_km} km gemeten)`);
     if (a.regen_extra) extra.push(`regen +${a.regen_extra}`);
     const wegen = [...new Set((a.straten || []).map((x) => x.split(" - ")[0].trim()).filter(Boolean))];
-    const groot = wegen.filter((x) => /^[ANE]\d+/.test(x));
+    // Europese nummers (E35) lopen over dezelfde weg als een A-weg: alleen tonen als er geen A- of N-weg is.
+    const an = wegen.filter((x) => /^[AN]\d+/.test(x));
+    const groot = an.length ? an : wegen.filter((x) => /^E\d+/.test(x));
     const flits = fiets ? [] : (d && d.flitsers) || [];
     const wegDrukte = (d && d.drukte && d.drukte.wegen) || {};
     // Fiets: alleen bruggen die open staan (de integratie geeft dan niets anders terug).
@@ -608,7 +623,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       const marge = Math.round((new Date(a.start) - new Date(this._live.aankomst)) / 60000);
       const kl = marge < 0 ? KLEUR[3] : marge < 5 ? KLEUR[2] : "#7fb38f";
       aankomst = this._rij("mdi:map-marker-radius", kl, "Je bent er · live", hm(this._live.aankomst),
-        `nog ${this._live.minuten} min · ${nl(this._live.km)} km · ${marge < 0 ? -marge + " min te laat" : marge + " min voor de afspraak"}`);
+        `nog ${duur(this._live.minuten)} · ${nl(this._live.km)} km · ${marge < 0 ? -marge + " min te laat" : marge + " min voor de afspraak"}`);
     }
     const wissel = `<div class="wissel">${Object.entries(VERVOER).map(([v, { ic, t }]) =>
       `<button data-v="${v}" class="${v === modus ? "aan" : ""}" title="${t}"><ha-icon icon="${ic}"></ha-icon>${t}</button>`).join("")}</div>`;
@@ -624,17 +639,17 @@ class ReistijdAfsprakenCard extends HTMLElement {
     // Opbouw zoals de oorspronkelijke popup: Vertrek, Rijden, Verkeer, Onderweg, Je bent er, wegen.
     const overstap = Math.max(0, ritten.length - 1);
     const rijden = ov
-      ? this._rij("mdi:train-bus", OV_KLEUR, "Met het OV", `${a.minuten} min · ${ritten.length ? (overstap ? overstap + "× overstappen" : "direct") : "lopen is het snelst · " + nl(a.km) + " km"}`,
+      ? this._rij("mdi:train-bus", OV_KLEUR, "Met het OV", `${duur(a.minuten)} · ${ritten.length ? (overstap ? overstap + "× overstappen" : "direct") : "lopen is het snelst · " + nl(a.km) + " km"}`,
         `vertrek ${hm(a.vertrek)}, aankomst ${hm(a.aankomst || a.start)} · volgens de dienstregeling` + (a.vanaf_huis ? " · vanaf thuis" : ""))
       : fiets
-      ? this._rij("mdi:bicycle", FIETS_KLEUR, "Fietsen", `${a.minuten} min · ${nl(a.km)} km`, "zonder verkeer"
-        + (a.wind_extra ? ` · incl. ${a.wind_extra} min tegenwind` : "") + (a.vanaf_huis ? " · vanaf thuis" : ""))
-      : this._rij("mdi:car", KLEUR[0], "Rijden", `${a.minuten} min · ${nl(a.km)} km`,
+      ? this._rij("mdi:bicycle", FIETS_KLEUR, "Fietsen", `${duur(a.minuten)} · ${nl(a.km)} km`, "zonder verkeer"
+        + (a.wind_extra ? ` · incl. ${a.wind_extra} min tegenwind` : "") + pauzeTekst(a) + (a.vanaf_huis ? " · vanaf thuis" : ""))
+      : this._rij("mdi:car", KLEUR[0], "Rijden", `${duur(a.minuten)} · ${nl(a.km)} km`,
         ((a.bron || "TomTom") !== "TomTom" ? "route zonder verkeersdata (OpenStreetMap)" + (a.verkeer_geschat ? " · spits geschat" : "")
           : a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "nu, met het huidige verkeer")
         + (a.ndw_extra > 0 && a.ndw_extra >= (a.spits_extra || 0) ? ` · incl. ${a.ndw_extra} min extra volgens NDW`
           : a.spits_extra > 0 ? ` · incl. ${a.spits_extra} min spitsmarge` : "")
-        + (a.vanaf_huis ? " · vanaf thuis" : ""));
+        + pauzeTekst(a) + (a.vanaf_huis ? " · vanaf thuis" : ""));
     // Fiets: wind langs de route en regen rond de rit.
     let weer = "";
     if (modus === "fiets" && a.wind) {
@@ -654,14 +669,20 @@ class ReistijdAfsprakenCard extends HTMLElement {
         + (r.droog_vanaf ? ` · de hele rit droog als je om ${hm(r.droog_vanaf)} vertrekt` : ""));
     }
     let verkeer = "";
-    if (dr) {
+    // Route zonder verkeersgegevens (Valhalla, zonder TomTom-sleutel) en ook geen spitsschatting
+    // of NDW-meting: dan weten we niets over het verkeer, dus niet "Rustig" zeggen.
+    const zonderVerkeer = dr && (a.bron || "TomTom") === "Valhalla" && !(a.spits_extra > 0) && !(a.ndw_extra > 0) && !(a.ndw_km > 0);
+    if (zonderVerkeer) {
+      verkeer = this._rij("mdi:traffic-light", "#9aa1a9", "Verkeer", "Onbekend",
+        "rijtijd zonder files of drukte · met een TomTom-sleutel komt het verwachte verkeer erbij");
+    } else if (dr) {
       const tt = a.minuten_tomtom != null ? a.minuten_tomtom - a.minuten_rustig : 0, rg = a.regen_extra || 0;
-      const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg : 0, delen = [];
+      const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg - (a.pauze_extra || 0) : 0, delen = [];
       if (tt > 0) delen.push(tt + (a.verkeer_geschat ? " min spits (schatting)" : " min verkeer"));
       if (marge > 0) delen.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens NDW" : "spitsmarge"));
       if (rg > 0) delen.push(rg + " min regenmarge");
-      verkeer = this._rij("mdi:traffic-light", dr.k, "Verkeer", dr.t + (dr.x >= 3 ? ` · +${dr.x} min` : ""),
-        `normaal ${a.minuten_rustig} min` + (delen.length ? " · " + delen.join(" + ") : ", als het rustig is op de weg")
+      verkeer = this._rij("mdi:traffic-light", dr.k, "Verkeer", dr.t + (dr.x >= 3 ? ` · +${duur(dr.x)}` : ""),
+        `normaal ${duur(a.minuten_rustig)}` + (delen.length ? " · " + delen.join(" + ") : ", als het rustig is op de weg")
         + (a.ndw_km ? ` · NDW meet ${a.ndw_km} km` : ""));
     }
     const chips = (groot.length ? groot : wegen.slice(0, 5));

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import logging
 import shutil
@@ -22,7 +23,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .bronnen import drukte, fietsweer, meldingen, ndw, osm, osrm, pdok, rekenen, tomtom, transitous, valhalla
+from .bronnen import autobahn, drukte, fietsweer, meldingen, ndw, osm, osrm, pdok, rekenen, tomtom, transitous, valhalla
 from .bronnen.adres import taalcode
 from .bronnen.adres import zoek_adres as adres_zoeken
 from .bronnen.geo import afstand_km
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
+AUTOBAHN_MAX_LEEFTIJD = 300  # s
 GEO_VERSIE = 3  # 2: ook buitenlandse adressen (0.9 beta.1); 3: gestructureerd zoeken (0.9 beta.2)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
@@ -97,6 +99,7 @@ class OpenData:
         self._reistijden: dict[str, float] = {}
         self._reistijden_tijd = 0.0
         self._entries: dict[str, ReistijdCoordinator] = {}
+        self._autobahn: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -107,6 +110,19 @@ class OpenData:
         if data := await self._store_flits.async_load():
             self.flitsers = data.get("flitsers", [])
             self.flitsers_datum = data.get("datum")
+
+    async def autobahn_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Meldingen van de Duitse snelwegen op de route (per weg hooguit eens per 5 minuten)."""
+        wegen = autobahn.snelwegen_in_duitsland(route.wegnummers, route.punten)
+        if not wegen:
+            return []
+        sessie = async_get_clientsession(self.hass)
+        nu = time.monotonic()
+        oud = [w for w in wegen if nu - self._autobahn.get(w, (-1e9, []))[0] > AUTOBAHN_MAX_LEEFTIJD]
+        if oud:
+            for w, lijst in zip(oud, await asyncio.gather(*(autobahn.haal_weg(sessie, w) for w in oud)), strict=True):
+                self._autobahn[w] = (nu, lijst)
+        return [m for w in wegen for m in self._autobahn[w][1]]
 
     @property
     def ndw_nodig(self) -> bool:
@@ -820,6 +836,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         alle = list(self.opendata.meldingen) if self._opt(CONF_NDW, True) else []
         alle += await self._tomtom_meldingen(k, route.punten)
+        alle += await self.opendata.autobahn_meldingen(route)
         vertrek = datetime.fromisoformat(afspraak["vertrek"]).timestamp()
         aankomst = datetime.fromisoformat(afspraak.get("aankomst") or afspraak["start"]).timestamp()
         op = await self.hass.async_add_executor_job(

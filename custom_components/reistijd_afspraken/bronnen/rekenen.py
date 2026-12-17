@@ -225,6 +225,15 @@ def vanaf_huidige_plek(start: datetime, nu: datetime) -> bool:
     return start - nu < timedelta(hours=HUIDIGE_PLEK_UREN)
 
 
+PAUZE_ELKE_MIN = 120  # na elke 2 uur onderweg …
+PAUZE_MIN = 15  # … een kwartier pauze
+
+
+def pauze_extra(rijtijd: int) -> int:
+    """Pauzes onderweg: een kwartier na elke volle 2 uur, niet als je daarna al aankomt."""
+    return max(0, (rijtijd - 1) // PAUZE_ELKE_MIN) * PAUZE_MIN if rijtijd > 0 else 0
+
+
 def bouw_afspraak(
     kandidaat: Mapping[str, str],
     route: Route,
@@ -279,7 +288,9 @@ def bouw_afspraak(
         minuten,
         route.rustig,
     )
-    totaal = minuten + extra + regen
+    # Lange ritten met de auto of fiets: pauzes meerekenen (OV: de reis zelf bepaalt de tijd).
+    pauze = pauze_extra(minuten + extra + regen) if vervoer != "ov" else 0
+    totaal = minuten + extra + regen + pauze
     return {
         "titel": kandidaat["titel"],
         "start": kandidaat["start"],
@@ -308,6 +319,7 @@ def bouw_afspraak(
         "vervoer": vervoer,
         **({"delen": route.delen} if vervoer == "ov" else {}),
         **({"verkeer_geschat": True} if geschat else {}),
+        **({"pauze_extra": pauze} if pauze else {}),
     }
 
 

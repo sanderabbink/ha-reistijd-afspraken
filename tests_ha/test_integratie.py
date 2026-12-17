@@ -365,7 +365,8 @@ async def test_fiets_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
         tt.assert_called_once()
     assert res["success"], res
     r = res["result"]
-    assert r["afspraak"]["vervoer"] == "fiets" and r["afspraak"]["minuten"] == 150
+    assert r["afspraak"]["vervoer"] == "fiets" and r["afspraak"]["minuten"] == 150 + 15  # + een kwartier pauze
+    assert r["afspraak"]["pauze_extra"] == 15
     assert r["afspraak"]["bron"] == "Valhalla"
     assert r["afspraak"]["spits_extra"] == 0 and r["flitsers"] == [] and r["meldingen"] == []
     # De afspraak zelf blijft met de auto.
@@ -439,7 +440,7 @@ async def test_lange_fietsrit_via_osrm(hass: HomeAssistant, basis, hass_ws_clien
     ):
         await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
         res = await ws.receive_json()
-    assert res["success"] and res["result"]["afspraak"]["minuten"] == 1300
+    assert res["success"] and res["result"]["afspraak"]["minuten"] == 1300 + 10 * 15  # tien pauzes
     assert res["result"]["afspraak"]["bron"] == "OSRM"
     assert o.call_args.kwargs["fietstype"] == "gewoon"
     tt.assert_not_called()
