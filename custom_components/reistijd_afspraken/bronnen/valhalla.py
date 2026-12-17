@@ -72,7 +72,11 @@ def lees_route(data: Any) -> Route | None:
     for m in been.get("maneuvers", []) or []:
         i = int(m.get("begin_shape_index", 0))
         namen = [wegnaam(str(n)) for n in (m.get("street_names") or []) if n]
-        naam = next((n for n in namen if re.match(r"^[ANE]\d+$", n)), namen[0] if namen else "")
+        # Wegnummer gaat voor de straatnaam, en een A- of N-nummer voor een Europees nummer (E35).
+        naam = next(
+            (n for patroon in (r"^[AN]\d+$", r"^E\d+$") for n in namen if re.match(patroon, n)),
+            namen[0] if namen else "",
+        )
         voortgang.append((i, round(tijd)))
         tijd += float(m.get("time", 0))
         if naam:

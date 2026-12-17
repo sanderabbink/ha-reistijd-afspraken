@@ -116,13 +116,16 @@ class OpenData:
         wegen = autobahn.snelwegen_in_duitsland(route.wegnummers, route.punten)
         if not wegen:
             return []
+        _LOGGER.debug("Autobahn: snelwegen op de route: %s", ", ".join(wegen))
         sessie = async_get_clientsession(self.hass)
         nu = time.monotonic()
         oud = [w for w in wegen if nu - self._autobahn.get(w, (-1e9, []))[0] > AUTOBAHN_MAX_LEEFTIJD]
         if oud:
             for w, lijst in zip(oud, await asyncio.gather(*(autobahn.haal_weg(sessie, w) for w in oud)), strict=True):
                 self._autobahn[w] = (nu, lijst)
-        return [m for w in wegen for m in self._autobahn[w][1]]
+        uit = [m for w in wegen for m in self._autobahn[w][1]]
+        _LOGGER.debug("Autobahn: %d meldingen opgehaald voor %s", len(uit), ", ".join(wegen))
+        return uit
 
     @property
     def ndw_nodig(self) -> bool:
@@ -831,12 +834,23 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             velden = ("tekst", "niveau", "icoon", "werk", "begin", "eind", "van", "tot", "bron", "lijn", "nu")
             return {"drukte": leeg, "meldingen": [{v: m.get(v) for v in velden} for m in op[:20]]}
         route = self._route_uit(details)
-        nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
+        try:
+            nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
+        except Exception:
+            _LOGGER.warning("Nachtroute voor de drukte mislukt", exc_info=True)
+            nacht = None
         samen = await self.hass.async_add_executor_job(drukte.samenvatting, route, nacht)
 
         alle = list(self.opendata.meldingen) if self._opt(CONF_NDW, True) else []
-        alle += await self._tomtom_meldingen(k, route.punten)
-        alle += await self.opendata.autobahn_meldingen(route)
+        # Elke bron apart: valt er één uit, dan staan de andere er nog wel.
+        for bron, haal in (
+            ("TomTom", lambda: self._tomtom_meldingen(k, route.punten)),
+            ("Autobahn", lambda: self.opendata.autobahn_meldingen(route)),
+        ):
+            try:
+                alle += await haal()
+            except Exception:
+                _LOGGER.warning("%s-meldingen voor de kaart mislukt", bron, exc_info=True)
         vertrek = datetime.fromisoformat(afspraak["vertrek"]).timestamp()
         aankomst = datetime.fromisoformat(afspraak.get("aankomst") or afspraak["start"]).timestamp()
         op = await self.hass.async_add_executor_job(

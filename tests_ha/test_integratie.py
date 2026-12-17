@@ -546,3 +546,30 @@ async def test_fiets_wind_en_brug(hass: HomeAssistant, basis, hass_ws_client):
     assert alt["minuten"] == 100 + alt["wind_extra"]
     # Op de kaart alleen de brug, geen wegwerkzaamheden.
     assert [m["tekst"] for m in res["result"]["meldingen"]] == ["Brug open (gepland)"]
+
+
+async def test_duitse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_client):
+    """Een route over een Duitse snelweg krijgt de Autobahn-meldingen op de kaart."""
+    entry, _, _ = await _installeer(hass)
+    c = entry.runtime_data
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    from custom_components.reistijd_afspraken.coordinator import sleutel
+
+    k = sleutel(a["titel"], a["start"])
+    lijn = [(51.40 + i * 0.01, 6.90 + i * 0.01) for i in range(20)]  # stuk A3 bij Duisburg, naar het noordoosten
+    c.details[k] = {**c.details[k], "punten": [list(p) for p in lijn], "wegnummers": [[0, "A3"]],
+                    "voortgang": [[0, 0], [19, 600]]}
+    werk = {"id": "ab-1", "bron": "Autobahn", "tekst": "Wegwerkzaamheden · A3 Kaiserberg – Breitscheid",
+            "niveau": 1, "icoon": "mdi:cone", "werk": True, "begin": 0, "eind": 4102444800,
+            "lijn": lijn[5:9], "vertraging": 0, "weg": "A3", "voorkeur": True}
+    with (
+        patch(f"{CC}.coordinator.autobahn.haal_weg", AsyncMock(return_value=[werk])) as haal,
+        patch(f"{CC}.coordinator.meldingen.haal_tomtom", AsyncMock(return_value=[])),
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+    ):
+        ws = await hass_ws_client(hass)
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"]})
+        res = await ws.receive_json()
+    assert res["success"], res
+    haal.assert_called_once()
+    assert [m["tekst"] for m in res["result"]["meldingen"]] == ["Wegwerkzaamheden · A3 Kaiserberg – Breitscheid"]

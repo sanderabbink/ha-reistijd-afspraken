@@ -50,7 +50,9 @@ def lees_route(data: Any, snelheid: float) -> Route | None:
             # Laatste routepunt waar deze stap al begonnen is.
             i = max(0, min(len(punten) - 1, bisect.bisect_right(bij, gereden / schaal) - 1))
             voortgang.append((i, round(gereden / snelheid * 3600)))
-            naam = wegnaam(str(stap.get("ref") or "").split(";")[0]) or str(stap.get("name") or "").strip()
+            refs = [wegnaam(r) for r in str(stap.get("ref") or "").split(";") if r.strip()]
+            ref = next((r for r in refs if r[:1] in "AN"), refs[0] if refs else "")
+            naam = ref or str(stap.get("name") or "").strip()
             if naam:
                 wegnummers.append((i, naam))
                 if naam not in wegen:
