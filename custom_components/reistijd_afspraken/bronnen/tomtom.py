@@ -181,7 +181,12 @@ async def bereken_route(
     except (TimeoutError, aiohttp.ClientError) as err:
         # Bewust zonder `from err`: de oorspronkelijke fout bevat de URL met sleutel.
         raise TomTomFout(f"TomTom niet bereikbaar ({type(err).__name__})") from None
-    route = lees_route(data)
+    except ValueError:
+        raise TomTomFout("TomTom gaf een onleesbaar antwoord") from None
+    try:
+        route = lees_route(data)
+    except (KeyError, TypeError, ValueError, IndexError):
+        raise TomTomFout("TomTom gaf een onverwacht antwoord") from None
     if route is None:
         raise TomTomFout("TomTom gaf geen route")
     return route

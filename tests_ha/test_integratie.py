@@ -814,3 +814,84 @@ async def test_overlappende_vertrektijden_beide_gemeld(hass: HomeAssistant, basi
         await hass.async_block_till_done()
     assert [e.data["titel"] for e in events] == ["Eerste", "Tweede"]
     assert hass.states.get("binary_sensor.reistijd_tijd_om_te_vertrekken").attributes["titel"] == "Eerste"
+
+
+async def test_diagnose_zonder_privegegevens(hass: HomeAssistant, basis):
+    """De diagnose noemt geen sleutel, adressen, straten, coördinaten of titels."""
+    from custom_components.reistijd_afspraken.diagnostics import async_get_config_entry_diagnostics
+
+    entry, _, _ = await _installeer(hass)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    tekst = str(diag)
+    for prive in (SLEUTEL, "Tellegenlaan", "Dorpsstraat", "Kerstdiner", str(NAAR["lat"]), str(THUIS[0])):
+        assert prive not in tekst, prive
+    assert diag["afspraken"][0]["minuten"] > 0  # de rest blijft bruikbaar
+
+
+async def test_andere_persoon_in_opties_en_opruimen(hass: HomeAssistant, basis):
+    """Andere persoon kiezen past de unique_id aan; verwijderen ruimt de opslag op."""
+    hass.states.async_set("person.anne", "home", {"latitude": THUIS[0], "longitude": THUIS[1]})
+    entry, _, _ = await _installeer(hass)
+    res = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch(f"{CC}.async_setup_entry", return_value=True):
+        res = await hass.config_entries.options.async_configure(
+            res["flow_id"], _blokken({**OPTIES, "persoon": "person.anne"})
+        )
+    assert res["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.unique_id == "person.anne"
+
+    # Een tweede entry voor Anne mag de eerste niet overnemen.
+    tweede = MockConfigEntry(
+        domain=DOMAIN, data={"api_key": ""}, options={**OPTIES, "persoon": "person.sander"}, unique_id="person.sander"
+    )
+    tweede.add_to_hass(hass)
+    res = await hass.config_entries.options.async_init(tweede.entry_id)
+    res = await hass.config_entries.options.async_configure(
+        res["flow_id"], _blokken({**OPTIES, "persoon": "person.anne"})
+    )
+    assert res["errors"] == {"persoon": "persoon_bestaat"} and tweede.unique_id == "person.sander"
+
+    from homeassistant.helpers.storage import Store
+
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_save({"x": 1})
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_load() is None
+
+
+async def test_route_bij_de_goede_persoon(hass: HomeAssistant, basis, hass_ws_client):
+    """Gedeelde agenda: met entry_id komt de route van die persoon, niet van de eerste."""
+    entry, _, _ = await _installeer(hass)
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    assert st.attributes["entry_id"] == entry.entry_id
+    a = st.attributes["afspraken"][0]
+    ws = await hass_ws_client(hass)
+    await ws.send_json(
+        {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "entry_id": "iemand-anders"}
+    )
+    res = await ws.receive_json()
+    assert not res["success"]  # niet stilletjes de route van een ander
+    await ws.send_json(
+        {"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "entry_id": entry.entry_id}
+    )
+    assert (await ws.receive_json())["success"]
+
+
+async def test_nieuwe_afspraak_tijdens_ronde_blijft_zichtbaar(hass: HomeAssistant, basis):
+    """Komt er tijdens een lange ronde een afspraak bij, dan ziet de volgende minuutcontrole hem nog."""
+    entry, _, _ = await _installeer(hass)
+    c = entry.runtime_data
+    gezien = {("ander", "", "", "")}
+
+    async def trage_route(*args, **kwargs):
+        c._handtekening = gezien  # de minuutcontrole ziet midden in de ronde iets nieuws
+        return _route()
+
+    c._forceer = True
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(side_effect=trage_route)),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        await c.async_refresh()
+    # Na de ronde: de handtekening is wat deze ronde las, zodat de volgende controle het verschil ziet.
+    assert ("ander", "", "", "") not in c._handtekening

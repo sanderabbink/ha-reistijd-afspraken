@@ -189,7 +189,8 @@
       "invalid_auth": "TomTom weigert deze sleutel.",
       "cannot_connect": "TomTom is niet bereikbaar. Probeer het later opnieuw.",
       "geen_agendas": "Kies minstens één agenda.",
-      "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30 (onder Meer instellingen)."
+      "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30 (onder Meer instellingen).",
+      "persoon_bestaat": "Voor deze persoon is de integratie al ingesteld."
     }
   },
   "entity": {

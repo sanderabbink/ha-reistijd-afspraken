@@ -224,7 +224,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     this._opMq = () => {
       if (!this._config || this._inPopup || this._weergave() === this._mqWeergave) return;
       this._mqWeergave = this._weergave();
-      if (this._kaart) { this._kaart.remove(); this._kaart = null; this._kaartSleutel = null; }
+      this._verwijderKaart();
       this._tekenBasis();
       this._vingerafdruk = null;
       this._bijwerken();
@@ -237,7 +237,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (this._mq) this._mq.removeEventListener("change", this._opMq);
     this._sluitPopup();
     this._vingerafdruk = null;
-    if (this._kaart) { this._kaart.remove(); this._kaart = null; this._kaartSleutel = null; }
+    this._verwijderKaart();
   }
 
   // ---------- gegevens ----------
@@ -245,6 +245,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
   _afspraken() {
     const st = this._hass && this._hass.states[this._entity];
     return (st && st.attributes.afspraken) || [];
+  }
+
+  // Bij meer personen met een gedeelde agenda: de route van de persoon van deze sensor.
+  _entryId() {
+    const st = this._hass && this._hass.states[this._entity];
+    const id = st && st.attributes.entry_id;
+    return id ? { entry_id: id } : {};
   }
 
   _zonder() {
@@ -269,7 +276,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     this._vingerafdruk = null;
     this._bijwerken();
     try {
-      const r = await this._hass.callWS({ type: `${DOMEIN}/bereken`, titel: z.titel, start: z.start });
+      const r = await this._hass.callWS({ type: `${DOMEIN}/bereken`, titel: z.titel, start: z.start, ...this._entryId() });
       if (r && r.afspraak) {
         this._keuze = { titel: z.titel, start: z.start };
         if (this._weergave() === "list") this._openPopup(r.afspraak);
@@ -298,7 +305,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const k = a.titel + "|" + a.start + "|" + a.berekend + "|" + (anders ? modus : "");
     if (this._details[k] || !this._hass || k in this._detailFout) return this._details[k] || null;
     try {
-      const d = await this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, ...(anders ? { vervoer: modus } : {}) });
+      const d = await this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, ...this._entryId(), ...(anders ? { vervoer: modus } : {}) });
       this._details = { [k]: d };
       return d;
     } catch (e) {
@@ -313,8 +320,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const lk = a.titel + a.start + modus;
     if (this._live && this._live.k === lk && n - this._live.t < 60000) return;
     try {
-      const d = await this._hass.callWS({ type: `${DOMEIN}/live`, titel: a.titel, start: a.start, vervoer: modus });
-      this._live = d ? { ...d, k: lk, t: n } : null;
+      const d = await this._hass.callWS({ type: `${DOMEIN}/live`, titel: a.titel, start: a.start, vervoer: modus, ...this._entryId() });
+      // Alleen een bruikbaar antwoord tonen (anders "NaN km" en "Invalid Date" op de kaart).
+      this._live = d && Number.isFinite(d.minuten) ? { ...d, k: lk, t: n } : null;
     } catch (e) {
       this._live = null;
     }
@@ -417,8 +425,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="lijst" id="lijst"></div>
         <div id="inhoud"></div>
       </ha-card>`;
-    this._kaart = null;
-    this._kaartSleutel = null;
+    this._verwijderKaart();
   }
 
   async _bijwerken(klok = false) {
@@ -439,7 +446,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       inhoud.innerHTML = `<div class="hoofd"><div class="kaart"><div id="kaart"></div></div><div class="info" id="info"></div></div>`;
       this._huidig = a.titel + a.start;
       this._vingerafdruk = null;
-      if (this._kaart) { this._kaart.remove(); this._kaart = null; this._kaartSleutel = null; }
+      this._verwijderKaart();
     }
     // Alleen opnieuw tekenen als de afspraak veranderde of de klok tikt (niet bij elke HA-update).
     const vingerafdruk = sleutel + "|" + a.minuten + "|" + a.vertrek;
@@ -474,7 +481,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       const m = this._modus(a), k = a.titel + "|" + a.start + "|" + a.berekend + "|" + m;
       if (m !== (a.vervoer || "auto") && !(k in this._altLijst) && this._hass) {
         this._altLijst[k] = null;
-        this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, vervoer: m })
+        this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, vervoer: m, ...this._entryId() })
           .then((d) => { this._altLijst[k] = (d && d.afspraak) || false; this._vingerafdruk = null; this._bijwerken(); })
           .catch(() => { this._altLijst[k] = false; });
       }
@@ -592,7 +599,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       }
       const a = c.a;
       const aan = gekozen && a.titel === gekozen.titel && a.start === gekozen.start;
-      return `<button class="chip${aan ? " aan" : ""}" data-i="${c.i}">${a.vervoer === "fiets" && !a.titel.includes("🚲") ? "🚲 " : a.vervoer === "ov" && !/[🚆🚌🚋]/u.test(a.titel) ? "🚆 " : ""}${esc(a.titel)}<small>${dag(a.start)} ${hm(a.start)} · ${duur(a.minuten)}</small></button>`;
+      return `<button class="chip${aan ? " aan" : ""}" data-i="${c.i}">${a.vervoer === "fiets" && !a.titel.includes("🚲") ? "🚲 " : a.vervoer === "ov" && !/[🚆🚌🚋]/u.test(a.titel) ? "🚆 " : ""}${esc(a.titel)}<small>${dag(a.start)} ${a.hele_dag ? "hele dag" : hm(a.start)} · ${duur(a.minuten)}</small></button>`;
     }).join("");
     el.querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", () => {
       const a = lijst[Number(b.dataset.i)];
@@ -823,6 +830,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return { stijl: `https://tiles.openfreemap.org/styles/${donker ? "dark" : "liberty"}`, ha: false };
   }
 
+  // Kaart weg, met zijn ResizeObserver (anders blijft die een verwijderde kaart aanroepen).
+  _verwijderKaart() {
+    if (this._kijker) { this._kijker.disconnect(); this._kijker = null; }
+    if (this._kaart) { this._kaart.remove(); this._kaart = null; }
+    this._kaartSleutel = null;
+  }
+
   async _tekenKaart(a, d, sleutel) {
     const doos = this.shadowRoot.getElementById("kaart");
     if (!doos || this._kaartSleutel === sleutel) return;
@@ -838,8 +852,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         this._kaartSleutel = sleutel;
         return;
       }
-      this._kaart.remove(); // nog aan het laden: opnieuw beginnen
-      this._kaart = null;
+      this._verwijderKaart(); // nog aan het laden: opnieuw beginnen
     }
     this._kaartSleutel = sleutel; // meteen claimen: geen tweede kaart tijdens het laden
     let ml;
@@ -855,6 +868,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
       return;
     }
     const { stijl } = await this._stijl();
+    // Tijdens het laden naar een andere afspraak gesprongen of de kaart weggehaald: niets meer tekenen.
+    if (!doos.isConnected || this._kaartSleutel !== sleutel) return;
     const o = location.origin;
     const m = new ml.Map({
       container: doos, style: stijl, attributionControl: { compact: true },
@@ -888,7 +903,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
       // Bronvermelding ingeklapt (het ⓘ-knopje blijft); anders bedekt hij op een kleine kaart de route.
       doos.querySelectorAll(".maplibregl-compact-show").forEach((e) => e.classList.remove("maplibregl-compact-show"));
     });
-    new ResizeObserver(() => m.resize()).observe(doos);
+    if (this._kijker) this._kijker.disconnect();
+    this._kijker = new ResizeObserver(() => m.resize());
+    this._kijker.observe(doos);
   }
 
   _jij() {

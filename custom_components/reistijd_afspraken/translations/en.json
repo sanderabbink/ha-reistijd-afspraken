@@ -189,7 +189,8 @@
       "invalid_auth": "TomTom rejects this key.",
       "cannot_connect": "TomTom cannot be reached. Try again later.",
       "geen_agendas": "Choose at least one calendar.",
-      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings)."
+      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings).",
+      "persoon_bestaat": "The integration is already set up for this person."
     }
   },
   "entity": {

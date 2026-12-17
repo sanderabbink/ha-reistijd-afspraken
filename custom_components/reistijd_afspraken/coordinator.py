@@ -83,6 +83,13 @@ ALT_FIETS_MAX_LEEFTIJD = 7 * 86400  # s; een fietsroute verandert zelden
 VALHALLA_MAX_LEEFTIJD = 6 * 3600  # s; een route zonder verkeer per van-naar bewaren (eerlijk gebruik)
 
 
+def _begrens(cache: dict[str, tuple[float, Any]], maximum: int = 100) -> None:
+    """Houd een tijd-cache klein: bij te veel de oudste helft weg."""
+    if len(cache) >= maximum:
+        for k, _ in sorted(cache.items(), key=lambda x: x[1][0])[: maximum // 2]:
+            cache.pop(k, None)
+
+
 def sleutel(titel: str, start: str) -> str:
     """Sleutel van een afspraak voor de route-details."""
     return f"{titel}|{start}"
@@ -321,6 +328,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._handmatig: set[str] = set()
         self._reden = ""
         self._handtekening: set[tuple[str, str, str, str]] | None = None
+        self._gelezen: set[tuple[str, str, str, str]] | None = None
+        self._rondeslot = asyncio.Lock()
 
     # ---------- opslag ----------
 
@@ -522,6 +531,17 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.async_set_updated_data({**self.data, "afspraken": afspraken, "zonder_route": zonder[:MAX_ZONDER_ROUTE]})
 
     async def _async_update_data(self) -> dict[str, Any]:
+        # Eén ronde tegelijk: de geplande ronde, 'herberekenen' en 'Route berekenen' kunnen samenvallen.
+        async with self._rondeslot:
+            uit = await self._ronde()
+        # Kwam er tijdens de ronde een afspraak bij (of verdween er een), dan heeft de minuutcontrole
+        # die al gezien, maar deze uitkomst nog niet: zet de handtekening op wat deze ronde las,
+        # zodat de volgende controle het verschil weer ziet.
+        if self._gelezen is not None:
+            self._handtekening, self._gelezen = self._gelezen, None
+        return uit
+
+    async def _ronde(self) -> dict[str, Any]:
         forceer, self._forceer = self._forceer, False
         nu = dt_util.now()
         vorige = (self.data or {}).get("afspraken", self._vorige)
@@ -545,7 +565,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except HomeAssistantError as err:
             _LOGGER.warning("Agenda's lezen mislukt: %s", err)
             return {"afspraken": vorige, "zonder_route": zonder_vorig, "bijgewerkt": nu.isoformat()}
-        self._handtekening = {_agendasleutel(k) for k in kandidaten}
+        self._handtekening = self._gelezen = {_agendasleutel(k) for k in kandidaten}
         verwachting = await self._weer()
         marge = self.marge()
         vensters = self.vensters()
@@ -688,6 +708,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Buienradar niet bereikbaar: %s", err)
             lijst = []
+        _begrens(self._radar)
         self._radar[k] = (time.monotonic(), lijst)
         return lijst
 
@@ -852,6 +873,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         lijst = []
         if vak is not None and (sleutel_tt := self.tomtom_sleutel()):
             lijst = await meldingen.haal_tomtom(async_get_clientsession(self.hass), sleutel_tt, vak, taal=self.taal())
+        _begrens(self._tt_meldingen)
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 
@@ -942,6 +964,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 vervoer,
                 aankomst=None if live and not fiets else start - timedelta(minutes=marge),
             )
+            _begrens(self._alt)
             self._alt[k] = (time.monotonic(), route)
         alt = rekenen.bouw_afspraak(
             {**{x: afspraak[x] for x in ("titel", "start", "locatie")}, "vervoer": vervoer},

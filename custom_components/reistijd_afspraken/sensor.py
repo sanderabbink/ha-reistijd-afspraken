@@ -93,6 +93,8 @@ class ReistijdSensor(_Basis, SensorEntity):
             "zonder_route": data.get("zonder_route", []),
             # Voor de kaart: de foto van deze persoon op het startpunt.
             "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
+            # Voor de kaart: zo vraagt hij de route bij de goede persoon op (gedeelde agenda's).
+            "entry_id": self.coordinator.entry.entry_id,
             "bijgewerkt": data.get("bijgewerkt"),
         }
 

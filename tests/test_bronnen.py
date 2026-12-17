@@ -482,3 +482,19 @@ def test_osrm_lezen():
     assert r.voortgang[0] == (0, 0) and r.voortgang[-1] == (2, 3600)
     assert r.wegnummers[1][0] == 1  # tweede stap begint halverwege: bij het middelste punt
     assert osrm.lees_route({"code": "NoRoute", "routes": []}, 16.0) is None
+
+
+async def test_tomtom_onverwacht_antwoord_is_tomtomfout(aiohttp_server_fixture):
+    """Een wifi-inlogpagina of half antwoord mag de hele ronde niet laten vallen."""
+    import aiohttp
+
+    server_url, monkey = aiohttp_server_fixture
+    async with aiohttp.ClientSession() as s:
+        for pad in ("html", "raar"):
+            monkey.setattr(tomtom, "ROUTE_URL", server_url + f"/{pad}/{{van}}:{{naar}}/json")
+            try:
+                await tomtom.bereken_route(s, "k", (52, 6), (52.1, 6.1))
+            except tomtom.TomTomFout:
+                pass
+            else:
+                raise AssertionError(f"verwachtte TomTomFout bij {pad}")

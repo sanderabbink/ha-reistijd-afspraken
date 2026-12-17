@@ -24,7 +24,15 @@ async def aiohttp_server_fixture(monkeypatch):
         assert "arriveAt" in request.query and "key" in request.query
         return web.Response(text=json.dumps(TT), content_type="application/json")
 
+    async def html(request):
+        return web.Response(text="<html>Inloggen bij wifi</html>", content_type="text/html")
+
+    async def raar(request):
+        return web.Response(text=json.dumps({"routes": [{"summary": {}}]}), content_type="application/json")
+
     app = web.Application()
+    app.router.add_get("/html/{pad:.*}", html)
+    app.router.add_get("/raar/{pad:.*}", raar)
     app.router.add_get("/403/{pad:.*}", weiger)
     app.router.add_get("/ok/{pad:.*}", ok)
     runner = web.AppRunner(app)

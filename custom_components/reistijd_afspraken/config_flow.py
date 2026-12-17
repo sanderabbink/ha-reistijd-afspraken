@@ -306,6 +306,15 @@ class ReistijdOptionsFlow(OptionsFlow):
         if user_input is not None:
             user_input = _plat(user_input)
             fouten = _controleer(user_input)
+            nieuw = user_input.get(CONF_PERSOON)
+            if not fouten and nieuw and nieuw != self.config_entry.unique_id:
+                if any(
+                    e.unique_id == nieuw and e.entry_id != self.config_entry.entry_id
+                    for e in self.hass.config_entries.async_entries(DOMAIN)
+                ):
+                    fouten[CONF_PERSOON] = "persoon_bestaat"
+                else:
+                    self.hass.config_entries.async_update_entry(self.config_entry, unique_id=nieuw)
             if not fouten:
                 # Velden die je leegmaakt, verdwijnen echt (geen oude waarde houden).
                 bewaar = {k: v for k, v in self.config_entry.options.items() if k == CONF_RITTEN_IMPORT}
