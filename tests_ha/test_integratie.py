@@ -556,7 +556,9 @@ async def test_fiets_wind_en_brug(hass: HomeAssistant, basis, hass_ws_client):
     assert res["success"], res
     alt = res["result"]["afspraak"]
     assert alt["wind"]["bft"] == 5 and alt["wind"]["tegen"] > 25 and alt["wind_extra"] > 30
-    assert alt["minuten"] == 100 + alt["wind_extra"]
+    # 100 min + tegenwind > 2 uur: daardoor ook een kwartier pauze.
+    assert alt["pauze_extra"] == 15
+    assert alt["minuten"] == 100 + alt["wind_extra"] + 15
     # Op de kaart alleen de brug, geen wegwerkzaamheden.
     assert [m["tekst"] for m in res["result"]["meldingen"]] == ["Brug open (gepland)"]
 
@@ -651,3 +653,23 @@ async def test_tijd_om_te_vertrekken(hass: HomeAssistant, basis, freezer):
         await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         assert hass.states.get(bs).state == "on" and len(events) == 1
+
+
+async def test_overlappende_vertrektijden_beide_gemeld(hass: HomeAssistant, basis, freezer):
+    """Twee afspraken waarvan de vertrekvensters overlappen: elk krijgt zijn eigen melding."""
+    entry, _, _ = await _installeer(hass)
+    c = entry.runtime_data
+    start = basis["start"]
+    a1 = {**c.data["afspraken"][0], "titel": "Eerste", "start": start.isoformat(),
+          "vertrek": (start - timedelta(minutes=30)).isoformat()}
+    a2 = {**a1, "titel": "Tweede", "start": (start + timedelta(minutes=15)).isoformat(),
+          "vertrek": (start - timedelta(minutes=20)).isoformat()}
+    events = async_capture_events(hass, EVENT_VERTREKKEN)
+    data = {**c.data, "afspraken": [a1, a2]}
+    # Zonder de klok af te laten gaan (dat zou opnieuw rekenen): nieuwe gegevens op het moment zelf.
+    for minuten in (29, 19, 18):
+        freezer.move_to(start - timedelta(minutes=minuten))
+        c.async_set_updated_data(data)
+        await hass.async_block_till_done()
+    assert [e.data["titel"] for e in events] == ["Eerste", "Tweede"]
+    assert hass.states.get("binary_sensor.reistijd_tijd_om_te_vertrekken").attributes["titel"] == "Eerste"

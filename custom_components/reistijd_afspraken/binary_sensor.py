@@ -60,20 +60,25 @@ class VertrekkenSensor(_Basis, BinarySensorEntity):
     def _bepaal(self) -> None:
         nu = dt_util.now()
         afspraken = (self.coordinator.data or {}).get("afspraken", [])
-        self._nu = rekenen.nu_vertrekken(afspraken, nu)
-        if self._nu is not None:
-            k = sleutel(self._nu["titel"], self._nu["start"])
-            if k not in self._gemeld:
-                self._gemeld.add(k)
-                if self._klaar:
-                    self.hass.bus.async_fire(
-                        EVENT_VERTREKKEN,
-                        {
-                            **{v: self._nu.get(v) for v in VELDEN},
-                            "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
-                            "config_entry_id": self.coordinator.entry.entry_id,
-                        },
-                    )
+        nu_weg = rekenen.nu_vertrekken(afspraken, nu)
+        self._nu = nu_weg[0] if nu_weg else None
+        # Elke afspraak eenmaal melden, ook als vertrekvensters elkaar overlappen.
+        for a in nu_weg:
+            k = sleutel(a["titel"], a["start"])
+            if k in self._gemeld:
+                continue
+            self._gemeld.add(k)
+            if self._klaar:
+                self.hass.bus.async_fire(
+                    EVENT_VERTREKKEN,
+                    {
+                        **{v: a.get(v) for v in VELDEN},
+                        "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
+                        "config_entry_id": self.coordinator.entry.entry_id,
+                    },
+                )
+        # Alleen onthouden wat nog niet begonnen is (anders groeit de lijst zonder eind).
+        self._gemeld &= {sleutel(a["titel"], a["start"]) for a in afspraken if a.get("start")}
         self._stop_wekker()
         if (volgende := rekenen.volgend_omslagpunt(afspraken, nu)) is not None:
             self._wekker = async_track_point_in_time(self.hass, self._wekker_af, volgende)

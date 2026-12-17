@@ -149,9 +149,12 @@ async def test_niets_bereikbaar_is_fout_en_geen_niet_gevonden(bronnen):
     bronnen["nominatim"].side_effect = TimeoutError
     with pytest.raises(adres.AdresFout):
         await adres.zoek_adres(None, "Königsallee 1, 40212 Düsseldorf, Duitsland")
-    # Wel een PDOK-treffer met de goede naam maar twijfel over de plaats: die gebruiken we dan.
+    # Adres zonder plaats en een PDOK-treffer met de goede straat: die gebruiken we dan.
     bronnen["pdok"].return_value = UTRECHT
-    assert await adres.zoek_adres(None, "Emmerich Kálmánlaan 5, Utreg") == UTRECHT
+    assert await adres.zoek_adres(None, "Emmerich Kálmánlaan 5") == UTRECHT
+    # Noemt het adres een andere plaats, dan liever een fout (later opnieuw) dan de verkeerde plaats.
+    with pytest.raises(adres.AdresFout):
+        await adres.zoek_adres(None, "Emmerich Kálmánlaan 5, Utreg")
     # Wel bereikbaar maar niets gevonden: None (wordt onthouden als 'niet gevonden').
     bronnen["nominatim"].side_effect = None
     bronnen["pdok"].return_value = None
@@ -203,3 +206,32 @@ async def test_thuis_buiten_nederland_slaat_pdok_over(bronnen):
     assert await adres.zoek_adres(None, "Zijpendaalseweg 24, 6814 CL Arnhem", thuisland="BE") == ARNHEM
     # Thuis in Nederland: zoals altijd eerst PDOK.
     assert await adres.zoek_adres(None, "Zijpendaalseweg 24, Arnhem", thuisland="NL") == ARNHEM
+
+
+async def test_een_woord_niet_in_het_buitenland(bronnen):
+    # 'Thuis' en 'Online' zijn geen adres: geen café met die naam in Frankrijk.
+    bronnen["nominatim"].return_value = {"lat": 47.5, "lon": 1.3, "naam": "Thuis, Blois", "land": "fr",
+                                         "bron": "nominatim"}
+    assert await adres.zoek_adres(None, "Thuis") is None
+    assert await adres.zoek_adres(None, "Online", thuisland="BE") is None
+    # Met een land erbij mag het wel.
+    assert (await adres.zoek_adres(None, "Thuis, Frankrijk"))["land"] == "fr"
+
+
+async def test_straat_in_andere_plaats_telt_niet(bronnen):
+    # PDOK: 'Burg. de Withstraat 5, Doetinchem' → dezelfde straat in De Bilt.
+    de_bilt = {"lat": 52.1, "lon": 5.18, "naam": "Burgemeester De Withstraat, De Bilt", "plaatsen": ["De Bilt"]}
+    doetinchem = {"lat": 51.96, "lon": 6.29, "naam": "Doetinchem, Doetinchem, Gelderland",
+                  "plaatsen": ["Doetinchem"]}
+    bronnen["pdok"].side_effect = [de_bilt, doetinchem]
+    assert await adres.zoek_adres(None, "Burg. de Withstraat 5, Doetinchem") == {**doetinchem, "grof": True}
+
+
+def test_den_haag_heet_in_pdok_s_gravenhage():
+    haag = {"naam": "Spui 70, 's-Gravenhage", "plaatsen": ["'s-Gravenhage"]}
+    assert adres.plaats_klopt("Spui 70, Den Haag", haag)
+
+
+def test_naam_klopt_niet_via_lidwoorden():
+    assert not adres.naam_klopt("Feestzaal Den Bosch, Vught", {"naam": "Denekamperstraat 3, Vught"})
+    assert adres.naam_klopt("St. Jansstraat 4, Haarlem", {"naam": "Sint Jansstraat 4, Haarlem"})

@@ -74,7 +74,7 @@ _LOGGER = logging.getLogger(__name__)
 OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
 AUTOBAHN_MAX_LEEFTIJD = 300  # s
-GEO_VERSIE = 4  # 2: buitenland (0.9 beta.1); 3: gestructureerd zoeken (beta.2); 4: naamcontrole (beta.9)
+GEO_VERSIE = 5  # 2: buitenland (beta.1); 3: gestructureerd (beta.2); 4: naam (beta.9); 5: plaats (beta.14)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
 TOMTOM_MELDINGEN_MAX_LEEFTIJD = 600  # s per afspraak
@@ -516,6 +516,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zonder.append(
                     {x: k[x] for x in ("titel", "start", "locatie", "vervoer")}
                     | {"reden": "uitgesloten" if k.get("uitgesloten") else "nieuw"}
+                    | ({"hele_dag": True} if k.get("hele_dag") else {})
                 )
         zonder.sort(key=lambda z: z["start"])
         self.async_set_updated_data({**self.data, "afspraken": afspraken, "zonder_route": zonder[:MAX_ZONDER_ROUTE]})
@@ -558,7 +559,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._handmatig &= {sleutel(k["titel"], k["start"]) for k in kandidaten}
 
         def zonder_route(k: dict[str, Any], reden: str) -> None:
-            zonder.append({x: k[x] for x in ("titel", "start", "locatie")} | {"vervoer": k["vervoer"], "reden": reden})
+            zonder.append(
+                {x: k[x] for x in ("titel", "start", "locatie")}
+                | {"vervoer": k["vervoer"], "reden": reden}
+                | ({"hele_dag": True} if k.get("hele_dag") else {})
+            )
 
         for k in kandidaten:
             hand = sleutel(k["titel"], k["start"]) in self._handmatig
@@ -655,8 +660,15 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             uit["wind"] = w
             if w["extra"] > 0:  # tegenwind: eerder weg; wind mee laten we als speling
                 uit["wind_extra"] = w["extra"]
-                uit["minuten"] = afspraak["minuten"] + w["extra"]
-                uit["vertrek"] = (vertrek - timedelta(minutes=w["extra"])).isoformat()
+                # Met de tegenwind erbij kan de rit over een grens van 2 uur gaan: pauzes opnieuw.
+                oud = int(afspraak.get("pauze_extra", 0))
+                nieuw = rekenen.pauze_extra(afspraak["minuten"] - oud + w["extra"])
+                uit.pop("pauze_extra", None)
+                if nieuw:
+                    uit["pauze_extra"] = nieuw
+                bij = w["extra"] + nieuw - oud
+                uit["minuten"] = afspraak["minuten"] + bij
+                uit["vertrek"] = (vertrek - timedelta(minutes=bij)).isoformat()
         radar: list[tuple[datetime, float]] = []
         if vertrek - nu < timedelta(hours=2):
             radar = await self._buienradar((afspraak["van"]["lat"], afspraak["van"]["lon"]), nu)
@@ -688,8 +700,10 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if (hit := self._geo.get(schoon)) is not None and hit.get("v") == GEO_VERSIE:
             if hit.get("lat") is not None:
                 return hit
-            # Niet gevonden: na een dag opnieuw proberen (misschien is de afspraak aangepast).
-            if hit.get("t", "") >= (dt_util.now() - timedelta(days=1)).isoformat():
+            # Niet gevonden: na een dag opnieuw proberen (misschien is de afspraak aangepast), of
+            # meteen als TomTom (Search) sindsdien aan- of uitgezet is.
+            zelfde_tt = hit.get("tt", False) == bool(self.tomtom_sleutel())
+            if zelfde_tt and hit.get("t", "") >= (dt_util.now() - timedelta(days=1)).isoformat():
                 return None
         try:
             punt = await adres_zoeken(
@@ -702,7 +716,12 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Adres %r niet op te zoeken: %s", schoon, err)
             return None  # niet onthouden: volgende keer opnieuw proberen
-        self._geo[schoon] = {**(punt or {"lat": None}), "t": dt_util.now().isoformat(), "v": GEO_VERSIE}
+        self._geo[schoon] = {
+            **(punt or {"lat": None}),
+            "t": dt_util.now().isoformat(),
+            "v": GEO_VERSIE,
+            "tt": bool(self.tomtom_sleutel()),
+        }
         return punt
 
     async def _bereken(

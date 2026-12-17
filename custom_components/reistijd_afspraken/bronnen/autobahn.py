@@ -27,8 +27,28 @@ BRON = "Autobahn"
 MAX_WEGEN = 12
 TZ = ZoneInfo("Europe/Berlin")
 
-# Ruim vak om Duitsland; wat daarbuiten ligt, vragen we niet op.
-_DUITSLAND = (47.2, 55.1, 5.85, 15.05)  # zuid, noord, west, oost
+# Grove omtrek van Duitsland (lat, lon), ruim aan de zeekant; wat daarbuiten ligt, vragen we niet op.
+# Een vak was te ruim: de oostkant van Nederland (A1, A12, A18 …) viel er ook in.
+_DUITSLAND = (
+    (55.1, 8.3), (54.8, 9.5), (54.9, 10.2), (54.5, 11.3), (54.8, 13.6), (53.9, 14.3), (53.3, 14.45),
+    (52.6, 14.65), (51.8, 14.75), (51.05, 15.05), (50.85, 14.8), (50.95, 14.25), (50.3, 12.15),
+    (49.35, 12.65), (48.6, 13.85), (48.2, 13.0), (47.6, 13.05), (47.55, 12.2), (47.6, 10.5),
+    (47.25, 10.2), (47.55, 9.55), (47.65, 8.6), (47.55, 7.55), (48.05, 7.6), (48.95, 8.2),
+    (49.15, 6.75), (49.5, 6.35), (50.1, 6.15), (50.75, 6.02), (51.0, 5.98), (51.25, 6.2),
+    (51.55, 6.22), (51.85, 5.98), (51.85, 6.7), (52.0, 6.85), (52.25, 7.05), (52.65, 7.05),
+    (53.2, 7.2), (53.6, 7.05), (53.75, 6.9), (54.2, 7.5),
+)
+
+
+def in_duitsland(lat: float, lon: float) -> bool:
+    """Ligt het punt (grofweg) in Duitsland? Straal-test op de omtrek hierboven."""
+    binnen = False
+    n = len(_DUITSLAND)
+    for i in range(n):
+        (y1, x1), (y2, x2) = _DUITSLAND[i], _DUITSLAND[(i + 1) % n]
+        if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+            binnen = not binnen
+    return binnen
 _SNELWEG = re.compile(r"^A\d{1,3}$")
 _EINDE = re.compile(r"Ende:\s*(\d{2})\.(\d{2})\.(\d{2})\s*um\s*(\d{1,2}):(\d{2})")
 
@@ -42,14 +62,13 @@ VERKEER: dict[str, tuple[str, int, str]] = {
 
 
 def snelwegen_in_duitsland(wegnummers: Sequence[tuple[int, str]], punten: Sequence[tuple[float, float]]) -> list[str]:
-    """Snelwegen (A1, A3 …) waarvan een stuk route in het vak om Duitsland ligt."""
-    zuid, noord, west, oost = _DUITSLAND
+    """Snelwegen (A1, A3 …) waarvan een stuk route in Duitsland ligt."""
     uit: list[str] = []
     for i, weg in wegnummers:
         if not _SNELWEG.match(weg) or weg in uit or not 0 <= i < len(punten):
             continue
         lat, lon = punten[i]
-        if zuid <= lat <= noord and west <= lon <= oost:
+        if in_duitsland(lat, lon):
             uit.append(weg)
     return uit[:MAX_WEGEN]
 

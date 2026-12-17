@@ -492,7 +492,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         const z = r.z, k = z.titel + "|" + z.start, bezig = this._bezig[k];
         return `<div class="item zonder">
           <div class="bol" style="background:rgba(127,127,127,.15)"><ha-icon icon="mdi:map-marker-question-outline" style="color:var(--secondary-text-color)"></ha-icon></div>
-          <div class="tekst"><div class="titel">${esc(z.titel)}</div><div class="sub">${dag(z.start)} ${hm(z.start)} · ${esc(z.locatie)}${this._fout[k] ? " · " + this._fout[k] : ""}</div></div>
+          <div class="tekst"><div class="titel">${esc(z.titel)}</div><div class="sub">${dag(z.start)} ${z.hele_dag ? "hele dag" : hm(z.start)} · ${esc(z.locatie)}${this._fout[k] ? " · " + this._fout[k] : ""}</div></div>
           <button class="bereken" data-z="${r.j}"${bezig ? " disabled" : ""}><ha-icon icon="mdi:map-search-outline"></ha-icon>${bezig ? "Bezig…" : "Route berekenen"}</button></div>`;
       }
       const a = r.a, m = this._modus(a), fiets = m !== "auto";
@@ -588,7 +588,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       if (c.z) {
         const k = c.z.titel + "|" + c.z.start;
         const tekst = this._bezig[k] ? "bezig…" : this._fout[k] || "route berekenen";
-        return `<button class="chip zonder" data-z="${c.j}" title="${esc(c.z.locatie)}">${esc(c.z.titel)}<small>${dag(c.z.start)} ${hm(c.z.start)} · ${tekst}</small></button>`;
+        return `<button class="chip zonder" data-z="${c.j}" title="${esc(c.z.locatie)}">${esc(c.z.titel)}<small>${dag(c.z.start)} ${c.z.hele_dag ? "hele dag" : hm(c.z.start)} · ${tekst}</small></button>`;
       }
       const a = c.a;
       const aan = gekozen && a.titel === gekozen.titel && a.start === gekozen.start;

@@ -74,8 +74,10 @@ class Route:
 
 
 def _weg_van_instructie(instr: dict[str, Any]) -> str:
-    nummers = instr.get("roadNumbers") or []
-    return str(nummers[0] if nummers else instr.get("street") or "").strip()
+    nummers = [str(n).strip() for n in instr.get("roadNumbers") or [] if str(n).strip()]
+    # Een A- of N-nummer gaat voor een Europees nummer (E35), zodat Duitse snelwegen herkend worden.
+    nummer = next((n for n in nummers if n[:1] in "AN"), nummers[0] if nummers else "")
+    return str(nummer or instr.get("street") or "").strip()
 
 
 def lees_route(data: Any) -> Route | None:

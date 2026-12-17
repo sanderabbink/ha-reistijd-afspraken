@@ -66,3 +66,16 @@ def test_file_op_route():
 
 def test_pauzes():
     assert [rekenen.pauze_extra(m) for m in (0, 90, 120, 121, 240, 241, 1119)] == [0, 0, 0, 15, 15, 30, 135]
+
+
+def test_achterhoek_is_geen_duitsland():
+    from bronnen import autobahn
+
+    assert not autobahn.in_duitsland(51.96, 6.29)  # Doetinchem (A18)
+    assert not autobahn.in_duitsland(52.22, 6.89)  # Enschede (A35)
+    assert not autobahn.in_duitsland(51.37, 6.17)  # Venlo (A67)
+    assert autobahn.in_duitsland(51.43, 6.76)  # Duisburg
+    assert autobahn.in_duitsland(50.11, 8.68)  # Frankfurt
+    assert autobahn.in_duitsland(48.14, 11.58)  # München
+    assert not autobahn.in_duitsland(48.58, 7.75)  # Straatsburg
+    assert autobahn.snelwegen_in_duitsland([(0, "A18"), (1, "A3")], [(51.96, 6.29), (51.43, 6.76)]) == ["A3"]

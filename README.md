@@ -502,6 +502,9 @@ er een beetje op lijkt. Daarom:
   Nominatim (die kent ook zalen en bedrijven). Vindt niemand iets, dan zoekt ze op de rest van het
   adres (de naam vooraan weggelaten) of meldt ze *adres niet gevonden*: liever dat dan een
   verkeerde plek.
+- Een straat die PDOK alleen in een andere plaats vindt dan het adres noemt, telt ook niet: dan
+  zoekt de integratie verder, en vindt ze alleen de plaats, dan rekent ze naar de plaats (*alleen
+  ongeveer*). Eén los woord zonder land, zoals *Thuis* of *Online*, zoekt ze niet in het buitenland.
 - De kaart toont onder de locatie uit je agenda welke plek gevonden is (*Gevonden: …*), in oranje
   met *alleen ongeveer* als alleen de plaats of postcode gevonden is. Een foute plek zie je zo
   meteen. In de sensor staat hij als `adres` (en `adres_grof`).

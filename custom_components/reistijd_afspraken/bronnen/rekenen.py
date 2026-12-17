@@ -24,7 +24,7 @@ REGEN_FRACTIE, REGEN_MIN, REGEN_MAX = 0.15, 3, 15
 SNEEUW_FRACTIE, SNEEUW_MIN, SNEEUW_MAX = 0.30, 5, 25
 SNEEUW = {"snowy", "snowy-rainy", "hail"}
 BRON = "TomTom"
-BRONNEN = {"TomTom", "Valhalla", "Transitous"}
+BRONNEN = {"TomTom", "Valhalla", "Transitous", "OSRM"}
 # Zonder TomTom (route zonder verkeer): in de spits zoveel extra als verwachte vertraging.
 SPITS_SCHATTING = 0.2
 
@@ -358,13 +358,14 @@ def bouw_afspraak(
     }
 
 
-def nu_vertrekken(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> dict[str, Any] | None:
-    """De afspraak waarvoor je nu weg moet: vertrektijd voorbij, afspraak nog niet begonnen."""
+def nu_vertrekken(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> list[dict[str, Any]]:
+    """Afspraken waarvoor je nu weg moet (vertrektijd voorbij, nog niet begonnen), vroegste vertrek eerst."""
+    uit = []
     for a in afspraken:
         start, vertrek = _als_datetime(a.get("start")), _als_datetime(a.get("vertrek"))
         if start is not None and vertrek is not None and vertrek <= nu < start:
-            return dict(a)
-    return None
+            uit.append((vertrek, dict(a)))
+    return [a for _, a in sorted(uit, key=lambda x: x[0])]
 
 
 def volgend_omslagpunt(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> datetime | None:

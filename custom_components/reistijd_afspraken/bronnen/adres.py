@@ -112,6 +112,10 @@ def buitenland(adres: str) -> bool:
     return bool(_POSTCODE_5.search(adres)) and not _POSTCODE_NL.search(adres)
 
 
+# Plaatsen die in de BAG anders heten dan in de volksmond.
+_PLAATS_OOK = {"den haag": "'s-gravenhage", "den bosch": "'s-hertogenbosch"}
+
+
 def plaats_klopt(adres: str, treffer: dict[str, Any]) -> bool:
     """Staat de woonplaats (of gemeente) van de PDOK-treffer in het adres?
 
@@ -120,10 +124,24 @@ def plaats_klopt(adres: str, treffer: dict[str, Any]) -> bool:
     if not plaatsen:
         return True
     plat = _plat(adres)
+    plat += "".join(f" {ook}" for naam, ook in _PLAATS_OOK.items() if naam in plat)
     return any(re.search(rf"(?<![a-z]){re.escape(_plat(p))}(?![a-z])", plat) for p in plaatsen)
 
 
-_KLEINE_WOORDEN = {"van", "de", "den", "der", "het", "aan", "op", "bij", "ter", "ten", "in", "en", "the"}
+def vaag(adres: str) -> bool:
+    """Eén woord of naam zonder komma en zonder cijfers ('Thuis', 'Online', 'Jaarbeurs'):
+    geen adres om wereldwijd naar te zoeken, hooguit een plek in het eigen land."""
+    return len(delen(adres)) <= 1 and not re.search(r"\d", adres)
+
+
+def _eigen_land(punt: dict[str, Any] | None, thuisland: str | None) -> bool:
+    land = str((punt or {}).get("land") or "").lower()
+    return land in ("", "nl", str(thuisland or "nl").lower())
+
+
+_TITELS = {"sint", "burgemeester", "meester", "dokter", "doctor", "professor", "prins", "prinses", "koning",
+           "koningin", "graaf", "gravin", "jonkheer", "generaal", "kapitein", "pastoor", "president"}
+_KLEINE_WOORDEN = {"van", "de", "den", "der", "het", "aan", "op", "bij", "ter", "ten", "in", "en", "the", "gemeente"}
 
 
 def naam_klopt(adres: str, treffer: dict[str, Any]) -> bool:
@@ -132,12 +150,13 @@ def naam_klopt(adres: str, treffer: dict[str, Any]) -> bool:
     PDOK zoekt vaag: 'Hart van Holland' geeft 'Hoek van Holland'. Elk betekenisvol woord van de
     treffer moet in het adres staan; een afkorting telt mee ('Burg.' voor 'Burgemeester')."""
     naam = _plat(str(treffer.get("naam") or "").split(",")[0])
-    woorden = [w for w in re.findall(r"[a-z]{3,}", naam) if w not in _KLEINE_WOORDEN]
+    # Titels in straatnamen worden vaak afgekort of weggelaten ('St.', 'Bgm.', 'Dr.'): niet verplicht.
+    woorden = [w for w in re.findall(r"[a-z]{3,}", naam) if w not in _KLEINE_WOORDEN | _TITELS]
     if not woorden:
         return True
     plat = _plat(adres)
-    eigen = re.findall(r"[a-z]{3,}", plat)
-    return all(w in plat or any(w.startswith(e) for e in eigen) for w in woorden)
+    eigen = [e for e in re.findall(r"[a-z]{4,}", plat) if e not in _KLEINE_WOORDEN]
+    return all(re.search(rf"(?<![a-z]){w}", plat) or any(w.startswith(e) for e in eigen) for w in woorden)
 
 
 def lees_nominatim(data: Any) -> dict[str, Any] | None:
@@ -287,31 +306,36 @@ async def zoek_adres(
     Staat Home Assistant buiten Nederland (thuisland), dan is een adres zonder land meestal ook
     buitenlands: dan alleen wereldwijd, tenzij het adres zelf Nederland noemt."""
     schoon = pdok.schoon_adres(adres)
+    stukken = delen(schoon)
     elders_thuis = bool(thuisland) and str(thuisland).upper() != "NL" and not nederlands(schoon)
     if elders_thuis or buitenland(schoon):
-        return await zoek_wereld(sessie, schoon, tomtom_sleutel=tomtom_sleutel, taal=taal)
+        punt = await zoek_wereld(sessie, schoon, tomtom_sleutel=tomtom_sleutel, taal=taal)
+        # 'Thuis' of 'Online' zonder land: geen café met die naam in een ander land.
+        return None if vaag(schoon) and not buitenland(schoon) and not _eigen_land(punt, thuisland) else punt
     treffer = await pdok.zoek_adres(sessie, schoon)
     naam_goed = treffer is not None and naam_klopt(schoon, treffer)
     if naam_goed and plaats_klopt(schoon, treffer):  # type: ignore[arg-type]
         return treffer
-    # Een treffer met een andere naam (vaag gevonden) is geen kandidaat meer.
-    twijfel = treffer if naam_goed else None
+    # Een treffer met een andere naam (vaag gevonden) is geen kandidaat meer, en een treffer in een
+    # andere plaats dan het adres noemt ook niet. Alleen als het adres geen plaats noemt (één
+    # deel, zoals 'Kerkstraat 5') kan PDOK's keuze kloppen.
+    twijfel = treffer if naam_goed and len(stukken) <= 1 else None
     try:
         elders = await zoek_wereld(sessie, schoon, tomtom_sleutel=tomtom_sleutel, taal=taal)
     except AdresFout:
         if twijfel is None:
             raise
         return twijfel
+    if elders is not None and vaag(schoon) and not _eigen_land(elders, thuisland):
+        elders = None
     if elders is not None:
-        # Alleen de plaats twijfelachtig ('Den Haag' heet in PDOK 's-Gravenhage) en de wereld zegt
-        # ook Nederland: PDOK is dan preciezer.
+        # Adres zonder plaats en ook de wereld zegt Nederland: PDOK is dan preciezer.
         if twijfel is not None and elders.get("land") in ("", "nl"):
             return twijfel
         return elders
     if twijfel is not None:
         return twijfel
-    # Naam vooraan (zaal, bedrijf) die PDOK niet kent: zoek op de rest, bijv. de straat of plaats.
-    stukken = delen(schoon)
+    # Naam vooraan (zaal, bedrijf) of straat die PDOK niet kent: zoek op de rest, bijv. de plaats.
     if treffer is not None and len(stukken) > 1:
         rest = ", ".join(stukken[1:])
         tweede = await pdok.zoek_adres(sessie, rest)
