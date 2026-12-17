@@ -35,6 +35,11 @@ STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"
 STANDAARD_UITSLUITEN = "thuis werken, thuiswerken"
 STANDAARD_FIETS = "fiets, 🚲, 🚴"
 STANDAARD_OV = "ov, trein, 🚆, 🚌"
+# Agenda's waarvan de afspraken standaard met de fiets of het OV gaan (een woord in de titel gaat voor).
+CONF_FIETS_AGENDAS = "fiets_agendas"
+CONF_OV_AGENDAS = "ov_agendas"
+# Woorden die in een fiets- of OV-agenda toch de auto kiezen.
+AUTO_WOORDEN = ("auto", "🚗", "🚙")
 STANDAARD_FIETSTYPE = "gewoon"
 FIETSTYPES = ["gewoon", "e-bike", "racefiets"]
 STANDAARD_DAGEN = 31

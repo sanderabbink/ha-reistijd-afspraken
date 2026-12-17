@@ -24,6 +24,7 @@ from .const import (
     CONF_API_KEY,
     CONF_DAGEN,
     CONF_FIETS,
+    CONF_FIETS_AGENDAS,
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
@@ -33,6 +34,7 @@ from .const import (
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
     CONF_OV,
+    CONF_OV_AGENDAS,
     CONF_PERSOON,
     CONF_RITTEN_IMPORT,
     CONF_SPITSTIJDEN,
@@ -106,7 +108,9 @@ BLOKKEN = {
         CONF_HELE_DAG,
         CONF_FIETS,
         CONF_FIETSTYPE,
+        CONF_FIETS_AGENDAS,
         CONF_OV,
+        CONF_OV_AGENDAS,
         CONF_DAGEN,
         CONF_INTERVAL,
         CONF_RITTEN_IMPORT,
@@ -172,7 +176,9 @@ def _instellingen_schema(
                 options=FIETSTYPES, translation_key=CONF_FIETSTYPE, mode=selector.SelectSelectorMode.DROPDOWN
             )
         ),
+        vol.Optional(CONF_FIETS_AGENDAS, description=voorstel(CONF_FIETS_AGENDAS)): _entiteit("calendar", True),
         vol.Required(CONF_OV, default=huidig.get(CONF_OV, STANDAARD_OV)): selector.TextSelector(),
+        vol.Optional(CONF_OV_AGENDAS, description=voorstel(CONF_OV_AGENDAS)): _entiteit("calendar", True),
         vol.Required(CONF_DAGEN, default=huidig.get(CONF_DAGEN, STANDAARD_DAGEN)): _getal(1, 62, "d"),
         vol.Required(CONF_INTERVAL, default=huidig.get(CONF_INTERVAL, STANDAARD_INTERVAL)): _getal(5, 60, "min"),
     }

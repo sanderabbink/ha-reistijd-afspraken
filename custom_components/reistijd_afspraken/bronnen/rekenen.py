@@ -158,16 +158,23 @@ def kandidaten(
     met_uitgesloten: bool = False,
     ov_woorden: Iterable[str] = (),
     hele_dag: time | None = None,
+    agenda_vervoer: Mapping[str, str] | None = None,
+    auto_woorden: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
     """Afspraken met een tijd en een locatie, in de toekomst, zonder dubbele (titel+start).
     Met een OV- of fietswoord in de titel of omschrijving gaat de afspraak met het OV of de fiets.
-    Een hele-dag-afspraak telt alleen mee met `hele_dag`: dan begint hij op die tijd."""
+    Een hele-dag-afspraak telt alleen mee met `hele_dag`: dan begint hij op die tijd.
+    `agenda_vervoer` geeft per agenda het standaardvervoer; een woord in de tekst gaat voor
+    (een autowoord kiest dan weer de auto)."""
+    agenda_vervoer = agenda_vervoer or {}
+    auto_woorden = list(auto_woorden)
     weg = {t.strip().lower() for t in uitgesloten if t.strip()}
     fiets_woorden = list(fiets_woorden)
     ov_woorden = list(ov_woorden)
     gezien: set[str] = set()
     lijst: list[dict[str, str]] = []
-    for gegevens in agenda.values():
+    for agenda_id, gegevens in agenda.items():
+        standaard = agenda_vervoer.get(agenda_id, "auto")
         for e in (gegevens or {}).get("events", []) or []:
             loc = str(e.get("location") or "").strip()
             titel = str(e.get("summary") or "Afspraak").strip()
@@ -190,7 +197,14 @@ def kandidaten(
                 continue
             gezien.add(sleutel)
             tekst = titel + " " + str(e.get("description") or "")
-            vervoer = "ov" if is_fiets(tekst, ov_woorden) else "fiets" if is_fiets(tekst, fiets_woorden) else "auto"
+            if is_fiets(tekst, ov_woorden):
+                vervoer = "ov"
+            elif is_fiets(tekst, fiets_woorden):
+                vervoer = "fiets"
+            elif standaard != "auto" and is_fiets(tekst, auto_woorden):
+                vervoer = "auto"
+            else:
+                vervoer = standaard
             k: dict[str, Any] = {"titel": titel, "start": start, "locatie": loc, "vervoer": vervoer}
             if uitgesloten:
                 k["uitgesloten"] = True

@@ -29,10 +29,12 @@ from .bronnen.adres import zoek_adres as adres_zoeken
 from .bronnen.geo import afstand_km
 from .const import (
     AUTO,
+    AUTO_WOORDEN,
     CONF_AGENDAS,
     CONF_API_KEY,
     CONF_DAGEN,
     CONF_FIETS,
+    CONF_FIETS_AGENDAS,
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
@@ -42,6 +44,7 @@ from .const import (
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
     CONF_OV,
+    CONF_OV_AGENDAS,
     CONF_PERSOON,
     CONF_SPITSTIJDEN,
     CONF_THUIS,
@@ -480,6 +483,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             met_uitgesloten=True,
             ov_woorden=str(self._opt(CONF_OV, STANDAARD_OV)).split(","),
             hele_dag=rekenen.tijd_uit_tekst(self._opt(CONF_HELE_DAG, "")),
+            agenda_vervoer={
+                **{a: FIETS for a in self._opt(CONF_FIETS_AGENDAS, []) or []},
+                **{a: OV for a in self._opt(CONF_OV_AGENDAS, []) or []},
+            },
+            auto_woorden=AUTO_WOORDEN,
         )
 
     async def async_kijk_agenda(self, _nu: datetime | None = None) -> None:

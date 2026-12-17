@@ -135,6 +135,10 @@ die afspraak met de fiets; met **"ov"**, **"trein"**, **🚆** of **🚌** met h
 woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiets" telt,
 "fietsenmaker" niet; "ov" telt, "overleg" niet).
 
+Gaan de afspraken uit een agenda meestal met de fiets of het OV (de sportclub, school), kies die
+agenda dan bij **Agenda's standaard met de fiets** of **met het OV**. Een woord in de titel gaat
+voor: een OV-woord kiest het OV, een fietswoord de fiets, en **"auto"** of **🚗** weer de auto.
+
 - **Fiets**: de route komt van [Valhalla](https://valhalla.github.io/valhalla/) op de kaart van
   OpenStreetMap, dus over echte fietspaden, zonder verkeer of spits. Kies bij *Soort fiets* een gewone
   fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Valhalla rekent fietsroutes tot

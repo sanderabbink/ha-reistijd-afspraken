@@ -56,7 +56,9 @@
               "ritten_importeren_van": "Ritten overnemen van",
               "fiets_woorden": "Fiets bij deze woorden",
               "fiets_type": "Soort fiets",
-              "ov_woorden": "OV bij deze woorden"
+              "fiets_agendas": "Agenda's standaard met de fiets",
+              "ov_woorden": "OV bij deze woorden",
+              "ov_agendas": "Agenda's standaard met het OV"
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting. Auto: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Fiets: wind langs de route (tegenwind maakt de rit langer) en regen rond de rit. Leeg laten = geen regenmarge en geen wind.",
@@ -72,7 +74,9 @@
               "ritten_importeren_van": "Alleen als je overstapt van een eigen opzet: neem eenmalig de ritten over uit het attribuut 'ritten' van een bestaande sensor.",
               "fiets_woorden": "Staat een van deze woorden (komma-gescheiden) in de titel of omschrijving van een afspraak, dan rekent hij met de fiets. Hele woorden: \"fiets\" telt, \"fietsenmaker\" niet.",
               "fiets_type": "Voor de fietstijd: gewone fiets ~16 km/u, e-bike ~23 km/u, racefiets ~25 km/u. De route komt van Valhalla (OpenStreetMap).",
-              "ov_woorden": "Staat een van deze woorden in de titel of omschrijving, dan wordt de reis met het OV gepland (Transitous). Komma-gescheiden, hele woorden."
+              "fiets_agendas": "Afspraken uit deze agenda's gaan met de fiets, ook zonder fietswoord. Een OV-woord of 'auto'/🚗 in de titel gaat voor.",
+              "ov_woorden": "Staat een van deze woorden in de titel of omschrijving, dan wordt de reis met het OV gepland (Transitous). Komma-gescheiden, hele woorden.",
+              "ov_agendas": "Afspraken uit deze agenda's gaan met het OV, ook zonder OV-woord. Een fietswoord of 'auto'/🚗 in de titel gaat voor."
             }
           }
         }
@@ -156,7 +160,9 @@
               "interval_minuten": "Bijwerken elke",
               "fiets_woorden": "Fiets bij deze woorden",
               "fiets_type": "Soort fiets",
-              "ov_woorden": "OV bij deze woorden"
+              "fiets_agendas": "Agenda's standaard met de fiets",
+              "ov_woorden": "OV bij deze woorden",
+              "ov_agendas": "Agenda's standaard met het OV"
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting. Auto: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Fiets: wind langs de route (tegenwind maakt de rit langer) en regen rond de rit. Leeg laten = geen regenmarge en geen wind.",
@@ -171,7 +177,9 @@
               "interval_minuten": "Hoe vaak de integratie kijkt. Dichtbij afspraken worden dan opnieuw bij TomTom opgevraagd.",
               "fiets_woorden": "Staat een van deze woorden (komma-gescheiden) in de titel of omschrijving van een afspraak, dan rekent hij met de fiets. Hele woorden: \"fiets\" telt, \"fietsenmaker\" niet.",
               "fiets_type": "Voor de fietstijd: gewone fiets ~16 km/u, e-bike ~23 km/u, racefiets ~25 km/u. De route komt van Valhalla (OpenStreetMap).",
-              "ov_woorden": "Staat een van deze woorden in de titel of omschrijving, dan wordt de reis met het OV gepland (Transitous). Komma-gescheiden, hele woorden."
+              "fiets_agendas": "Afspraken uit deze agenda's gaan met de fiets, ook zonder fietswoord. Een OV-woord of 'auto'/🚗 in de titel gaat voor.",
+              "ov_woorden": "Staat een van deze woorden in de titel of omschrijving, dan wordt de reis met het OV gepland (Transitous). Komma-gescheiden, hele woorden.",
+              "ov_agendas": "Afspraken uit deze agenda's gaan met het OV, ook zonder OV-woord. Een fietswoord of 'auto'/🚗 in de titel gaat voor."
             }
           }
         }

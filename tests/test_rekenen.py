@@ -231,3 +231,25 @@ def test_hele_dag_afspraken():
     assert datetime.fromisoformat(k["start"]) == datetime(2026, 12, 16, 9, 0, tzinfo=TZ)
     assert rekenen.tijd_uit_tekst("09:30:00") == time(9, 30)
     assert rekenen.tijd_uit_tekst("") is None and rekenen.tijd_uit_tekst("geen") is None
+
+
+def test_vervoer_per_agenda():
+    nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
+
+    def afspraak(titel, uur):
+        return {"summary": titel, "start": f"2026-12-15T{uur:02d}:00:00+01:00", "location": "Arnhem"}
+
+    agenda = {
+        "calendar.club": {"events": [afspraak("Training", 10), afspraak("Uitwedstrijd 🚗", 11),
+                                     afspraak("Toernooi met de trein", 12)]},
+        "calendar.prive": {"events": [afspraak("Tandarts", 13), afspraak("Lunch 🚲", 14)]},
+    }
+    k = rekenen.kandidaten(agenda, nu, [], fiets_woorden=["fiets", "🚲"], ov_woorden=["trein", "🚆"],
+                           agenda_vervoer={"calendar.club": "fiets"}, auto_woorden=["auto", "🚗"])
+    assert {x["titel"]: x["vervoer"] for x in k} == {
+        "Training": "fiets",                 # standaard van de agenda
+        "Uitwedstrijd 🚗": "auto",           # autowoord gaat voor
+        "Toernooi met de trein": "ov",       # OV-woord gaat voor
+        "Tandarts": "auto",
+        "Lunch 🚲": "fiets",                 # emoji in de titel
+    }
