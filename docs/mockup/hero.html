@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!--
+  Mockup bovenaan de README (docs/hero.jpg), gemaakt van de echte kaart in de playground.
+  Maken: zet deze pagina naast de gebouwde playground (index.html, route*.json en de kaart) en
+  maak een schermafbeelding van 1280×640 op 2× (zie docs/mockup/README.md).
+-->
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Reistijd naar afspraken</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #fff;
+    background:
+      radial-gradient(900px 500px at 85% 10%, rgba(91,141,239,.35), transparent 60%),
+      radial-gradient(700px 500px at 0% 100%, rgba(91,141,239,.18), transparent 60%),
+      linear-gradient(135deg, #18233a 0%, #1f2c47 55%, #26324d 100%);
+    position: relative;
+  }
+  /* Een slingerende weg met middenstreep op de achtergrond. */
+  svg.weg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tekst { position: absolute; left: 64px; top: 70px; width: 430px; }
+  .merk { display: flex; align-items: center; gap: 16px; }
+  .merk img { width: 64px; height: 64px; border-radius: 15px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .merk span { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #a9bde6; }
+  h1 { font-size: 46px; line-height: 1.05; font-weight: 700; margin-top: 26px; letter-spacing: -.01em; }
+  h1 em { font-style: normal; color: #8fb2ff; }
+  p.sub { font-size: 18px; line-height: 1.45; color: #d4dcee; margin-top: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+  .chips span { font-size: 13px; padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.14); color: #e7ecf7; white-space: nowrap; }
+  .landen { margin-top: 22px; font-size: 13px; color: #a9bde6; }
+  .landen b { color: #fff; font-weight: 500; }
+
+  .scherm { position: absolute; left: 560px; top: 46px; width: 680px; height: 478px; border-radius: 14px; overflow: hidden;
+    background: #111; box-shadow: 0 30px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
+  .balk { height: 30px; background: #22262d; display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+  .balk i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .balk i:nth-child(2) { background: #febc2e; } .balk i:nth-child(3) { background: #28c840; }
+  .balk span { margin-left: 14px; font-size: 11px; color: #9aa3b2; }
+  /* De playground op 1100 px breed, verkleind naar 680 px. */
+  .scherm iframe { border: 0; width: 1100px; height: 760px; transform: scale(.6182); transform-origin: 0 0; }
+
+  .telefoon { position: absolute; left: 640px; top: 318px; width: 214px; height: 400px; border-radius: 34px; padding: 9px;
+    background: #0b0f17; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.12); }
+  .telefoon .glas { width: 100%; height: 100%; border-radius: 26px; overflow: hidden; background: #111; position: relative; }
+  .telefoon .glas::before { content: ""; position: absolute; top: 7px; left: 50%; width: 62px; height: 17px; margin-left: -31px;
+    border-radius: 10px; background: #0b0f17; z-index: 2; }
+  .telefoon iframe { border: 0; width: 360px; height: 640px; transform: scale(.5444); transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<svg class="weg" viewBox="0 0 1280 640" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="54"/>
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2" stroke-dasharray="14 14"/>
+</svg>
+
+<div class="tekst">
+  <div class="merk"><img src="icon.png" alt=""><span>Home Assistant · Marketplace</span></div>
+  <h1>Wanneer moet je <em>weg?</em></h1>
+  <p class="sub">Reistijd en vertrektijd voor elke afspraak in je agenda, met het verwachte verkeer en de route op een kaart.</p>
+  <div class="chips">
+    <span>🚗 Auto</span><span>🚲 Fiets</span><span>🚆 OV</span><span>🚦 Files en werkzaamheden</span><span>🔔 Tijd om te vertrekken</span><span>🔑 Open data, TomTom optioneel</span>
+  </div>
+  <div class="landen">Meldingen uit <b>Nederland</b>, <b>Vlaanderen</b>, <b>Duitsland</b> en <b>Frankrijk</b></div>
+</div>
+
+<div class="scherm"><div class="balk"><i></i><i></i><i></i><span>Home Assistant · Dashboard</span></div>
+  <iframe id="groot" src="index.html" title=""></iframe></div>
+<div class="telefoon"><div class="glas"><iframe id="klein" src="index.html" title=""></iframe></div></div>
+
+<script>
+  // In elke playground: alleen de kaart laten staan en de gewenste weergave kiezen.
+  const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function zet(frame, { thema, telefoon, afspraak }) {
+    // Wachten tot de playground zelf (niet de lege beginpagina) geladen is en de kaart er staat.
+    let doc;
+    for (let i = 0; i < 100; i++) {
+      doc = frame.contentDocument;
+      if (doc && doc.location.href.includes("index.html") && doc.querySelector("reistijd-afspraken-card")) break;
+      await wacht(100);
+    }
+    const stijl = doc.createElement("style");
+    stijl.textContent = `header, main > .paneel, main > :not(:has(#voorbeeld)) { display: none !important; }
+      main { display: block !important; padding: ${telefoon ? "40px 0 0" : "14px"} !important; }
+      [data-t="uitleg"], .uitleg { display: none !important; }
+      #voorbeeld > :not(reistijd-afspraken-card) { display: none !important; }`;
+    doc.head.appendChild(stijl);
+    doc.querySelector(`#thema [data-waarde="${thema}"]`).click();
+    if (!afspraak) return;
+    // Na het wisselen van thema bouwt de playground de kaart opnieuw: wachten op de nieuwe knoppen.
+    for (let i = 0; i < 80; i++) {
+      await wacht(150);
+      const kaart = doc.querySelector("reistijd-afspraken-card");
+      const knop = kaart && [...kaart.shadowRoot.querySelectorAll("button[data-i]")].find((b) => b.innerText.includes(afspraak));
+      if (knop) { knop.click(); break; }
+    }
+  }
+  zet(document.getElementById("groot"), { thema: "donker", afspraak: "Weekend Parijs" });
+  zet(document.getElementById("klein"), { thema: "donker", telefoon: true, afspraak: "Tandarts" });
+</script>
+</body>
+</html>

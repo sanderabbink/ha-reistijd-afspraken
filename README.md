@@ -1,18 +1,16 @@
 # Reistijd naar afspraken
 
+![Reistijd naar afspraken: kaart met de route naar Parijs en meldingen uit Nederland, Vlaanderen en Frankrijk, en dezelfde kaart op een telefoon](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/hero.jpg)
+
 **Hoe lang rijd je naar je volgende afspraak, en wanneer moet je weg?** Deze Home Assistant-integratie
 rekent het uit voor elke afspraak met een adres in je agenda's, met het verwachte verkeer, en toont
-de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt voor Nederland; afspraken
-over de grens krijgen ook een reistijd (zie [Buiten Nederland](#buiten-nederland)).
+de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt in Nederland, en werkt ook
+over de grens: met meldingen uit Vlaanderen, Duitsland en Frankrijk (zie [Buiten Nederland](#buiten-nederland)).
 
 [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
 [![Integratie instellen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=reistijd_afspraken)
 [![Laatste versie](https://img.shields.io/github/v/release/sanderabbink/ha-reistijd-afspraken?label=versie)](https://github.com/sanderabbink/ha-reistijd-afspraken/releases)
 [![Probeer de kaart](https://img.shields.io/badge/probeer-de%20kaart-03a9f4?logo=homeassistant&logoColor=white)](https://sanderabbink.github.io/ha-reistijd-afspraken/)
-
-![Kaart: route naar de volgende afspraak met drukte, werkzaamheden, flitsers en een aangetikte melding](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg)
-
-<sub>Voorbeeld met verzonnen afspraken (Utrecht → Amersfoort). Het venster bovenin verschijnt als je een icoontje aantikt.</sub>
 
 🧪 **Zelf proberen zonder te installeren?** Open de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/): de echte kaart met
 voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopiëren.
@@ -40,6 +38,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 ## Wat je krijgt
 
 - 🚗 **Rijtijd en vertrektijd** voor elke afspraak met een adres, zo dat je 10 minuten (instelbaar) te vroeg bent.
+- 🔔 **Tijd om te vertrekken**: een binary sensor en een event op het moment dat je weg moet, voor je eigen meldingen.
 - 🚦 **Verkeer meegerekend**: verwacht verkeer van TomTom (optioneel), extra marge voor de spits, gemeten reistijden van NDW en regen.
 - 🗺️ **Dashboardkaart** met de route, drukte per stuk weg, wegwerkzaamheden, ongevallen en flitsers,
   of een compacte lijst die de kaart in een grote popup opent.
@@ -47,6 +46,9 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   tussen auto, fiets en OV. Fietsroutes over echte fietspaden (OpenStreetMap), OV met bus, tram en trein
   volgens de dienstregeling.
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
+  Per agenda kies je of afspraken standaard met de auto, fiets of het OV gaan, en of hele-dagitems meetellen.
+- 🌍 **Ook over de grens**: adressen in heel Europa, meldingen van de Duitse snelwegen, het
+  Verkeerscentrum Vlaanderen en Bison Futé, en op lange ritten een kwartier pauze per 2 uur (uit te zetten).
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
 - 🔑 **Geen sleutel nodig**: alles werkt met open data (PDOK, NDW, OpenStreetMap, Transitous). Met een
   gratis TomTom-sleutel komt er verwacht verkeer bij (zie [Met of zonder TomTom](#met-of-zonder-tomtom)).
@@ -65,7 +67,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 
 1. **Downloaden.** Klik op de knop hieronder, of ga in Home Assistant naar *Marketplace* →
    *Toevoegen via link* en plak `https://github.com/sanderabbink/ha-reistijd-afspraken`
-   (in HACS: *custom repository*, categorie *Integration*). Klik op **Downloaden**.
+   (categorie *Integratie*). Klik op **Downloaden**.
 
    [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
 
@@ -90,14 +92,15 @@ Alles is later aan te passen via *Configureren* bij de integratie, de sleutel vi
 ## De kaart
 
 <table><tr>
-<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-donker.jpg" alt="Kaart in donker thema" width="560"></td>
+<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg" alt="Kaart in licht thema met een aangetikte melding" width="560"></td>
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-mobiel.png" alt="Kaart op een smal scherm" width="200"></td>
-</tr><tr><td>Donker thema</td><td>Smal scherm (telefoon)</td></tr></table>
+</tr><tr><td>Licht thema, met een aangetikte melding</td><td>Smal scherm (telefoon)</td></tr></table>
 
 Rechts (of op een telefoon eronder) staan vertrek, rijtijd, verkeer, meldingen onderweg, aankomst
 (live als je onderweg bent), flitsers en de wegen (met de fiets ook wind en regen, met het OV alle
-delen van de reis), met rechtsboven de knop **Auto / Fiets / OV**. Met meer
-dan één afspraak staan ze bovenaan als knoppen.
+delen van de reis). Boven *Vertrek* staat de knop **Auto / Fiets / OV**. Met meer dan één
+afspraak staan ze bovenaan als knoppen. Bij meldingen onderweg staat de ergste bovenaan, met de
+weg, de vertraging en hoe lang hij nog geldt; met *en nog …* zie je ze allemaal.
 
 | Op de kaart | Betekenis |
 |---|---|
@@ -537,8 +540,9 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
 - **Pauzes**: met de auto en de fiets telt de integratie na elke volle 2 uur onderweg een kwartier
   pauze mee (niet als je daarna al aankomt); de kaart zegt hoeveel. Wil je dat niet, zet dan onder
   *Meer instellingen* **Pauzes meetellen** uit. Lange tijden staan in uren en
-  minuten (*18 u 39 min*, *2 dagen 3 u*). Adressen die vóór 0.9 zijn opgezocht,
-worden één keer opnieuw opgezocht. Teksten van TomTom-meldingen volgen de taal van Home Assistant.
+  minuten (*18 u 39 min*, *2 dagen 3 u*).
+- Adressen die met een oudere versie (voor 1.0) zijn opgezocht, worden één keer opnieuw opgezocht.
+  Teksten van TomTom-meldingen volgen de taal van Home Assistant.
 
 ## Privacy
 
@@ -588,9 +592,13 @@ integration computes it for every calendar appointment with an address, with exp
 shows the route on a map with congestion, roadworks and speed cameras. Built for the Netherlands
 (PDOK geocoding, NDW travel times and incidents, OpenStreetMap speed cameras), also by bicycle
 (Valhalla) or public transport (Transitous). Appointments abroad work too: addresses PDOK cannot
-place are looked up with Nominatim (OpenStreetMap) and, with a key, TomTom Search.
+place are looked up with Nominatim (OpenStreetMap) and, with a key, TomTom Search, and the card
+shows which place was found. Incidents on the route also come from the German Autobahn service,
+the Flemish Verkeerscentrum and Bison Futé (France), all open data without a key, filtered to
+your route and driving direction. Long drives get a 15-minute break per 2 hours (can be turned
+off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
 
-1. Add this repository via the Marketplace or HACS (custom repository, category *Integration*), or
+1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or
    use the *Toevoegen aan Home Assistant* button above, and download it. Restart Home Assistant.
 2. Add the integration (*Integratie instellen* button). A free TomTom key from
    [my.tomtom.com](https://my.tomtom.com) (with the **Routing API** and **Traffic API** enabled) is
