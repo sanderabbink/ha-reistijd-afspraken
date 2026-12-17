@@ -139,8 +139,25 @@ def _eigen_land(punt: dict[str, Any] | None, thuisland: str | None) -> bool:
     return land in ("", "nl", str(thuisland or "nl").lower())
 
 
-_TITELS = {"sint", "burgemeester", "meester", "dokter", "doctor", "professor", "prins", "prinses", "koning",
-           "koningin", "graaf", "gravin", "jonkheer", "generaal", "kapitein", "pastoor", "president"}
+_TITELS = {
+    "sint",
+    "burgemeester",
+    "meester",
+    "dokter",
+    "doctor",
+    "professor",
+    "prins",
+    "prinses",
+    "koning",
+    "koningin",
+    "graaf",
+    "gravin",
+    "jonkheer",
+    "generaal",
+    "kapitein",
+    "pastoor",
+    "president",
+}
 _KLEINE_WOORDEN = {"van", "de", "den", "der", "het", "aan", "op", "bij", "ter", "ten", "in", "en", "the", "gemeente"}
 
 

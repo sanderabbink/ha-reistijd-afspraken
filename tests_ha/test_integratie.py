@@ -42,9 +42,15 @@ OPTIES = {
 
 def _route(minuten=32, rustig=25):
     punten = [(THUIS[0] + i * 0.001, THUIS[1] - i * 0.01) for i in range(37)]
-    return Route(minuten, rustig, 35.5, ["Dorpsstraat", "N317", "A18", "A12"], punten,
-                 [(i, i * minuten * 60 // 36) for i in range(37)],
-                 [{"van": 3, "tot": 9, "soort": "JAM", "vertraging": 120, "niveau": 2, "snelheid": 40}])
+    return Route(
+        minuten,
+        rustig,
+        35.5,
+        ["Dorpsstraat", "N317", "A18", "A12"],
+        punten,
+        [(i, i * minuten * 60 // 36) for i in range(37)],
+        [{"van": 3, "tot": 9, "soort": "JAM", "vertraging": 120, "niveau": 2, "snelheid": 40}],
+    )
 
 
 @pytest.fixture
@@ -64,11 +70,22 @@ async def basis(hass: HomeAssistant, freezer):
     async def get_events(call) -> ServiceResponse:
         aangeroepen.append(list(call.data["entity_id"]))
         return {
-            "calendar.prive": {"events": [
-                {"summary": "Kerstdiner", "start": start.isoformat(), "end": start.isoformat(),
-                 "location": "Tellegenlaan 3, 6814 BT Arnhem, Nederland"},
-                {"summary": "Thuiswerken", "start": start.isoformat(), "end": start.isoformat(), "location": "Tellegenlaan 3, Arnhem"},
-            ]},
+            "calendar.prive": {
+                "events": [
+                    {
+                        "summary": "Kerstdiner",
+                        "start": start.isoformat(),
+                        "end": start.isoformat(),
+                        "location": "Tellegenlaan 3, 6814 BT Arnhem, Nederland",
+                    },
+                    {
+                        "summary": "Thuiswerken",
+                        "start": start.isoformat(),
+                        "end": start.isoformat(),
+                        "location": "Tellegenlaan 3, Arnhem",
+                    },
+                ]
+            },
         }
 
     hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
@@ -76,8 +93,13 @@ async def basis(hass: HomeAssistant, freezer):
 
 
 async def _installeer(hass, opties=OPTIES, route=None):
-    entry = MockConfigEntry(domain=DOMAIN, title="Reistijd naar afspraken (Sander)", data={"api_key": SLEUTEL},
-                            options=opties, unique_id=opties["persoon"])
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Reistijd naar afspraken (Sander)",
+        data={"api_key": SLEUTEL},
+        options=opties,
+        unique_id=opties["persoon"],
+    )
     entry.add_to_hass(hass)
     with (
         patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=route or _route())) as tt,
@@ -156,8 +178,12 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
 
 async def test_opties_blijven_gelijk(hass: HomeAssistant, basis):
     """Bestaande (platte) opties staan in de blokken en komen ongewijzigd terug."""
-    opties = {**OPTIES, "weer_entiteit": "weather.thuis", "marge_entiteit": "input_number.marge",
-              "ritten_importeren_van": "sensor.rit_ervaring"}
+    opties = {
+        **OPTIES,
+        "weer_entiteit": "weather.thuis",
+        "marge_entiteit": "input_number.marge",
+        "ritten_importeren_van": "sensor.rit_ervaring",
+    }
     entry, _, _ = await _installeer(hass, opties)
     res = await hass.config_entries.options.async_init(entry.entry_id)
     blokken = {str(k): v for k, v in res["data_schema"].schema.items()}
@@ -254,14 +280,44 @@ async def test_kaart_drukte_en_werkzaamheden(hass: HomeAssistant, basis, hass_ws
     nu = basis["start"].timestamp()
     # Werkzaamheden van NDW op routepunt 20-25, in de rijrichting, tijdens de rit.
     entry.runtime_data.opendata.meldingen = [
-        {"id": "w1", "bron": "Melvin", "tekst": "Rijstrook dicht, wegwerkzaamheden", "niveau": 1, "icoon": "mdi:cone",
-         "werk": True, "begin": nu - 86400, "eind": nu + 86400, "lijn": punten[20:26], "voorkeur": True},
+        {
+            "id": "w1",
+            "bron": "Melvin",
+            "tekst": "Rijstrook dicht, wegwerkzaamheden",
+            "niveau": 1,
+            "icoon": "mdi:cone",
+            "werk": True,
+            "begin": nu - 86400,
+            "eind": nu + 86400,
+            "lijn": punten[20:26],
+            "voorkeur": True,
+        },
         # zelfde stuk, maar in de tegenrichting: niet tonen
-        {"id": "w2", "bron": "NDW", "tekst": "Afgesloten", "niveau": 3, "icoon": "mdi:cancel", "werk": True,
-         "begin": nu - 86400, "eind": nu + 86400, "lijn": punten[30:24:-1], "voorkeur": True},
+        {
+            "id": "w2",
+            "bron": "NDW",
+            "tekst": "Afgesloten",
+            "niveau": 3,
+            "icoon": "mdi:cancel",
+            "werk": True,
+            "begin": nu - 86400,
+            "eind": nu + 86400,
+            "lijn": punten[30:24:-1],
+            "voorkeur": True,
+        },
         # al voorbij vóór vertrek: niet tonen
-        {"id": "w3", "bron": "NDW", "tekst": "Afgesloten", "niveau": 3, "icoon": "mdi:cancel", "werk": True,
-         "begin": nu - 86400 * 3, "eind": nu - 86400, "lijn": punten[2:6], "voorkeur": True},
+        {
+            "id": "w3",
+            "bron": "NDW",
+            "tekst": "Afgesloten",
+            "niveau": 3,
+            "icoon": "mdi:cancel",
+            "werk": True,
+            "begin": nu - 86400 * 3,
+            "eind": nu - 86400,
+            "lijn": punten[2:6],
+            "voorkeur": True,
+        },
     ]
     nacht = _route(16, 16)  # 's nachts de helft zo lang: overal druk (factor 2)
     with (
@@ -293,8 +349,23 @@ async def test_rit_wordt_gelogd(hass: HomeAssistant, basis, freezer):
     # Afspraak over ± 60 min: vertrek ± nu.
     freezer.move_to(basis["start"] - timedelta(minutes=50))
     opties = {**OPTIES, "ritten_importeren_van": "sensor.rit_ervaring"}
-    hass.states.async_set("sensor.rit_ervaring", "1", {"ritten": [{"datum": "2026-12-10", "vertrek": "07:59",
-        "spits": True, "km": 53.4, "rustig": 32, "tomtom": 47, "werkelijk": 62}]})
+    hass.states.async_set(
+        "sensor.rit_ervaring",
+        "1",
+        {
+            "ritten": [
+                {
+                    "datum": "2026-12-10",
+                    "vertrek": "07:59",
+                    "spits": True,
+                    "km": 53.4,
+                    "rustig": 32,
+                    "tomtom": 47,
+                    "werkelijk": 62,
+                }
+            ]
+        },
+    )
     entry, _, _ = await _installeer(hass, opties, _route(40, 30))
     rit_sensor = "sensor.reistijd_rit_ervaring"
     assert hass.states.get(rit_sensor).state == "1"  # overgenomen
@@ -361,12 +432,16 @@ async def test_fiets_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
         patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(return_value=fietsroute)) as tt,
         patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(40))) as tt0,
     ):
-        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        await ws.send_json(
+            {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"}
+        )
         res = await ws.receive_json()
         assert tt.call_args.kwargs["fietstype"] == "gewoon"
         assert tt0.call_count == 0  # de fiets gaat via Valhalla, niet via TomTom
         # Nog een keer: uit de cache (een fietsroute hangt niet van het verkeer af).
-        await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        await ws.send_json(
+            {"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"}
+        )
         assert (await ws.receive_json())["success"]
         tt.assert_called_once()
     assert res["success"], res
@@ -420,7 +495,9 @@ async def test_fiets_valt_terug_op_tomtom(hass: HomeAssistant, basis, hass_ws_cl
         patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(side_effect=ValhallaFout("weg"))),
         patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(120, 120))) as tt,
     ):
-        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        await ws.send_json(
+            {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"}
+        )
         res = await ws.receive_json()
     assert res["success"] and res["result"]["afspraak"]["minuten"] == 120
     assert tt.call_args.kwargs["vervoer"] == "fiets"
@@ -451,7 +528,9 @@ async def test_lange_fietsrit_via_osrm(hass: HomeAssistant, basis, hass_ws_clien
         patch(f"{CC}.coordinator.osrm.bereken_fietsroute", AsyncMock(return_value=lang)) as o,
         patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock()) as tt,
     ):
-        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        await ws.send_json(
+            {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"}
+        )
         res = await ws.receive_json()
     assert res["success"] and res["result"]["afspraak"]["minuten"] == 1300 + 10 * 15  # tien pauzes
     assert res["result"]["afspraak"]["bron"] == "OSRM"
@@ -464,7 +543,9 @@ async def test_lange_fietsrit_via_osrm(hass: HomeAssistant, basis, hass_ws_clien
         patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(side_effect=te_ver)),
         patch(f"{CC}.coordinator.osrm.bereken_fietsroute", AsyncMock(side_effect=OsrmFout("OSRM niet bereikbaar"))),
     ):
-        await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        await ws.send_json(
+            {"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"}
+        )
         res = await ws.receive_json()
     assert not res["success"]
     assert "150 km" in res["error"]["message"] and "OSRM" in res["error"]["message"]
@@ -478,12 +559,24 @@ async def test_ov_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
     reis = _route(55, 55)
     reis.bron, reis.wegen = "Transitous", ["bus 8", "IC6"]
     reis.vertrek, reis.aankomst = aankomst - timedelta(minutes=55), aankomst
-    reis.delen = [{"soort": "trein", "lijn": "IC6", "richting": "Leeuwarden", "van": "Utrecht Centraal",
-                   "naar": "Arnhem Centraal", "vertrek": reis.vertrek.isoformat(), "aankomst": aankomst.isoformat(),
-                   "begin": 0, "eind": 36}]
+    reis.delen = [
+        {
+            "soort": "trein",
+            "lijn": "IC6",
+            "richting": "Leeuwarden",
+            "van": "Utrecht Centraal",
+            "naar": "Arnhem Centraal",
+            "vertrek": reis.vertrek.isoformat(),
+            "aankomst": aankomst.isoformat(),
+            "begin": 0,
+            "eind": 36,
+        }
+    ]
     ws = await hass_ws_client(hass)
     with patch(f"{CC}.coordinator.transitous.bereken_ov", AsyncMock(return_value=reis)) as ov:
-        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "ov"})
+        await ws.send_json(
+            {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "ov"}
+        )
         res = await ws.receive_json()
     assert res["success"], res
     alt = res["result"]["afspraak"]
@@ -505,8 +598,7 @@ async def test_zonder_tomtom_sleutel(hass: HomeAssistant, basis):
         res = await hass.config_entries.flow.async_configure(res["flow_id"], _blokken(OPTIES))
     assert res["type"] is FlowResultType.CREATE_ENTRY and res["data"] == {"api_key": ""}
 
-    entry = MockConfigEntry(domain=DOMAIN, title="Reistijd", data={"api_key": ""}, options=OPTIES,
-                            unique_id="zonder")
+    entry = MockConfigEntry(domain=DOMAIN, title="Reistijd", data={"api_key": ""}, options=OPTIES, unique_id="zonder")
     entry.add_to_hass(hass)
     rustig = _route(40, 40)
     rustig.bron = "Valhalla"
@@ -538,20 +630,46 @@ async def test_fiets_wind_en_brug(hass: HomeAssistant, basis, hass_ws_client):
     midden = datetime.fromisoformat(a["start"]).replace(minute=0)
 
     async def verwachting(call) -> ServiceResponse:
-        uren = [{"datetime": (midden - timedelta(hours=i)).isoformat(), "wind_speed": 30, "wind_bearing": 270}
-                for i in range(4)]
+        uren = [
+            {"datetime": (midden - timedelta(hours=i)).isoformat(), "wind_speed": 30, "wind_bearing": 270}
+            for i in range(4)
+        ]
         return {"weather.thuis": {"forecast": uren}}
 
     hass.services.async_register("weather", "get_forecasts", verwachting, supports_response=SupportsResponse.ONLY)
     entry.runtime_data.opendata.meldingen = [
-        {"id": "b", "bron": "NDW", "tekst": "Brug open (gepland)", "niveau": 2, "icoon": "mdi:bridge", "werk": False,
-         "begin": None, "eind": None, "lijn": [fiets.punten[10]], "koers": None, "voorkeur": True},
-        {"id": "w", "bron": "NDW", "tekst": "Wegwerkzaamheden", "niveau": 1, "icoon": "mdi:cone", "werk": True,
-         "begin": None, "eind": None, "lijn": [fiets.punten[20]], "koers": None, "voorkeur": True},
+        {
+            "id": "b",
+            "bron": "NDW",
+            "tekst": "Brug open (gepland)",
+            "niveau": 2,
+            "icoon": "mdi:bridge",
+            "werk": False,
+            "begin": None,
+            "eind": None,
+            "lijn": [fiets.punten[10]],
+            "koers": None,
+            "voorkeur": True,
+        },
+        {
+            "id": "w",
+            "bron": "NDW",
+            "tekst": "Wegwerkzaamheden",
+            "niveau": 1,
+            "icoon": "mdi:cone",
+            "werk": True,
+            "begin": None,
+            "eind": None,
+            "lijn": [fiets.punten[20]],
+            "koers": None,
+            "voorkeur": True,
+        },
     ]
     ws = await hass_ws_client(hass)
     with patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(return_value=fiets)):
-        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        await ws.send_json(
+            {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"}
+        )
         res = await ws.receive_json()
     assert res["success"], res
     alt = res["result"]["afspraak"]
@@ -572,11 +690,26 @@ async def test_duitse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_
 
     k = sleutel(a["titel"], a["start"])
     lijn = [(51.40 + i * 0.01, 6.90 + i * 0.01) for i in range(20)]  # stuk A3 bij Duisburg, naar het noordoosten
-    c.details[k] = {**c.details[k], "punten": [list(p) for p in lijn], "wegnummers": [[0, "A3"]],
-                    "voortgang": [[0, 0], [19, 600]]}
-    werk = {"id": "ab-1", "bron": "Autobahn", "tekst": "Wegwerkzaamheden · A3 Kaiserberg – Breitscheid",
-            "niveau": 1, "icoon": "mdi:cone", "werk": True, "begin": 0, "eind": 4102444800,
-            "lijn": lijn[5:9], "vertraging": 0, "weg": "A3", "voorkeur": True}
+    c.details[k] = {
+        **c.details[k],
+        "punten": [list(p) for p in lijn],
+        "wegnummers": [[0, "A3"]],
+        "voortgang": [[0, 0], [19, 600]],
+    }
+    werk = {
+        "id": "ab-1",
+        "bron": "Autobahn",
+        "tekst": "Wegwerkzaamheden · A3 Kaiserberg – Breitscheid",
+        "niveau": 1,
+        "icoon": "mdi:cone",
+        "werk": True,
+        "begin": 0,
+        "eind": 4102444800,
+        "lijn": lijn[5:9],
+        "vertraging": 0,
+        "weg": "A3",
+        "voorkeur": True,
+    }
     with (
         patch(f"{CC}.coordinator.autobahn.haal_weg", AsyncMock(return_value=[werk])) as haal,
         patch(f"{CC}.coordinator.meldingen.haal_tomtom", AsyncMock(return_value=[])),
@@ -660,10 +793,18 @@ async def test_overlappende_vertrektijden_beide_gemeld(hass: HomeAssistant, basi
     entry, _, _ = await _installeer(hass)
     c = entry.runtime_data
     start = basis["start"]
-    a1 = {**c.data["afspraken"][0], "titel": "Eerste", "start": start.isoformat(),
-          "vertrek": (start - timedelta(minutes=30)).isoformat()}
-    a2 = {**a1, "titel": "Tweede", "start": (start + timedelta(minutes=15)).isoformat(),
-          "vertrek": (start - timedelta(minutes=20)).isoformat()}
+    a1 = {
+        **c.data["afspraken"][0],
+        "titel": "Eerste",
+        "start": start.isoformat(),
+        "vertrek": (start - timedelta(minutes=30)).isoformat(),
+    }
+    a2 = {
+        **a1,
+        "titel": "Tweede",
+        "start": (start + timedelta(minutes=15)).isoformat(),
+        "vertrek": (start - timedelta(minutes=20)).isoformat(),
+    }
     events = async_capture_events(hass, EVENT_VERTREKKEN)
     data = {**c.data, "afspraken": [a1, a2]}
     # Zonder de klok af te laten gaan (dat zou opnieuw rekenen): nieuwe gegevens op het moment zelf.

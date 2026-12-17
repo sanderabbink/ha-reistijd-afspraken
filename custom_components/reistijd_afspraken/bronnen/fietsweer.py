@@ -181,8 +181,9 @@ def regen_tijdens(
         return None
     mm = max((_getal(u.get("precipitation")) or 0.0) for u in uren)
     kans = max((_getal(u.get("precipitation_probability")) or 0.0) for u in uren)
-    regenachtig = any(str(u.get("condition")) in ("rainy", "pouring", "snowy", "snowy-rainy", "hail", "lightning-rainy")
-                      for u in uren)
+    regenachtig = any(
+        str(u.get("condition")) in ("rainy", "pouring", "snowy", "snowy-rainy", "hail", "lightning-rainy") for u in uren
+    )
     droog = mm < DROOG_MM and not regenachtig
     return {"bron": "verwachting", "mm": round(mm, 1), "droog": droog, **({"kans": round(kans)} if kans else {})}
 

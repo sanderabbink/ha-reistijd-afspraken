@@ -7,26 +7,48 @@ BERLIJN = ZoneInfo("Europe/Berlin")
 
 # Ingekort uit een echt antwoord van verkehr.autobahn.de (A3, 17-12-2026).
 DATA = {
-    "warning": [{
-        "identifier": "INRIX--vi-avl.2026-12-17_19-32-00-000_004.de0", "display_type": "WARNING",
-        "title": "A3 | Isarblick - Manzing", "subtitle": " Nürnberg -> Passau",
-        "startTimestamp": "2026-12-17T19:32:00Z", "delayTimeValue": "15", "abnormalTrafficType": "QUEUING_TRAFFIC",
-        "coordinate": {"lat": 48.78910055773073, "long": 13.00829020343272},
-        "description": ["Beginn: 17.12.26 um 20:32 Uhr", "", "Angespannte Verkehrslage, seit 17.12.2026, 19:32"],
-        "geometry": {"type": "LineString", "coordinates": [[13.008290203, 48.789100558], [13.0083248, 48.789085901],
-                                                           [13.0097127, 48.788506301]]},
-    }],
-    "roadworks": [{
-        "identifier": "2026-019225", "display_type": "ROADWORKS", "isBlocked": "false",
-        "title": "A3 | Passau-Mitte - Donautal", "startTimestamp": "2026-08-24T09:00:00+02:00",
-        "coordinate": {"lat": 48.57047393178246, "long": 13.375202425980646},
-        "description": ["Zeitraum dieser Bauphase:", "Beginn: 24.08.26 um 09:00 Uhr", "Ende: 19.12.26 um 00:00 Uhr"],
-        "geometry": "{'type': 'LineString', 'coordinates': [[13.375202426, 48.570473932], [13.373506, 48.571443801]]}",
-    }],
-    "closure": [{
-        "identifier": "2026-025083", "display_type": "CLOSURE_ENTRY_EXIT", "title": "Ersatzneubau BW Alsfeldstraße ",
-        "coordinate": {"lat": 51.53526126419032, "long": 6.829038492294133}, "description": [],
-    }],
+    "warning": [
+        {
+            "identifier": "INRIX--vi-avl.2026-12-17_19-32-00-000_004.de0",
+            "display_type": "WARNING",
+            "title": "A3 | Isarblick - Manzing",
+            "subtitle": " Nürnberg -> Passau",
+            "startTimestamp": "2026-12-17T19:32:00Z",
+            "delayTimeValue": "15",
+            "abnormalTrafficType": "QUEUING_TRAFFIC",
+            "coordinate": {"lat": 48.78910055773073, "long": 13.00829020343272},
+            "description": ["Beginn: 17.12.26 um 20:32 Uhr", "", "Angespannte Verkehrslage, seit 17.12.2026, 19:32"],
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [[13.008290203, 48.789100558], [13.0083248, 48.789085901], [13.0097127, 48.788506301]],
+            },
+        }
+    ],
+    "roadworks": [
+        {
+            "identifier": "2026-019225",
+            "display_type": "ROADWORKS",
+            "isBlocked": "false",
+            "title": "A3 | Passau-Mitte - Donautal",
+            "startTimestamp": "2026-08-24T09:00:00+02:00",
+            "coordinate": {"lat": 48.57047393178246, "long": 13.375202425980646},
+            "description": [
+                "Zeitraum dieser Bauphase:",
+                "Beginn: 24.08.26 um 09:00 Uhr",
+                "Ende: 19.12.26 um 00:00 Uhr",
+            ],
+            "geometry": "{'type': 'LineString', 'coordinates': [[13.375202426, 48.570473932], [13.373506, 48.571443801]]}",
+        }
+    ],
+    "closure": [
+        {
+            "identifier": "2026-025083",
+            "display_type": "CLOSURE_ENTRY_EXIT",
+            "title": "Ersatzneubau BW Alsfeldstraße ",
+            "coordinate": {"lat": 51.53526126419032, "long": 6.829038492294133},
+            "description": [],
+        }
+    ],
 }
 
 

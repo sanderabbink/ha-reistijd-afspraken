@@ -653,9 +653,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             nu,
         )
         uit = dict(afspraak)
-        if wind and (w := fietsweer.wind_langs_route(
-            route.punten, *wind, str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE))
-        )):
+        if wind and (
+            w := fietsweer.wind_langs_route(route.punten, *wind, str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE)))
+        ):
             w["extra"] = round(route.minuten * (w["factor"] - 1))
             uit["wind"] = w
             if w["extra"] > 0:  # tegenwind: eerder weg; wind mee laten we als speling
@@ -672,9 +672,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         radar: list[tuple[datetime, float]] = []
         if vertrek - nu < timedelta(hours=2):
             radar = await self._buienradar((afspraak["van"]["lat"], afspraak["van"]["lon"]), nu)
-        if regen := fietsweer.regen_tijdens(
-            datetime.fromisoformat(uit["vertrek"]), aankomst, radar, verwachting
-        ):
+        if regen := fietsweer.regen_tijdens(datetime.fromisoformat(uit["vertrek"]), aankomst, radar, verwachting):
             uit["regen"] = regen
         return uit
 
@@ -853,9 +851,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vak = meldingen.vak_rond(punten)
         lijst = []
         if vak is not None and (sleutel_tt := self.tomtom_sleutel()):
-            lijst = await meldingen.haal_tomtom(
-                async_get_clientsession(self.hass), sleutel_tt, vak, taal=self.taal()
-            )
+            lijst = await meldingen.haal_tomtom(async_get_clientsession(self.hass), sleutel_tt, vak, taal=self.taal())
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 

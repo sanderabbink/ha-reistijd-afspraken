@@ -39,22 +39,55 @@ def test_taalcode():
 
 
 def test_pdok_plaatsen():
-    data = {"response": {"docs": [{"weergavenaam": "Stationsplein 1, 6811KG Arnhem", "woonplaatsnaam": "Arnhem",
-                                   "gemeentenaam": "Arnhem", "centroide_ll": "POINT(5.9 51.98)"}]}}
+    data = {
+        "response": {
+            "docs": [
+                {
+                    "weergavenaam": "Stationsplein 1, 6811KG Arnhem",
+                    "woonplaatsnaam": "Arnhem",
+                    "gemeentenaam": "Arnhem",
+                    "centroide_ll": "POINT(5.9 51.98)",
+                }
+            ]
+        }
+    }
     assert pdok.lees_antwoord(data)["plaatsen"] == ["Arnhem", "Arnhem"]
 
 
 def test_lees_nominatim_en_tomtom():
-    nom = [{"lat": "51.2258872", "lon": "6.7778305", "display_name": "Königsallee 1, Düsseldorf",
-            "address": {"country_code": "de"}}]
-    assert adres.lees_nominatim(nom) == {"lat": 51.2258872, "lon": 6.7778305, "naam": "Königsallee 1, Düsseldorf",
-                                         "land": "de", "bron": "nominatim"}
+    nom = [
+        {
+            "lat": "51.2258872",
+            "lon": "6.7778305",
+            "display_name": "Königsallee 1, Düsseldorf",
+            "address": {"country_code": "de"},
+        }
+    ]
+    assert adres.lees_nominatim(nom) == {
+        "lat": 51.2258872,
+        "lon": 6.7778305,
+        "naam": "Königsallee 1, Düsseldorf",
+        "land": "de",
+        "bron": "nominatim",
+    }
     assert adres.lees_nominatim([]) is None
     assert adres.lees_nominatim({"error": "x"}) is None
-    tt = {"results": [{"position": {"lat": 50.85, "lon": 4.35}, "poi": {"name": "Stadhuis"},
-                       "address": {"freeformAddress": "Grote Markt 1, 1000 Brussel", "countryCode": "BE"}}]}
-    assert adres.lees_tomtom(tt) == {"lat": 50.85, "lon": 4.35, "naam": "Stadhuis, Grote Markt 1, 1000 Brussel",
-                                     "land": "be", "bron": "tomtom"}
+    tt = {
+        "results": [
+            {
+                "position": {"lat": 50.85, "lon": 4.35},
+                "poi": {"name": "Stadhuis"},
+                "address": {"freeformAddress": "Grote Markt 1, 1000 Brussel", "countryCode": "BE"},
+            }
+        ]
+    }
+    assert adres.lees_tomtom(tt) == {
+        "lat": 50.85,
+        "lon": 4.35,
+        "naam": "Stadhuis, Grote Markt 1, 1000 Brussel",
+        "land": "be",
+        "bron": "tomtom",
+    }
     assert adres.lees_tomtom({"results": []}) is None
 
 
@@ -140,8 +173,9 @@ async def test_tomtom_als_laatste_met_sleutel(bronnen):
     bronnen["tomtom"].return_value = brussel
     assert await adres.zoek_adres(None, "Stadhuis, Grote Markt 1, 1000 Brussel, België") is None  # geen sleutel
     bronnen["tomtom"].assert_not_called()
-    punt = await adres.zoek_adres(None, "Stadhuis, Grote Markt 1, 1000 Brussel, België", tomtom_sleutel="k",
-                                  taal="nl-NL")
+    punt = await adres.zoek_adres(
+        None, "Stadhuis, Grote Markt 1, 1000 Brussel, België", tomtom_sleutel="k", taal="nl-NL"
+    )
     assert punt == brussel
 
 
@@ -161,10 +195,19 @@ async def test_niets_bereikbaar_is_fout_en_geen_niet_gevonden(bronnen):
     assert await adres.zoek_adres(None, "Königsallee 1, 40212 Düsseldorf, Duitsland") is None
 
 
-HOEK = {"lat": 51.98, "lon": 4.13, "naam": "Hoek van Holland, Rotterdam, Zuid-Holland",
-        "plaatsen": ["Hoek van Holland", "Rotterdam"]}
-NIJKERK_OSM = {"lat": 52.22, "lon": 5.49, "naam": "Hart van Holland, 4, Berencamperweg, Nijkerk", "land": "nl",
-               "bron": "nominatim"}
+HOEK = {
+    "lat": 51.98,
+    "lon": 4.13,
+    "naam": "Hoek van Holland, Rotterdam, Zuid-Holland",
+    "plaatsen": ["Hoek van Holland", "Rotterdam"],
+}
+NIJKERK_OSM = {
+    "lat": 52.22,
+    "lon": 5.49,
+    "naam": "Hart van Holland, 4, Berencamperweg, Nijkerk",
+    "land": "nl",
+    "bron": "nominatim",
+}
 
 
 def test_naam_klopt():
@@ -210,8 +253,13 @@ async def test_thuis_buiten_nederland_slaat_pdok_over(bronnen):
 
 async def test_een_woord_niet_in_het_buitenland(bronnen):
     # 'Thuis' en 'Online' zijn geen adres: geen café met die naam in Frankrijk.
-    bronnen["nominatim"].return_value = {"lat": 47.5, "lon": 1.3, "naam": "Thuis, Blois", "land": "fr",
-                                         "bron": "nominatim"}
+    bronnen["nominatim"].return_value = {
+        "lat": 47.5,
+        "lon": 1.3,
+        "naam": "Thuis, Blois",
+        "land": "fr",
+        "bron": "nominatim",
+    }
     assert await adres.zoek_adres(None, "Thuis") is None
     assert await adres.zoek_adres(None, "Online", thuisland="BE") is None
     # Met een land erbij mag het wel.
@@ -221,8 +269,7 @@ async def test_een_woord_niet_in_het_buitenland(bronnen):
 async def test_straat_in_andere_plaats_telt_niet(bronnen):
     # PDOK: 'Burg. de Withstraat 5, Doetinchem' → dezelfde straat in De Bilt.
     de_bilt = {"lat": 52.1, "lon": 5.18, "naam": "Burgemeester De Withstraat, De Bilt", "plaatsen": ["De Bilt"]}
-    doetinchem = {"lat": 51.96, "lon": 6.29, "naam": "Doetinchem, Doetinchem, Gelderland",
-                  "plaatsen": ["Doetinchem"]}
+    doetinchem = {"lat": 51.96, "lon": 6.29, "naam": "Doetinchem, Doetinchem, Gelderland", "plaatsen": ["Doetinchem"]}
     bronnen["pdok"].side_effect = [de_bilt, doetinchem]
     assert await adres.zoek_adres(None, "Burg. de Withstraat 5, Doetinchem") == {**doetinchem, "grof": True}
 

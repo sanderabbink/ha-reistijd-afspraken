@@ -64,7 +64,9 @@ def test_ndw_meldingen_lezen_en_op_route():
     vertrek = datetime(2026, 12, 14, 11, 0, tzinfo=UTC).timestamp()  # een uur na het ongeval
     op = meldingen.op_route(lijst, PUNTEN, vertrek, vertrek + 1800, vertrek - 600, lambda k: "A12")
     # Het ongeval rijdt naar het westen (270°), de route gaat naar het oosten: niet tonen.
-    assert [(m["tekst"], m["van"], m["tot"], m["weg"]) for m in op] == [("Rijstrook dicht, wegwerkzaamheden", 9, 14, "A12")]
+    assert [(m["tekst"], m["van"], m["tot"], m["weg"]) for m in op] == [
+        ("Rijstrook dicht, wegwerkzaamheden", 9, 14, "A12")
+    ]
     terug = list(reversed(PUNTEN))
     assert [m["tekst"] for m in meldingen.op_route(lijst, terug, vertrek, vertrek + 1800, vertrek - 600)] == ["Ongeval"]
     # Na afloop van de werkzaamheden: niets.
@@ -73,9 +75,20 @@ def test_ndw_meldingen_lezen_en_op_route():
 
 
 def test_tomtom_meldingen():
-    data = {"incidents": [{"geometry": {"type": "LineString", "coordinates": [[5.2, 52.0], [5.25, 52.0]]},
-                           "properties": {"iconCategory": 9, "magnitudeOfDelay": 2, "delay": 420, "roadNumbers": ["A12"],
-                                          "events": [{"description": "Wegwerkzaamheden"}]}}]}
+    data = {
+        "incidents": [
+            {
+                "geometry": {"type": "LineString", "coordinates": [[5.2, 52.0], [5.25, 52.0]]},
+                "properties": {
+                    "iconCategory": 9,
+                    "magnitudeOfDelay": 2,
+                    "delay": 420,
+                    "roadNumbers": ["A12"],
+                    "events": [{"description": "Wegwerkzaamheden"}],
+                },
+            }
+        ]
+    }
     (m,) = meldingen.lees_tomtom(data)
     assert m["werk"] and m["niveau"] == 2 and m["vertraging"] == 7 and m["lijn"][0] == (52.0, 5.2)
     assert meldingen.vak_rond(PUNTEN) is not None
