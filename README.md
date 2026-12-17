@@ -137,8 +137,11 @@ woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiet
 
 - **Fiets**: de route komt van [Valhalla](https://valhalla.github.io/valhalla/) op de kaart van
   OpenStreetMap, dus over echte fietspaden, zonder verkeer of spits. Kies bij *Soort fiets* een gewone
-  fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Is Valhalla niet bereikbaar (en heb
-  je een TomTom-sleutel), dan rekent TomTom de fietsroute. Op de kaart staat voor de fiets ook:
+  fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Valhalla rekent fietsroutes tot
+  150 km; is de rit langer, dan komt de route van [OSRM](https://routing.openstreetmap.de) (ook
+  OpenStreetMap, zonder sleutel), met de tijd uit de afstand en je soort fiets. Lukt het daar ook
+  niet (en heb je een TomTom-sleutel), dan rekent TomTom de fietsroute. Lukt Fiets of OV op de kaart
+  niet, dan staat de reden erbij en toont de kaart de route van de afspraak zelf. Op de kaart staat voor de fiets ook:
   - **Wind**: windkracht en -richting rond je rit (uit de weer-entiteit bij *Meer instellingen*), met
     een pijl die laat zien waar hij heen waait. De wind van halverwege je rit telt; per stuk route
     kijkt de integratie hoeveel daarvan je tegen hebt;
@@ -492,7 +495,8 @@ worden één keer opnieuw opgezocht. Teksten van TomTom-meldingen volgen de taal
 - Naar TomTom (alleen met sleutel) of anders Valhalla gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
 - Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
   naar TomTom Search. Alleen het adres, geen titel.
-- Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), met het OV ook de gewenste
+- Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), bij ritten langer dan 150 km naar
+  OSRM (ook FOSSGIS), met het OV ook de gewenste
   aankomsttijd naar Transitous. Geen namen of titels van afspraken.
 - Voor de regen gaat het startpunt van een fietsrit, afgerond op ongeveer een kilometer, naar
   Buienradar, alleen binnen 2 uur voor vertrek.

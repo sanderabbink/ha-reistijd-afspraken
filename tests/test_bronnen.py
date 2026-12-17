@@ -355,3 +355,36 @@ def test_valhalla_fout_en_wegnamen():
     ]
     assert tomtom.grote_wegen(["N317", "A 3"]) == "N317"  # zonder normaliseren zag hij de A3 niet
     assert tomtom.grote_wegen(["N317", valhalla.wegnaam("A 3")]) == "A3"
+
+
+def test_osrm_lezen():
+    from bronnen import geo, osrm
+
+    def codeer(punten):
+        uit, vorige = [], (0, 0)
+        for la, lo in punten:
+            for d in (round(la * 1e6) - vorige[0], round(lo * 1e6) - vorige[1]):
+                d = ~(d << 1) if d < 0 else d << 1
+                while d >= 0x20:
+                    uit.append(chr((0x20 | (d & 0x1F)) + 63))
+                    d >>= 5
+                uit.append(chr(d + 63))
+            vorige = (round(la * 1e6), round(lo * 1e6))
+        return "".join(uit)
+
+    punten = [(51.96, 6.27), (51.90, 6.30), (51.82, 6.32)]
+    assert geo.ontcijfer_polyline(codeer(punten), 6) == punten
+    data = {"code": "Ok", "routes": [{
+        "distance": 16000.0, "duration": 999, "geometry": codeer(punten),
+        "legs": [{"steps": [
+            {"name": "Salemate", "ref": None, "distance": 8000.0},
+            {"name": "Emmericher Straße", "ref": "B 220;B 8", "distance": 8000.0},
+            {"name": "", "distance": 0.0},
+        ]}],
+    }]}
+    r = osrm.lees_route(data, 16.0)
+    assert (r.minuten, r.km, r.bron) == (60, 16.0, "OSRM")  # 16 km op 16 km/u, niet OSRM's eigen tijd
+    assert r.wegen == ["Salemate", "B220"]
+    assert r.voortgang[0] == (0, 0) and r.voortgang[-1] == (2, 3600)
+    assert r.wegnummers[1][0] == 1  # tweede stap begint halverwege: bij het middelste punt
+    assert osrm.lees_route({"code": "NoRoute", "routes": []}, 16.0) is None

@@ -419,6 +419,43 @@ async def test_fiets_valt_terug_op_tomtom(hass: HomeAssistant, basis, hass_ws_cl
     assert tt.call_args.kwargs["vervoer"] == "fiets"
 
 
+async def test_lange_fietsrit_via_osrm(hass: HomeAssistant, basis, hass_ws_client):
+    """Te ver voor Valhalla: OSRM rekent de fietsroute, ook zonder TomTom; lukt dat ook niet,
+    dan een duidelijke fout."""
+    from custom_components.reistijd_afspraken.bronnen.osrm import OsrmFout
+    from custom_components.reistijd_afspraken.bronnen.valhalla import ValhallaFout
+
+    entry, _, _ = await _installeer(hass)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "api_key": ""})
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    ws = await hass_ws_client(hass)
+    lang = _route(1300, 1300)
+    lang.bron = "OSRM"
+    te_ver = ValhallaFout("te ver voor de gratis routeplanner (max. 150 km)", te_ver=True)
+    with (
+        patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(side_effect=te_ver)),
+        patch(f"{CC}.coordinator.osrm.bereken_fietsroute", AsyncMock(return_value=lang)) as o,
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock()) as tt,
+    ):
+        await ws.send_json({"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        res = await ws.receive_json()
+    assert res["success"] and res["result"]["afspraak"]["minuten"] == 1300
+    assert res["result"]["afspraak"]["bron"] == "OSRM"
+    assert o.call_args.kwargs["fietstype"] == "gewoon"
+    tt.assert_not_called()
+    # Andere afspraak-sleutel niet nodig: wis de bewaarde routes en laat OSRM ook falen.
+    entry.runtime_data._alt.clear()
+    entry.runtime_data._valhalla.clear()
+    with (
+        patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(side_effect=te_ver)),
+        patch(f"{CC}.coordinator.osrm.bereken_fietsroute", AsyncMock(side_effect=OsrmFout("OSRM niet bereikbaar"))),
+    ):
+        await ws.send_json({"id": 2, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "vervoer": "fiets"})
+        res = await ws.receive_json()
+    assert not res["success"]
+    assert "150 km" in res["error"]["message"] and "OSRM" in res["error"]["message"]
+
+
 async def test_ov_op_aanvraag(hass: HomeAssistant, basis, hass_ws_client):
     """Met OV: echte vertrek- en aankomsttijd van de reis, de delen erbij, geen drukte of flitsers."""
     await _installeer(hass)

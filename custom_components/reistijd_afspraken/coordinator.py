@@ -22,7 +22,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .bronnen import drukte, fietsweer, meldingen, ndw, osm, pdok, rekenen, tomtom, transitous, valhalla
+from .bronnen import drukte, fietsweer, meldingen, ndw, osm, osrm, pdok, rekenen, tomtom, transitous, valhalla
 from .bronnen.adres import taalcode
 from .bronnen.adres import zoek_adres as adres_zoeken
 from .bronnen.geo import afstand_km
@@ -389,7 +389,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         aankomst: datetime | None = None,
     ) -> tomtom.Route:
         """Route per vervoer: auto via TomTom (met verkeer) of, zonder sleutel, via Valhalla (zonder
-        verkeer); fiets via Valhalla op OpenStreetMap (terugval: TomTom), OV via Transitous.
+        verkeer); fiets via Valhalla op OpenStreetMap (te ver: OSRM; terugval: TomTom), OV via Transitous.
         Fouten komen als TomTomFout terug."""
         sessie = async_get_clientsession(self.hass)
         sleutel_tt = self.tomtom_sleutel()
@@ -404,17 +404,25 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             tijd, route = self._valhalla.get(k, (0.0, None))
             if route is not None and time.monotonic() - tijd < VALHALLA_MAX_LEEFTIJD:
                 return route
+            route = None
             try:
                 if vervoer == FIETS:
                     route = await valhalla.bereken_fietsroute(sessie, van, naar, fietstype=fietstype, taal=self.taal())
                 else:
                     route = await valhalla.bereken_autoroute(sessie, van, naar, taal=self.taal())
             except valhalla.ValhallaFout as err:
-                if not sleutel_tt:
-                    tip = "; met een TomTom-sleutel rekent TomTom hem wel" if err.te_ver else ""
-                    raise tomtom.TomTomFout(f"{err}{tip}") from None
-                _LOGGER.debug("Valhalla: %s; fietsroute via TomTom", err)
-            else:
+                fout = str(err)
+                if vervoer == FIETS and err.te_ver:
+                    # Langer dan Valhalla rekent (150 km): OSRM, ook over fietspaden, zonder sleutel.
+                    try:
+                        route = await osrm.bereken_fietsroute(sessie, van, naar, fietstype=fietstype)
+                    except osrm.OsrmFout as err_osrm:
+                        fout = f"{err}; {err_osrm}"
+                if route is None:
+                    if not sleutel_tt:
+                        raise tomtom.TomTomFout(fout) from None
+                    _LOGGER.debug("Valhalla: %s; route via TomTom", fout)
+            if route is not None:
                 if len(self._valhalla) > 200:
                     self._valhalla.clear()
                 self._valhalla[k] = (time.monotonic(), route)
