@@ -191,3 +191,15 @@ async def test_vage_treffer_en_niets_elders_zoekt_op_de_rest(bronnen):
     bronnen["nominatim"].side_effect = TimeoutError
     with pytest.raises(adres.AdresFout):
         await adres.zoek_adres(None, "Hart van Holland")
+
+
+async def test_thuis_buiten_nederland_slaat_pdok_over(bronnen):
+    gent = {"lat": 51.05, "lon": 3.72, "naam": "Korenmarkt 1, Gent", "land": "be", "bron": "nominatim"}
+    bronnen["nominatim"].return_value = gent
+    assert await adres.zoek_adres(None, "Korenmarkt 1, Gent", thuisland="BE") == gent
+    bronnen["pdok"].assert_not_called()
+    # Noemt het adres zelf Nederland, dan toch PDOK.
+    bronnen["pdok"].return_value = ARNHEM
+    assert await adres.zoek_adres(None, "Zijpendaalseweg 24, 6814 CL Arnhem", thuisland="BE") == ARNHEM
+    # Thuis in Nederland: zoals altijd eerst PDOK.
+    assert await adres.zoek_adres(None, "Zijpendaalseweg 24, Arnhem", thuisland="NL") == ARNHEM

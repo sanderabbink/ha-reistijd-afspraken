@@ -95,6 +95,12 @@ def delen(adres: str) -> list[str]:
     return [d.strip() for d in adres.split(",") if d.strip()]
 
 
+def nederlands(adres: str) -> bool:
+    """Noemt het adres zelf Nederland (als land of met een Nederlandse postcode)?"""
+    stukken = [_plat(d) for d in delen(adres)]
+    return bool(stukken and stukken[-1] in _NEDERLAND) or bool(_POSTCODE_NL.search(adres))
+
+
 def buitenland(adres: str) -> bool:
     """Wijst het adres zelf op een ander land dan Nederland?"""
     stukken = [_plat(d) for d in delen(adres)]
@@ -274,10 +280,15 @@ async def zoek_adres(
     *,
     tomtom_sleutel: str | None = None,
     taal: str = "nl-NL",
+    thuisland: str | None = None,
 ) -> dict[str, Any] | None:
-    """Zoek een adres op, in Nederland via PDOK en daarbuiten wereldwijd; None als niets past."""
+    """Zoek een adres op, in Nederland via PDOK en daarbuiten wereldwijd; None als niets past.
+
+    Staat Home Assistant buiten Nederland (thuisland), dan is een adres zonder land meestal ook
+    buitenlands: dan alleen wereldwijd, tenzij het adres zelf Nederland noemt."""
     schoon = pdok.schoon_adres(adres)
-    if buitenland(schoon):
+    elders_thuis = bool(thuisland) and str(thuisland).upper() != "NL" and not nederlands(schoon)
+    if elders_thuis or buitenland(schoon):
         return await zoek_wereld(sessie, schoon, tomtom_sleutel=tomtom_sleutel, taal=taal)
     treffer = await pdok.zoek_adres(sessie, schoon)
     naam_goed = treffer is not None and naam_klopt(schoon, treffer)

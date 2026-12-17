@@ -680,7 +680,13 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if hit.get("t", "") >= (dt_util.now() - timedelta(days=1)).isoformat():
                 return None
         try:
-            punt = await adres_zoeken(sessie, schoon, tomtom_sleutel=self.tomtom_sleutel(), taal=self.taal())
+            punt = await adres_zoeken(
+                sessie,
+                schoon,
+                tomtom_sleutel=self.tomtom_sleutel(),
+                taal=self.taal(),
+                thuisland=self.hass.config.country,
+            )
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Adres %r niet op te zoeken: %s", schoon, err)
             return None  # niet onthouden: volgende keer opnieuw proberen

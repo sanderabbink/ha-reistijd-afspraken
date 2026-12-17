@@ -482,6 +482,9 @@ er een beetje op lijkt. Daarom:
 
 - Noemt het adres een ander land (*Duitsland*, *Belgique*, …) of een postcode van 5 cijfers, dan
   slaat de integratie PDOK over.
+- Staat je Home Assistant zelf buiten Nederland (*Instellingen → Systeem → Algemeen → Land*), dan
+  zoekt de integratie elk adres wereldwijd, behalve als het adres zelf Nederland noemt of een
+  Nederlandse postcode heeft.
 - Ligt de plaats die PDOK vond niet in het adres, dan zoekt ze ook wereldwijd. Ligt die treffer
   buiten Nederland, dan wint hij.
 - PDOK zoekt ook in Nederland vaag: *Hart van Holland* geeft *Hoek van Holland*. Staat de straat of
