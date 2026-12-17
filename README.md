@@ -1,17 +1,16 @@
 # Reistijd naar afspraken
 
+![Reistijd naar afspraken: kaart met de route naar Parijs en meldingen uit Nederland, Vlaanderen en Frankrijk, en dezelfde kaart op een telefoon](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/hero.jpg)
+
 **Hoe lang rijd je naar je volgende afspraak, en wanneer moet je weg?** Deze Home Assistant-integratie
 rekent het uit voor elke afspraak met een adres in je agenda's, met het verwachte verkeer, en toont
-de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt voor Nederland.
+de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt in Nederland, en werkt ook
+over de grens: met meldingen uit Vlaanderen, Duitsland en Frankrijk (zie [Buiten Nederland](#buiten-nederland)).
 
 [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
 [![Integratie instellen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=reistijd_afspraken)
 [![Laatste versie](https://img.shields.io/github/v/release/sanderabbink/ha-reistijd-afspraken?label=versie)](https://github.com/sanderabbink/ha-reistijd-afspraken/releases)
 [![Probeer de kaart](https://img.shields.io/badge/probeer-de%20kaart-03a9f4?logo=homeassistant&logoColor=white)](https://sanderabbink.github.io/ha-reistijd-afspraken/)
-
-![Kaart: route naar de volgende afspraak met drukte, werkzaamheden, flitsers en een aangetikte melding](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg)
-
-<sub>Voorbeeld met verzonnen afspraken (Utrecht → Amersfoort). Het venster bovenin verschijnt als je een icoontje aantikt.</sub>
 
 🧪 **Zelf proberen zonder te installeren?** Open de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/): de echte kaart met
 voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopiëren.
@@ -32,12 +31,14 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - [Voorbeelden van automations](#voorbeelden-van-automations)
 - [Hoe de rijtijd wordt berekend](#hoe-de-rijtijd-wordt-berekend)
   - [Met of zonder TomTom](#met-of-zonder-tomtom)
+  - [Buiten Nederland](#buiten-nederland)
 - [Privacy](#privacy)
 - [Overstappen van een eigen opzet](#overstappen-van-een-eigen-opzet)
 
 ## Wat je krijgt
 
 - 🚗 **Rijtijd en vertrektijd** voor elke afspraak met een adres, zo dat je 10 minuten (instelbaar) te vroeg bent.
+- 🔔 **Tijd om te vertrekken**: een binary sensor en een event op het moment dat je weg moet, voor je eigen meldingen.
 - 🚦 **Verkeer meegerekend**: verwacht verkeer van TomTom (optioneel), extra marge voor de spits, gemeten reistijden van NDW en regen.
 - 🗺️ **Dashboardkaart** met de route, drukte per stuk weg, wegwerkzaamheden, ongevallen en flitsers,
   of een compacte lijst die de kaart in een grote popup opent.
@@ -45,6 +46,9 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   tussen auto, fiets en OV. Fietsroutes over echte fietspaden (OpenStreetMap), OV met bus, tram en trein
   volgens de dienstregeling.
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
+  Per agenda kies je of afspraken standaard met de auto, fiets of het OV gaan, en of hele-dagitems meetellen.
+- 🌍 **Ook over de grens**: adressen in heel Europa, meldingen van de Duitse snelwegen, het
+  Verkeerscentrum Vlaanderen en Bison Futé, en op lange ritten een kwartier pauze per 2 uur (uit te zetten).
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
 - 🔑 **Geen sleutel nodig**: alles werkt met open data (PDOK, NDW, OpenStreetMap, Transitous). Met een
   gratis TomTom-sleutel komt er verwacht verkeer bij (zie [Met of zonder TomTom](#met-of-zonder-tomtom)).
@@ -63,7 +67,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 
 1. **Downloaden.** Klik op de knop hieronder, of ga in Home Assistant naar *Marketplace* →
    *Toevoegen via link* en plak `https://github.com/sanderabbink/ha-reistijd-afspraken`
-   (in HACS: *custom repository*, categorie *Integration*). Klik op **Downloaden**.
+   (categorie *Integratie*). Klik op **Downloaden**.
 
    [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
 
@@ -88,14 +92,15 @@ Alles is later aan te passen via *Configureren* bij de integratie, de sleutel vi
 ## De kaart
 
 <table><tr>
-<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-donker.jpg" alt="Kaart in donker thema" width="560"></td>
+<td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-licht.jpg" alt="Kaart in licht thema met een aangetikte melding" width="560"></td>
 <td><img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/kaart-mobiel.png" alt="Kaart op een smal scherm" width="200"></td>
-</tr><tr><td>Donker thema</td><td>Smal scherm (telefoon)</td></tr></table>
+</tr><tr><td>Licht thema, met een aangetikte melding</td><td>Smal scherm (telefoon)</td></tr></table>
 
 Rechts (of op een telefoon eronder) staan vertrek, rijtijd, verkeer, meldingen onderweg, aankomst
 (live als je onderweg bent), flitsers en de wegen (met de fiets ook wind en regen, met het OV alle
-delen van de reis), met rechtsboven de knop **Auto / Fiets / OV**. Met meer
-dan één afspraak staan ze bovenaan als knoppen.
+delen van de reis). Boven *Vertrek* staat de knop **Auto / Fiets / OV**. Met meer dan één
+afspraak staan ze bovenaan als knoppen. Bij meldingen onderweg staat de ergste bovenaan, met de
+weg, de vertraging en hoe lang hij nog geldt; met *en nog …* zie je ze allemaal.
 
 | Op de kaart | Betekenis |
 |---|---|
@@ -133,10 +138,17 @@ die afspraak met de fiets; met **"ov"**, **"trein"**, **🚆** of **🚌** met h
 woorden stel je in bij *Configureren → Meer instellingen* (hele woorden: "fiets" telt,
 "fietsenmaker" niet; "ov" telt, "overleg" niet).
 
+Gaan de afspraken uit een agenda meestal met de fiets of het OV (de sportclub, school), kies die
+agenda dan bij **Agenda's standaard met de fiets** of **met het OV**. Een woord in de titel gaat
+voor: een OV-woord kiest het OV, een fietswoord de fiets, en **"auto"** of **🚗** weer de auto.
+
 - **Fiets**: de route komt van [Valhalla](https://valhalla.github.io/valhalla/) op de kaart van
   OpenStreetMap, dus over echte fietspaden, zonder verkeer of spits. Kies bij *Soort fiets* een gewone
-  fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Is Valhalla niet bereikbaar (en heb
-  je een TomTom-sleutel), dan rekent TomTom de fietsroute. Op de kaart staat voor de fiets ook:
+  fiets (~16 km/u), e-bike (~23 km/u) of racefiets (~25 km/u). Valhalla rekent fietsroutes tot
+  150 km; is de rit langer, dan komt de route van [OSRM](https://routing.openstreetmap.de) (ook
+  OpenStreetMap, zonder sleutel), met de tijd uit de afstand en je soort fiets. Lukt het daar ook
+  niet (en heb je een TomTom-sleutel), dan rekent TomTom de fietsroute. Lukt Fiets of OV op de kaart
+  niet, dan staat de reden erbij en toont de kaart de route van de afspraak zelf. Op de kaart staat voor de fiets ook:
   - **Wind**: windkracht en -richting rond je rit (uit de weer-entiteit bij *Meer instellingen*), met
     een pijl die laat zien waar hij heen waait. De wind van halverwege je rit telt; per stuk route
     kijkt de integratie hoeveel daarvan je tegen hebt;
@@ -189,7 +201,7 @@ Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voo
 | nieuw, route volgt zo | Net toegevoegd of verplaatst; de route volgt bij de volgende ronde (standaard binnen 10 minuten) |
 | uitgesloten titel | De titel staat bij *Titels overslaan* (zoals *thuiswerken*) |
 | dicht bij huis | Het adres ligt binnen 300 m van huis |
-| adres niet gevonden | PDOK vindt het adres niet |
+| adres niet gevonden | PDOK, Nominatim en (met sleutel) TomTom vinden het adres niet |
 | geen route gevonden | De routeplanner (TomTom, Valhalla of Transitous) vond geen route |
 | verder in de agenda | Na de eerste 25 afspraken |
 
@@ -199,6 +211,12 @@ integratie de route meteen uit en neemt hij de afspraak voortaan mee.
 Staat een afspraak er helemaal niet in? Dan heeft hij geen begintijd (hele dag), staat het adres
 niet in het veld *Locatie*, is de agenda niet gekozen bij de integratie, of ligt hij verder dan
 31 dagen vooruit (instelbaar).
+
+Hele-dag-afspraken (een beurs, een dagje uit) slaat de integratie standaard over. Vul onder
+*Configureren → Meer instellingen* bij **Hele-dag-afspraken meenemen vanaf** een tijd in,
+bijvoorbeeld 09:00: dan rekent ze alsof de afspraak dan begint. De kaart zegt dan *hele dag,
+uitgegaan van 09:00*, en de afspraak heeft het attribuut `hele_dag`. Een afspraak van meer
+dagen telt alleen op de eerste dag.
 
 ### Hoogte en opties
 
@@ -245,7 +263,7 @@ kruisje om te sluiten altijd bereikbaar is.
 
 ```yaml
 type: custom:reistijd-afspraken-card
-entity: sensor.reistijd_volgende_afspraak
+entity: sensor.reistijd_volgende_afspraak  # optional: without it the card finds the sensor itself
 travel_mode: appointment  # appointment = bicycle/transit with such a word in the appointment | car | bicycle | transit
 display: map              # map = map with details; list = only a list, tap for the map in a large popup
 show_list: true           # buttons at the top to switch between appointments (display: map)
@@ -274,12 +292,15 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 |---|---|
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
 | `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer. |
+| `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
 - De agenda wordt **elke minuut** gelezen (lokaal, zonder TomTom). Een nieuwe of verplaatste afspraak
   staat dan meteen in de kaart als *nieuw, route volgt zo*; een verwijderde verdwijnt meteen. De route
   zelf volgt bij de gewone ronde (standaard elke 10 minuten), of meteen met *Route berekenen*.
 - Actie **`reistijd_afspraken.herberekenen`**: alles meteen opnieuw uitrekenen.
+- Event **`reistijd_afspraken_vertrekken`** op de vertrektijd, eenmaal per afspraak (niet opnieuw na
+  een herstart), met dezelfde velden als de binary sensor plus `persoon`.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
 
 <details>
@@ -328,8 +349,9 @@ actions:
 ```yaml
 alias: Reistijd – nu vertrekken
 triggers:
-  - trigger: time
-    at: sensor.reistijd_vertrek
+  - trigger: state
+    entity_id: binary_sensor.reistijd_tijd_om_te_vertrekken
+    to: "on"
 conditions:
   # Alleen als je thuis bent (vervang door je eigen persoon).
   - condition: state
@@ -340,11 +362,11 @@ actions:
     data:
       title: "Tijd om te gaan"
       message: >-
-        {{ state_attr('sensor.reistijd_vertrek', 'titel') }} om
-        {{ as_timestamp(state_attr('sensor.reistijd_vertrek', 'start')) | timestamp_custom('%H:%M') }}
-        ({{ 'pak de fiets' if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'fiets'
-            else 'met ' ~ state_attr('sensor.reistijd_vertrek', 'route') if state_attr('sensor.reistijd_vertrek', 'vervoer') == 'ov'
-            else 'via ' ~ state_attr('sensor.reistijd_vertrek', 'route') }}).
+        {{ state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'titel') }} om
+        {{ as_timestamp(state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'start')) | timestamp_custom('%H:%M') }}
+        ({{ 'pak de fiets' if state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'vervoer') == 'fiets'
+            else 'met ' ~ state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'route') if state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'vervoer') == 'ov'
+            else 'via ' ~ state_attr('binary_sensor.reistijd_tijd_om_te_vertrekken', 'route') }}).
 ```
 </details>
 
@@ -409,11 +431,16 @@ Zonder sleutel zie je in de kaart *route zonder verkeersdata* en, in de spits, *
 Wil je later toch TomTom, voeg dan de sleutel toe via *Instellingen → Apparaten en diensten →
 Reistijd naar afspraken → ⋮ → Opnieuw configureren*.
 
+Even zonder TomTom rekenen, bijvoorbeeld om te vergelijken? Zet onder *Configureren → Meer
+instellingen* **TomTom gebruiken** uit. De integratie rekent dan meteen alles opnieuw alsof er geen
+sleutel is; de sleutel blijft bewaard, en met het vinkje weer aan is TomTom terug.
+
 <details>
 <summary>Rijtijd en marges</summary>
 
 - Afspraken van de komende 31 dagen (max. 25) met een tijd en een locatie. Het adres komt van de
-  **PDOK Locatieserver** en wordt 30 dagen onthouden. Titels zoals "thuiswerken" en adressen binnen
+  **PDOK Locatieserver**, voor een adres over de grens van Nominatim (OpenStreetMap) of TomTom
+  (zie [Buiten Nederland](#buiten-nederland)), en wordt 30 dagen onthouden. Titels zoals "thuiswerken" en adressen binnen
   300 m van huis krijgen geen route, maar staan wel in de kaart (zie
   [Agenda-items zonder route](#agenda-items-zonder-route)).
 - **Startpunt**: binnen 2 uur voor de afspraak je huidige plek, anders thuis.
@@ -461,12 +488,76 @@ Uit je spitsritten leert hij de spitsfactor: de mediaan van de laatste 10, tusse
   in jouw rijrichting, en geldt tussen vertrek en aankomst.
 </details>
 
+### Buiten Nederland
+
+PDOK kent alleen Nederlandse adressen en geeft bij een buitenlands adres een Nederlandse straat die
+er een beetje op lijkt. Daarom:
+
+- Noemt het adres een ander land (*Duitsland*, *Belgique*, …) of een postcode van 5 cijfers, dan
+  slaat de integratie PDOK over.
+- Staat je Home Assistant zelf buiten Nederland (*Instellingen → Systeem → Algemeen → Land*), dan
+  zoekt de integratie elk adres wereldwijd, behalve als het adres zelf Nederland noemt of een
+  Nederlandse postcode heeft.
+- Ligt de plaats die PDOK vond niet in het adres, dan zoekt ze ook wereldwijd. Ligt die treffer
+  buiten Nederland, dan wint hij.
+- PDOK zoekt ook in Nederland vaag: *Hart van Holland* geeft *Hoek van Holland*. Staat de straat of
+  plaats die PDOK vond niet in het adres, dan telt die treffer niet en zoekt de integratie via
+  Nominatim (die kent ook zalen en bedrijven). Vindt niemand iets, dan zoekt ze op de rest van het
+  adres (de naam vooraan weggelaten) of meldt ze *adres niet gevonden*: liever dat dan een
+  verkeerde plek.
+- Een straat die PDOK alleen in een andere plaats vindt dan het adres noemt, telt ook niet: dan
+  zoekt de integratie verder, en vindt ze alleen de plaats, dan rekent ze naar de plaats (*alleen
+  ongeveer*). Eén los woord zonder land, zoals *Thuis* of *Online*, zoekt ze niet in het buitenland.
+- De kaart toont onder de locatie uit je agenda welke plek gevonden is (*Gevonden: …*), in oranje
+  met *alleen ongeveer* als alleen de plaats of postcode gevonden is. Een foute plek zie je zo
+  meteen. In de sensor staat hij als `adres` (en `adres_grof`).
+- Wereldwijd zoeken gaat via **Nominatim** (OpenStreetMap, zonder sleutel, hooguit één vraag per
+  seconde) en daarna **TomTom Search** als je een sleutel hebt. Staat de Search API niet aan voor
+  je sleutel, dan wordt TomTom overgeslagen.
+- Nominatim vindt vrije tekst niet als er één onbekend woord in staat (een wijknaam, een
+  huisnummer als *21-7*). Dan zoekt de integratie op straat, postcode en land apart, en als niets
+  helpt op het midden van de postcode.
+
+Route en reistijd werken over de grens gewoon: TomTom en OpenStreetMap kennen heel Europa,
+Transitous ook het OV in de meeste buurlanden. NDW-verkeer en -meldingen, Buienradar en flitsers
+gelden alleen in Nederland; daarbuiten tellen ze niet mee.
+
+- **Duitse snelwegen**: files, wegwerkzaamheden en afsluitingen van de open
+  [Autobahn-dienst](https://verkehr.autobahn.de) (zonder sleutel) staan op de kaart, net als de
+  NDW-meldingen: alleen op jouw route, in jouw rijrichting, en een file van nu alleen voor een rit
+  binnen 2 uur. Een file noemt zijn vertraging, maar telt niet mee in de rijtijd.
+- **Vlaanderen en Brussel**: files (met lengte), ongevallen, wegwerkzaamheden en afsluitingen van
+  het [Verkeerscentrum Vlaanderen](https://www.verkeerscentrum.be) (open data, zonder sleutel)
+  staan op dezelfde manier op de kaart, op snelwegen en een deel van de gewestwegen. Wallonië deelt
+  zijn meldingen alleen met een account; daar zie je alleen die van TomTom.
+- **Frankrijk**: wegwerkzaamheden, afsluitingen (ook bergpassen die 's winters dicht zijn),
+  ongevallen, obstakels en sneeuw van [Bison Futé](https://www.bison-fute.gouv.fr) (open data,
+  zonder sleutel), op de N-wegen en de snelwegen zonder tol (zoals de A31, A20, A75 en rond
+  Parijs). De tolsnelwegen delen hun meldingen niet openlijk, en files staan er niet in; de lijst
+  wordt eens per uur bijgewerkt. Voor files in Frankrijk heb je TomTom nodig.
+- **Zonder TomTom-sleutel** weet de integratie buiten Nederland niets over het verkeer; de kaart
+  zegt dan *Verkeer: onbekend* in plaats van *Rustig*.
+- **Pauzes**: met de auto en de fiets telt de integratie na elke volle 2 uur onderweg een kwartier
+  pauze mee (niet als je daarna al aankomt); de kaart zegt hoeveel. Wil je dat niet, zet dan onder
+  *Meer instellingen* **Pauzes meetellen** uit. Lange tijden staan in uren en
+  minuten (*18 u 39 min*, *2 dagen 3 u*).
+- Adressen die met een oudere versie (voor 1.0) zijn opgezocht, worden één keer opnieuw opgezocht.
+  Teksten van TomTom-meldingen volgen de taal van Home Assistant.
+
 ## Privacy
 
 - De TomTom-sleutel staat alleen in de integratie en verschijnt niet in de status, de diagnose of
   de logboeken.
 - Naar TomTom (alleen met sleutel) of anders Valhalla gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
-- Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), met het OV ook de gewenste
+- Loopt een autoroute over een Duitse snelweg, dan vraagt de kaart de meldingen van die snelweg op
+  bij de Autobahn-dienst: alleen het wegnummer, geen punten van je route.
+- Loopt een route door Vlaanderen, dan haalt de kaart de hele Vlaamse meldingenlijst op bij het
+  Verkeerscentrum en kiest er zelf uit. Er gaat niets van je route of afspraken naartoe.
+  Door Frankrijk gaat dat net zo bij Bison Futé.
+- Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
+  naar TomTom Search. Alleen het adres, geen titel.
+- Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), bij ritten langer dan 150 km naar
+  OSRM (ook FOSSGIS), met het OV ook de gewenste
   aankomsttijd naar Transitous. Geen namen of titels van afspraken.
 - Voor de regen gaat het startpunt van een fietsrit, afgerond op ongeveer een kilometer, naar
   Buienradar, alleen binnen 2 uur voor vertrek.
@@ -500,9 +591,14 @@ De integratie raakt je bestaande opzet niet aan. Zo stap je over:
 integration computes it for every calendar appointment with an address, with expected traffic, and
 shows the route on a map with congestion, roadworks and speed cameras. Built for the Netherlands
 (PDOK geocoding, NDW travel times and incidents, OpenStreetMap speed cameras), also by bicycle
-(Valhalla) or public transport (Transitous).
+(Valhalla) or public transport (Transitous). Appointments abroad work too: addresses PDOK cannot
+place are looked up with Nominatim (OpenStreetMap) and, with a key, TomTom Search, and the card
+shows which place was found. Incidents on the route also come from the German Autobahn service,
+the Flemish Verkeerscentrum and Bison Futé (France), all open data without a key, filtered to
+your route and driving direction. Long drives get a 15-minute break per 2 hours (can be turned
+off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
 
-1. Add this repository via the Marketplace or HACS (custom repository, category *Integration*), or
+1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or
    use the *Toevoegen aan Home Assistant* button above, and download it. Restart Home Assistant.
 2. Add the integration (*Integratie instellen* button). A free TomTom key from
    [my.tomtom.com](https://my.tomtom.com) (with the **Routing API** and **Traffic API** enabled) is

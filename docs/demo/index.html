@@ -101,7 +101,7 @@
 
   const TEKST = {
     nl: {
-      titel: "Reistijd naar afspraken", sub: "Playground: probeer de kaart met voorbeeldgegevens (Utrecht → Amersfoort)",
+      titel: "Reistijd naar afspraken", sub: "Playground: probeer de kaart met voorbeeldgegevens (Utrecht → Amersfoort en Parijs)",
       github: "Naar GitHub", kop_weergave: "Weergave", kaart: "Kaart", lijst: "Lijst + popup",
       show_list: "Knoppen om tussen afspraken te wisselen",
       travel_mode: "Vervoer", tm_afspraak: "Volgens de afspraak (🚲 bij Tennistraining, 🚆 bij Verjaardag)", tm_auto: "Altijd auto", tm_fiets: "Altijd fiets", tm_ov: "Altijd OV", kop_hoogte: "Hoogte van de kaart", map_size: "Manier",
@@ -113,10 +113,10 @@
       kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte", schaal: "Schaal van tekst en knoppen (--reistijd-schaal)",
       moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "Vandaag 17:30 (spits)", m_laat: "Had al weg gemoeten",
       kopieer: "Kopieer YAML", gekopieerd: "Gekopieerd ✓",
-      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen, flitsers en bruggen. Met de knop Auto/Fiets/OV wissel je van vervoer; bij de fiets (Tennistraining) zie je ook wind, regen en een brug die open gaat. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap, Transitous en Buienradar.",
+      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen, flitsers en bruggen. Met de knop Auto/Fiets/OV wissel je van vervoer; bij de fiets (Tennistraining) zie je ook wind, regen en een brug die open gaat. Weekend Parijs laat een rit over de grens zien: meldingen uit Nederland, België en Frankrijk (de ergste bovenaan), een half uur pauze en welk adres er gevonden is. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap, Transitous, Buienradar, het Verkeerscentrum Vlaanderen, Bison Futé en de Autobahn.",
     },
     en: {
-      titel: "Reistijd naar afspraken", sub: "Playground: try the card with sample data (Utrecht → Amersfoort)",
+      titel: "Reistijd naar afspraken", sub: "Playground: try the card with sample data (Utrecht → Amersfoort and Paris)",
       github: "View on GitHub", kop_weergave: "Display", kaart: "Map", lijst: "List + popup",
       show_list: "Buttons to switch between appointments",
       travel_mode: "Travel mode", tm_afspraak: "Per appointment (🚲 for Tennistraining, 🚆 for Verjaardag)", tm_auto: "Always car", tm_fiets: "Always bicycle", tm_ov: "Always public transport", kop_hoogte: "Map height", map_size: "Mode",
@@ -128,7 +128,7 @@
       kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width", schaal: "Text and button scale (--reistijd-schaal)",
       moment: "Moment", m_nu: "In an hour and a half", m_spits: "Today 17:30 (rush hour)", m_laat: "Should have left already",
       kopieer: "Copy YAML", gekopieerd: "Copied ✓",
-      uitleg: "Tap the icons on the route for details on roadworks, incidents, speed cameras and bridges. The Auto/Fiets/OV button switches between car, bicycle and public transport; by bicycle (Tennistraining) you also see wind, rain and a bridge opening. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom, NDW (Dutch road authority), OpenStreetMap, Transitous and Buienradar.",
+      uitleg: "Tap the icons on the route for details on roadworks, incidents, speed cameras and bridges. The Auto/Fiets/OV button switches between car, bicycle and public transport; by bicycle (Tennistraining) you also see wind, rain and a bridge opening. Weekend Parijs shows a trip abroad: incidents from the Netherlands, Belgium and France (worst first), half an hour of breaks and which address was found. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom, NDW (Dutch road authority), OpenStreetMap, Transitous, Buienradar, Verkeerscentrum Vlaanderen, Bison Futé and the German Autobahn service.",
     },
   };
 
@@ -146,6 +146,8 @@
   // Echte voorbeeldroutes voor fiets (Valhalla) en OV (Transitous), Domplein → Amersfoort.
   const fietsroute = await (await fetch("route-fiets.json")).json();
   const ovroute = await (await fetch("route-ov.json")).json();
+  // Een echte autoroute Utrecht → Parijs (OpenStreetMap), met voorbeeldmeldingen uit drie landen.
+  const parijsroute = await (await fetch("route-parijs.json")).json();
   const AVATAR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b8def"/><circle cx="32" cy="25" r="12" fill="#fff"/><path d="M10 60c2-13 11-20 22-20s20 7 22 20z" fill="#fff"/></svg>');
   const min = 60000;
   const iso = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, "0"), o = -d.getTimezoneOffset();
@@ -173,6 +175,7 @@
         maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5, vervoer: "auto" }),
         fiets(maak("Tennistraining 🚲", tennis, "Sportlaan 10, Amersfoort", 31)),
         ov(maak("Verjaardag 🚆", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30)),
+        parijs(maak("Weekend Parijs", opDag(5, 15), "Louvre, Parijs", 0)),
       ],
       zonder: [
         { titel: "Kapper", start: iso(opDag(2, 10)), locatie: "Domplein 2, Utrecht", vervoer: "auto", reden: "dicht_bij_huis" },
@@ -197,6 +200,14 @@
     return { ...a, vervoer: "ov", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
       regen_extra: 0, route: ovroute.lijnen.join(" · "), km: ovroute.km, straten: ovroute.lijnen, bron: "Transitous",
       aankomst: iso(aankomst), vertrek: iso(t0), delen };
+  }
+  // Lange rit over de grens: 5,5 uur rijden, twee kwartier pauze, meldingen uit drie landen.
+  function parijs(a) {
+    const pauze = 30, rijden = parijsroute.minuten + 13, minuten = rijden + pauze;
+    return { ...a, vervoer: "auto", minuten, minuten_tomtom: rijden, minuten_rustig: parijsroute.minuten, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, pauze_extra: pauze, km: parijsroute.km, route: "A27; E19; E17; A1", straten: parijsroute.straten,
+      adres: "Musée du Louvre, Rue de Rivoli, 75001 Paris, France", naar: { lat: 48.8606, lon: 2.3376 },
+      vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
   }
   function auto(a) {
     return { ...a, vervoer: "auto", minuten: 31, minuten_tomtom: 31, minuten_rustig: 29, route: "A28",
@@ -276,6 +287,13 @@
       }
       if (!m.type.endsWith("/route")) return null;
       let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
+      if (a.titel === "Weekend Parijs") {
+        // Te ver om te fietsen of (in dit voorbeeld) met het OV: de kaart zegt dat en toont de autoroute.
+        if (m.vervoer && m.vervoer !== "auto") throw { message: m.vervoer === "fiets" ? "te ver om te fietsen" : "geen reis gevonden" };
+        const { km, minuten, straten, ...r } = structuredClone(parijsroute);
+        for (const x of r.meldingen) { x.begin = nuS - 86400; if (x.werk) x.eind = Math.floor(nuS / 86400 + 7) * 86400 + 4 * 3600; else x.nu = true; }
+        return { afspraak: a, ...r };
+      }
       if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
       const r = structuredClone(route);
       // Fiets: alleen bruggen die tijdens de rit open staan; OV: geen meldingen.

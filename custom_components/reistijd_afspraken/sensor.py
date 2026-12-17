@@ -43,13 +43,15 @@ async def async_setup_entry(
 class _Basis(CoordinatorEntity[ReistijdCoordinator]):
     _attr_has_entity_name = True
 
+    _domein = "sensor"
+
     def __init__(self, coordinator: ReistijdCoordinator, soort: str) -> None:
         super().__init__(coordinator)
         entry = coordinator.config_entry
         self._attr_translation_key = soort
         self._attr_unique_id = f"{entry.entry_id}_{soort}"
         # Vaste, Nederlandse entity-id (niet afhankelijk van de systeemtaal).
-        self.entity_id = f"sensor.reistijd_{soort}"
+        self.entity_id = f"{self._domein}.reistijd_{soort}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title or NAAM,
@@ -91,6 +93,8 @@ class ReistijdSensor(_Basis, SensorEntity):
             "zonder_route": data.get("zonder_route", []),
             # Voor de kaart: de foto van deze persoon op het startpunt.
             "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
+            # Voor de kaart: zo vraagt hij de route bij de goede persoon op (gedeelde agenda's).
+            "entry_id": self.coordinator.entry.entry_id,
             "bijgewerkt": data.get("bijgewerkt"),
         }
 

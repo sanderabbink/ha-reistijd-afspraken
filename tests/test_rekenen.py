@@ -36,13 +36,22 @@ def test_spits_extra_begrensd():
 def test_kerstdiner_gelijk_aan_huidige_sensor():
     """Echte afspraak uit sensor.reistijd_volgende_afspraak (13-12-2026)."""
     nu = datetime(2026, 12, 13, 20, 0, 0, 464760, tzinfo=TZ)
-    k = {"titel": "Kerstdiner Stadsvilla Sonsbeek", "start": "2026-12-18T17:00:00+01:00",
-         "locatie": "Tellegenlaan 3, 6814 BT Arnhem, Nederland"}
+    k = {
+        "titel": "Kerstdiner Stadsvilla Sonsbeek",
+        "start": "2026-12-18T17:00:00+01:00",
+        "locatie": "Tellegenlaan 3, 6814 BT Arnhem, Nederland",
+    }
     route = Route(32, 25, 35.5, ["Dorpsstraat", "Kerkweg", "N317", "N316", "A18", "A12", "N784", "Tellegenlaan"])
     a = rekenen.bouw_afspraak(
-        k, route, nu=nu, marge=10, van=(52.0907, 5.1214),
+        k,
+        route,
+        nu=nu,
+        marge=10,
+        van=(52.0907, 5.1214),
         naar={"lat": 51.98962, "lon": 5.90529, "naam": "Tellegenlaan 3, 6814BT Arnhem"},
-        vensters=VENSTERS, spitsfactor=None, tijdzone=TZ,
+        vensters=VENSTERS,
+        spitsfactor=None,
+        tijdzone=TZ,
     )
     assert a["minuten"] == 39
     assert a["spits_extra"] == 7
@@ -53,9 +62,30 @@ def test_kerstdiner_gelijk_aan_huidige_sensor():
     assert a["vanaf_huis"] is True
     assert a["minuten_rustig"] == 25
     assert list(a) == [
-        "titel", "start", "locatie", "minuten", "regen_extra", "minuten_tomtom", "spits_extra", "ndw_extra",
-        "ndw_km", "minuten_rustig", "berekend", "bron", "voorspeld", "vanaf_huis", "km", "route", "marge",
-        "van", "naar", "adres", "straten", "aankomst", "vertrek", "vervoer",
+        "titel",
+        "start",
+        "locatie",
+        "minuten",
+        "regen_extra",
+        "minuten_tomtom",
+        "spits_extra",
+        "ndw_extra",
+        "ndw_km",
+        "minuten_rustig",
+        "berekend",
+        "bron",
+        "voorspeld",
+        "vanaf_huis",
+        "km",
+        "route",
+        "marge",
+        "van",
+        "naar",
+        "adres",
+        "straten",
+        "aankomst",
+        "vertrek",
+        "vervoer",
     ]
 
 
@@ -63,15 +93,31 @@ def test_ndw_wint_van_spits_als_groter():
     nu = datetime(2026, 12, 18, 7, 0, tzinfo=TZ)
     k = {"titel": "Werk", "start": "2026-12-18T08:30:00+01:00", "locatie": "x"}
     a = rekenen.bouw_afspraak(
-        k, Route(40, 30, 50.0, ["A12"]), nu=nu, marge=10, van=(52, 6), naar={"lat": 52.1, "lon": 5.9},
-        vensters=VENSTERS, spitsfactor=1.5, ndw={"ok": True, "extra": 12, "km": 8}, tijdzone=TZ,
+        k,
+        Route(40, 30, 50.0, ["A12"]),
+        nu=nu,
+        marge=10,
+        van=(52, 6),
+        naar={"lat": 52.1, "lon": 5.9},
+        vensters=VENSTERS,
+        spitsfactor=1.5,
+        ndw={"ok": True, "extra": 12, "km": 8},
+        tijdzone=TZ,
     )
     assert a["spits_extra"] == 5 and a["ndw_extra"] == 12 and a["ndw_km"] == 8
     assert a["minuten"] == 52
     assert a["vanaf_huis"] is False  # binnen 2 uur en niets meegegeven: zoals het oude script
     b = rekenen.bouw_afspraak(
-        k, Route(40, 30, 50.0, ["A12"]), nu=nu, marge=10, van=(52, 6), naar={"lat": 52.1, "lon": 5.9},
-        vensters=VENSTERS, spitsfactor=1.5, tijdzone=TZ, vanaf_huis=True,
+        k,
+        Route(40, 30, 50.0, ["A12"]),
+        nu=nu,
+        marge=10,
+        van=(52, 6),
+        naar={"lat": 52.1, "lon": 5.9},
+        vensters=VENSTERS,
+        spitsfactor=1.5,
+        tijdzone=TZ,
+        vanaf_huis=True,
     )
     assert b["vanaf_huis"] is True
 
@@ -92,14 +138,16 @@ def test_regenmarge():
 def test_kandidaten():
     nu = datetime(2026, 12, 13, 12, 0, tzinfo=TZ)
     agenda = {
-        "calendar.a": {"events": [
-            {"summary": "B", "start": "2026-12-15T10:00:00+01:00", "location": "Arnhem"},
-            {"summary": "A", "start": "2026-12-14T10:00:00+01:00", "location": "Doetinchem"},
-            {"summary": "Hele dag", "start": "2026-12-14", "location": "Ergens"},
-            {"summary": "Zonder plek", "start": "2026-12-14T11:00:00+01:00", "location": ""},
-            {"summary": "Thuis werken", "start": "2026-12-14T09:00:00+01:00", "location": "Thuis"},
-            {"summary": "Al geweest", "start": "2026-12-13T09:00:00+01:00", "location": "Thuis"},
-        ]},
+        "calendar.a": {
+            "events": [
+                {"summary": "B", "start": "2026-12-15T10:00:00+01:00", "location": "Arnhem"},
+                {"summary": "A", "start": "2026-12-14T10:00:00+01:00", "location": "Doetinchem"},
+                {"summary": "Hele dag", "start": "2026-12-14", "location": "Ergens"},
+                {"summary": "Zonder plek", "start": "2026-12-14T11:00:00+01:00", "location": ""},
+                {"summary": "Thuis werken", "start": "2026-12-14T09:00:00+01:00", "location": "Thuis"},
+                {"summary": "Al geweest", "start": "2026-12-13T09:00:00+01:00", "location": "Thuis"},
+            ]
+        },
         "calendar.b": {"events": [{"summary": "A", "start": "2026-12-14T10:00:00+01:00", "location": "Doetinchem"}]},
     }
     k = rekenen.kandidaten(agenda, nu, ["thuis werken", "thuiswerken"])
@@ -139,11 +187,20 @@ def test_fietswoorden():
 
 def test_kandidaten_vervoer_en_uitgesloten():
     nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
-    agenda = {"calendar.prive": {"events": [
-        {"summary": "Tennis", "start": "2026-12-15T20:00:00+01:00", "location": "Sportlaan 10", "description": "op de fiets"},
-        {"summary": "Thuiswerken", "start": "2026-12-16T09:00:00+01:00", "location": "Thuis"},
-        {"summary": "Tandarts", "start": "2026-12-17T09:00:00+01:00", "location": "Hof 1"},
-    ]}}
+    agenda = {
+        "calendar.prive": {
+            "events": [
+                {
+                    "summary": "Tennis",
+                    "start": "2026-12-15T20:00:00+01:00",
+                    "location": "Sportlaan 10",
+                    "description": "op de fiets",
+                },
+                {"summary": "Thuiswerken", "start": "2026-12-16T09:00:00+01:00", "location": "Thuis"},
+                {"summary": "Tandarts", "start": "2026-12-17T09:00:00+01:00", "location": "Hof 1"},
+            ]
+        }
+    }
     k = rekenen.kandidaten(agenda, nu, ["thuiswerken"], fiets_woorden=["fiets"])
     assert [(x["titel"], x["vervoer"]) for x in k] == [("Tennis", "fiets"), ("Tandarts", "auto")]
     alle = rekenen.kandidaten(agenda, nu, ["thuiswerken"], None, ["fiets"], met_uitgesloten=True)
@@ -157,8 +214,16 @@ def test_fiets_zonder_spits_en_regen():
     route = Route(95, 95, 28.7, ["Fietspad"])
     regen = [{"datetime": "2026-12-18T15:00:00+01:00", "precipitation": 5}]
     a = rekenen.bouw_afspraak(
-        k, route, nu=nu, marge=10, van=(52.0907, 5.1214), naar={"lat": 52.15, "lon": 5.38},
-        vensters=VENSTERS, spitsfactor=2.5, verwachting=regen, tijdzone=TZ,
+        k,
+        route,
+        nu=nu,
+        marge=10,
+        van=(52.0907, 5.1214),
+        naar={"lat": 52.15, "lon": 5.38},
+        vensters=VENSTERS,
+        spitsfactor=2.5,
+        verwachting=regen,
+        tijdzone=TZ,
     )
     assert a["vervoer"] == "fiets"
     assert a["minuten"] == 95 and a["spits_extra"] == 0 and a["regen_extra"] == 0
@@ -182,8 +247,16 @@ def test_ov_woorden_en_ov_afspraak():
     assert [x["vervoer"] for x in k] == ["auto", "ov", "fiets"]
 
     aankomst = datetime(2026, 12, 15, 10, 43, tzinfo=TZ)
-    route = Route(55, 55, 25.5, ["bus 8", "IC6"], bron="Transitous",
-                  vertrek=aankomst - timedelta(minutes=55), aankomst=aankomst, delen=[{"soort": "trein"}])
+    route = Route(
+        55,
+        55,
+        25.5,
+        ["bus 8", "IC6"],
+        bron="Transitous",
+        vertrek=aankomst - timedelta(minutes=55),
+        aankomst=aankomst,
+        delen=[{"soort": "trein"}],
+    )
     a = rekenen.bouw_afspraak(
         k[1],
         route,
@@ -207,10 +280,68 @@ def test_spits_geschat_zonder_tomtom():
     nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
     k = {"titel": "Werk", "start": "2026-12-15T09:00:00+01:00", "locatie": "A", "vervoer": "auto"}
     route = Route(40, 40, 30.0, ["A28"], bron="Valhalla")
-    kw = dict(nu=nu, marge=10, van=(52.09, 5.12), naar={"lat": 52.15, "lon": 5.38}, vensters=VENSTERS,
-              spitsfactor=2.0, tijdzone=TZ)
+    kw = dict(
+        nu=nu,
+        marge=10,
+        van=(52.09, 5.12),
+        naar={"lat": 52.15, "lon": 5.38},
+        vensters=VENSTERS,
+        spitsfactor=2.0,
+        tijdzone=TZ,
+    )
     a = rekenen.bouw_afspraak(k, route, **kw)
     assert a["verkeer_geschat"] and (a["minuten_tomtom"], a["spits_extra"], a["minuten"]) == (48, 8, 56)
     # Buiten de spits: gewoon de rustige rijtijd.
     a = rekenen.bouw_afspraak({**k, "start": "2026-12-15T13:00:00+01:00"}, route, **kw)
     assert "verkeer_geschat" not in a and a["minuten"] == 40
+
+
+def test_hele_dag_afspraken():
+    from datetime import time
+
+    nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
+    agenda = {
+        "calendar.x": {
+            "events": [
+                {"summary": "Beurs", "start": "2026-12-16", "end": "2026-12-17", "location": "Jaarbeurs, Utrecht"},
+                {"summary": "Vandaag", "start": "2026-12-14", "end": "2026-12-15", "location": "Arnhem"},
+                {"summary": "Zonder plek", "start": "2026-12-16", "end": "2026-12-17"},
+            ]
+        }
+    }
+    assert rekenen.kandidaten(agenda, nu, []) == []  # standaard overgeslagen
+    (k,) = rekenen.kandidaten(agenda, nu, [], hele_dag=time(9, 0))  # 'Vandaag' 09:00 is al voorbij
+    assert k["titel"] == "Beurs" and k["hele_dag"] is True
+    assert datetime.fromisoformat(k["start"]) == datetime(2026, 12, 16, 9, 0, tzinfo=TZ)
+    assert rekenen.tijd_uit_tekst("09:30:00") == time(9, 30)
+    assert rekenen.tijd_uit_tekst("") is None and rekenen.tijd_uit_tekst("geen") is None
+
+
+def test_vervoer_per_agenda():
+    nu = datetime(2026, 12, 14, 12, 0, tzinfo=TZ)
+
+    def afspraak(titel, uur):
+        return {"summary": titel, "start": f"2026-12-15T{uur:02d}:00:00+01:00", "location": "Arnhem"}
+
+    agenda = {
+        "calendar.club": {
+            "events": [afspraak("Training", 10), afspraak("Uitwedstrijd 🚗", 11), afspraak("Toernooi met de trein", 12)]
+        },
+        "calendar.prive": {"events": [afspraak("Tandarts", 13), afspraak("Lunch 🚲", 14)]},
+    }
+    k = rekenen.kandidaten(
+        agenda,
+        nu,
+        [],
+        fiets_woorden=["fiets", "🚲"],
+        ov_woorden=["trein", "🚆"],
+        agenda_vervoer={"calendar.club": "fiets"},
+        auto_woorden=["auto", "🚗"],
+    )
+    assert {x["titel"]: x["vervoer"] for x in k} == {
+        "Training": "fiets",  # standaard van de agenda
+        "Uitwedstrijd 🚗": "auto",  # autowoord gaat voor
+        "Toernooi met de trein": "ov",  # OV-woord gaat voor
+        "Tandarts": "auto",
+        "Lunch 🚲": "fiets",  # emoji in de titel
+    }

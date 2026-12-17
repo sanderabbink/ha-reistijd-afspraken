@@ -19,6 +19,9 @@ CONF_MARGE_ENTITEIT = "marge_entiteit"
 CONF_SPITSTIJDEN = "spitstijden"
 CONF_WEER = "weer_entiteit"
 CONF_NDW = "ndw"
+CONF_HELE_DAG = "hele_dag_tijd"  # hele-dag-afspraken meenemen, uitgaande van deze tijd (leeg: overslaan)
+CONF_PAUZES = "pauzes"  # na elke 2 uur onderweg een kwartier pauze meetellen
+CONF_TOMTOM = "tomtom"  # TomTom gebruiken (de sleutel blijft bewaard als dit uit staat)
 CONF_FLITSERS = "flitsers"
 CONF_UITSLUITEN = "uitgesloten_titels"
 CONF_DAGEN = "dagen_vooruit"
@@ -33,6 +36,11 @@ STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"
 STANDAARD_UITSLUITEN = "thuis werken, thuiswerken"
 STANDAARD_FIETS = "fiets, 🚲, 🚴"
 STANDAARD_OV = "ov, trein, 🚆, 🚌"
+# Agenda's waarvan de afspraken standaard met de fiets of het OV gaan (een woord in de titel gaat voor).
+CONF_FIETS_AGENDAS = "fiets_agendas"
+CONF_OV_AGENDAS = "ov_agendas"
+# Woorden die in een fiets- of OV-agenda toch de auto kiezen.
+AUTO_WOORDEN = ("auto", "🚗", "🚙")
 STANDAARD_FIETSTYPE = "gewoon"
 FIETSTYPES = ["gewoon", "e-bike", "racefiets"]
 STANDAARD_DAGEN = 31
@@ -52,6 +60,7 @@ RIT_VENSTER_MIN = 30
 RITTEN_BEWAREN = 50
 
 EVENT_RIT_GELOGD = f"{DOMAIN}_rit_gelogd"
+EVENT_VERTREKKEN = f"{DOMAIN}_vertrekken"  # op de vertrektijd, eenmaal per afspraak
 SERVICE_HERBEREKENEN = "herberekenen"
 
 KAART_URL = f"/{DOMAIN}/reistijd-afspraken-card.js"

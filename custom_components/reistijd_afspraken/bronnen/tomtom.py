@@ -74,8 +74,10 @@ class Route:
 
 
 def _weg_van_instructie(instr: dict[str, Any]) -> str:
-    nummers = instr.get("roadNumbers") or []
-    return str(nummers[0] if nummers else instr.get("street") or "").strip()
+    nummers = [str(n).strip() for n in instr.get("roadNumbers") or [] if str(n).strip()]
+    # Een A- of N-nummer gaat voor een Europees nummer (E35), zodat Duitse snelwegen herkend worden.
+    nummer = next((n for n in nummers if n[:1] in "AN"), nummers[0] if nummers else "")
+    return str(nummer or instr.get("street") or "").strip()
 
 
 def lees_route(data: Any) -> Route | None:
@@ -140,6 +142,7 @@ async def bereken_route(
     aankomst: datetime | None = None,
     vertrek: datetime | None = None,
     vervoer: str = "auto",
+    taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
     """Vraag een route op. Met `aankomst` rekent TomTom terug (arriveAt), met `vertrek` vooruit
@@ -154,7 +157,7 @@ async def bereken_route(
         "routeType": "fastest",
         "computeTravelTimeFor": "all",
         "instructionsType": "coded",
-        "language": "nl-NL",
+        "language": taal,
         "extendedRouteRepresentation": "travelTime",
         "routeRepresentation": "polyline",
     }
@@ -178,7 +181,12 @@ async def bereken_route(
     except (TimeoutError, aiohttp.ClientError) as err:
         # Bewust zonder `from err`: de oorspronkelijke fout bevat de URL met sleutel.
         raise TomTomFout(f"TomTom niet bereikbaar ({type(err).__name__})") from None
-    route = lees_route(data)
+    except ValueError:
+        raise TomTomFout("TomTom gaf een onleesbaar antwoord") from None
+    try:
+        route = lees_route(data)
+    except (KeyError, TypeError, ValueError, IndexError):
+        raise TomTomFout("TomTom gaf een onverwacht antwoord") from None
     if route is None:
         raise TomTomFout("TomTom gaf geen route")
     return route

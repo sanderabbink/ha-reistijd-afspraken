@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from .tomtom import Route, grote_wegen
@@ -24,7 +24,7 @@ REGEN_FRACTIE, REGEN_MIN, REGEN_MAX = 0.15, 3, 15
 SNEEUW_FRACTIE, SNEEUW_MIN, SNEEUW_MAX = 0.30, 5, 25
 SNEEUW = {"snowy", "snowy-rainy", "hail"}
 BRON = "TomTom"
-BRONNEN = {"TomTom", "Valhalla", "Transitous"}
+BRONNEN = {"TomTom", "Valhalla", "Transitous", "OSRM"}
 # Zonder TomTom (route zonder verkeer): in de spits zoveel extra als verwachte vertraging.
 SPITS_SCHATTING = 0.2
 
@@ -141,6 +141,14 @@ def is_fiets(tekst: str, woorden: Iterable[str]) -> bool:
     return False
 
 
+def tijd_uit_tekst(tekst: Any) -> time | None:
+    """'09:00' of '09:00:00' → time; leeg of onleesbaar → None."""
+    try:
+        return time.fromisoformat(str(tekst).strip()) if tekst else None
+    except ValueError:
+        return None
+
+
 def kandidaten(
     agenda: Mapping[str, Mapping[str, Any]],
     nu: datetime,
@@ -149,20 +157,36 @@ def kandidaten(
     fiets_woorden: Iterable[str] = (),
     met_uitgesloten: bool = False,
     ov_woorden: Iterable[str] = (),
+    hele_dag: time | None = None,
+    agenda_vervoer: Mapping[str, str] | None = None,
+    auto_woorden: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
     """Afspraken met een tijd en een locatie, in de toekomst, zonder dubbele (titel+start).
-    Met een OV- of fietswoord in de titel of omschrijving gaat de afspraak met het OV of de fiets."""
+    Met een OV- of fietswoord in de titel of omschrijving gaat de afspraak met het OV of de fiets.
+    Een hele-dag-afspraak telt alleen mee met `hele_dag`: dan begint hij op die tijd.
+    `agenda_vervoer` geeft per agenda het standaardvervoer; een woord in de tekst gaat voor
+    (een autowoord kiest dan weer de auto)."""
+    agenda_vervoer = agenda_vervoer or {}
+    auto_woorden = list(auto_woorden)
     weg = {t.strip().lower() for t in uitgesloten if t.strip()}
     fiets_woorden = list(fiets_woorden)
     ov_woorden = list(ov_woorden)
     gezien: set[str] = set()
     lijst: list[dict[str, str]] = []
-    for gegevens in agenda.values():
+    for agenda_id, gegevens in agenda.items():
+        standaard = agenda_vervoer.get(agenda_id, "auto")
         for e in (gegevens or {}).get("events", []) or []:
             loc = str(e.get("location") or "").strip()
             titel = str(e.get("summary") or "Afspraak").strip()
             start = str(e.get("start") or "")
             uitgesloten = titel.lower() in weg
+            is_hele_dag = bool(start) and "T" not in start
+            if is_hele_dag and hele_dag is not None:
+                try:
+                    dag = datetime.fromisoformat(start[:10]).date()
+                except ValueError:
+                    continue
+                start = datetime.combine(dag, hele_dag, tzinfo=nu.tzinfo).isoformat()
             if not loc or "T" not in start or (uitgesloten and not met_uitgesloten):
                 continue
             begin = _als_datetime(start)
@@ -173,10 +197,19 @@ def kandidaten(
                 continue
             gezien.add(sleutel)
             tekst = titel + " " + str(e.get("description") or "")
-            vervoer = "ov" if is_fiets(tekst, ov_woorden) else "fiets" if is_fiets(tekst, fiets_woorden) else "auto"
+            if is_fiets(tekst, ov_woorden):
+                vervoer = "ov"
+            elif is_fiets(tekst, fiets_woorden):
+                vervoer = "fiets"
+            elif standaard != "auto" and is_fiets(tekst, auto_woorden):
+                vervoer = "auto"
+            else:
+                vervoer = standaard
             k: dict[str, Any] = {"titel": titel, "start": start, "locatie": loc, "vervoer": vervoer}
             if uitgesloten:
                 k["uitgesloten"] = True
+            if is_hele_dag:
+                k["hele_dag"] = True
             lijst.append(k)
     lijst.sort(key=lambda x: _als_datetime(x["start"]) or nu)
     return lijst if maximum is None else lijst[:maximum]
@@ -225,6 +258,15 @@ def vanaf_huidige_plek(start: datetime, nu: datetime) -> bool:
     return start - nu < timedelta(hours=HUIDIGE_PLEK_UREN)
 
 
+PAUZE_ELKE_MIN = 120  # na elke 2 uur onderweg …
+PAUZE_MIN = 15  # … een kwartier pauze
+
+
+def pauze_extra(rijtijd: int) -> int:
+    """Pauzes onderweg: een kwartier na elke volle 2 uur, niet als je daarna al aankomt."""
+    return max(0, (rijtijd - 1) // PAUZE_ELKE_MIN) * PAUZE_MIN if rijtijd > 0 else 0
+
+
 def bouw_afspraak(
     kandidaat: Mapping[str, str],
     route: Route,
@@ -239,6 +281,7 @@ def bouw_afspraak(
     verwachting: Iterable[Mapping[str, Any]] | None = None,
     tijdzone: Any = None,
     vanaf_huis: bool | None = None,
+    pauzes: bool = True,
 ) -> dict[str, Any]:
     """Eén afspraak in precies het formaat van het attribuut `afspraken` van nu."""
     start = _als_datetime(kandidaat["start"])
@@ -279,7 +322,9 @@ def bouw_afspraak(
         minuten,
         route.rustig,
     )
-    totaal = minuten + extra + regen
+    # Lange ritten met de auto of fiets: pauzes meerekenen (OV: de reis zelf bepaalt de tijd).
+    pauze = pauze_extra(minuten + extra + regen) if vervoer != "ov" and pauzes else 0
+    totaal = minuten + extra + regen + pauze
     return {
         "titel": kandidaat["titel"],
         "start": kandidaat["start"],
@@ -302,13 +347,37 @@ def bouw_afspraak(
         "van": {"lat": round(van[0], 5), "lon": round(van[1], 5)},
         "naar": {"lat": round(float(naar["lat"]), 5), "lon": round(float(naar["lon"]), 5)},
         "adres": naar.get("naam", ""),
+        # Alleen ongeveer gevonden (bijv. alleen de postcode of de plaats): dan zegt de kaart dat.
+        **({"adres_grof": True} if naar.get("grof") else {}),
         "straten": list(route.wegen),
         "aankomst": aankomst.isoformat(),
         "vertrek": (aankomst - timedelta(minutes=totaal)).isoformat(),
         "vervoer": vervoer,
         **({"delen": route.delen} if vervoer == "ov" else {}),
         **({"verkeer_geschat": True} if geschat else {}),
+        **({"pauze_extra": pauze} if pauze else {}),
     }
+
+
+def nu_vertrekken(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> list[dict[str, Any]]:
+    """Afspraken waarvoor je nu weg moet (vertrektijd voorbij, nog niet begonnen), vroegste vertrek eerst."""
+    uit = []
+    for a in afspraken:
+        start, vertrek = _als_datetime(a.get("start")), _als_datetime(a.get("vertrek"))
+        if start is not None and vertrek is not None and vertrek <= nu < start:
+            uit.append((vertrek, dict(a)))
+    return [a for _, a in sorted(uit, key=lambda x: x[0])]
+
+
+def volgend_omslagpunt(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> datetime | None:
+    """Eerstvolgende vertrek- of begintijd na nu: dan kan 'nu vertrekken' veranderen."""
+    tijden = [
+        t
+        for a in afspraken
+        for t in (_als_datetime(a.get("vertrek")), _als_datetime(a.get("start")))
+        if t is not None and t > nu
+    ]
+    return min(tijden, default=None)
 
 
 def volgende(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> dict[str, Any] | None:

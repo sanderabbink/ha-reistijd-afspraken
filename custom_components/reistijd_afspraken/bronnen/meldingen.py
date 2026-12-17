@@ -228,13 +228,18 @@ _GEEN_TRAFFIC_GEMELD = False
 
 
 async def haal_tomtom(
-    sessie: aiohttp.ClientSession, sleutel: str, vak: tuple[float, float, float, float], timeout: float = 15
+    sessie: aiohttp.ClientSession,
+    sleutel: str,
+    vak: tuple[float, float, float, float],
+    timeout: float = 15,
+    *,
+    taal: str = "nl-NL",
 ) -> list[dict[str, Any]]:
     params = {
         "key": sleutel,
         "bbox": ",".join(f"{x:.5f}" for x in vak),
         "fields": TOMTOM_VELDEN,
-        "language": "nl-NL",
+        "language": taal,
         "timeValidityFilter": "present,future",
     }
     try:

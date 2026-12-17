@@ -24,18 +24,23 @@ from .const import (
     CONF_API_KEY,
     CONF_DAGEN,
     CONF_FIETS,
+    CONF_FIETS_AGENDAS,
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
+    CONF_HELE_DAG,
     CONF_INTERVAL,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
     CONF_OV,
+    CONF_OV_AGENDAS,
+    CONF_PAUZES,
     CONF_PERSOON,
     CONF_RITTEN_IMPORT,
     CONF_SPITSTIJDEN,
     CONF_THUIS,
+    CONF_TOMTOM,
     CONF_UITSLUITEN,
     CONF_WEER,
     CONF_WERK_AGENDAS,
@@ -94,15 +99,20 @@ EXTRA = "extra"
 BLOKKEN = {
     WERK: (CONF_WERK_AGENDAS, CONF_GEEN_WERK),
     EXTRA: (
+        CONF_TOMTOM,
+        CONF_PAUZES,
         CONF_MARGE_ENTITEIT,
         CONF_SPITSTIJDEN,
         CONF_WEER,
         CONF_NDW,
         CONF_FLITSERS,
         CONF_UITSLUITEN,
+        CONF_HELE_DAG,
         CONF_FIETS,
         CONF_FIETSTYPE,
+        CONF_FIETS_AGENDAS,
         CONF_OV,
+        CONF_OV_AGENDAS,
         CONF_DAGEN,
         CONF_INTERVAL,
         CONF_RITTEN_IMPORT,
@@ -148,6 +158,8 @@ def _instellingen_schema(
         ),
     }
     extra: dict[Any, Any] = {
+        vol.Required(CONF_TOMTOM, default=huidig.get(CONF_TOMTOM, True)): selector.BooleanSelector(),
+        vol.Required(CONF_PAUZES, default=huidig.get(CONF_PAUZES, True)): selector.BooleanSelector(),
         vol.Optional(CONF_WEER, description=voorstel(CONF_WEER)): _entiteit("weather"),
         vol.Required(
             CONF_SPITSTIJDEN, default=huidig.get(CONF_SPITSTIJDEN, STANDAARD_SPITSTIJDEN)
@@ -160,13 +172,16 @@ def _instellingen_schema(
         vol.Required(
             CONF_UITSLUITEN, default=huidig.get(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)
         ): selector.TextSelector(),
+        vol.Optional(CONF_HELE_DAG, description=voorstel(CONF_HELE_DAG)): selector.TimeSelector(),
         vol.Required(CONF_FIETS, default=huidig.get(CONF_FIETS, STANDAARD_FIETS)): selector.TextSelector(),
         vol.Required(CONF_FIETSTYPE, default=huidig.get(CONF_FIETSTYPE, STANDAARD_FIETSTYPE)): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=FIETSTYPES, translation_key=CONF_FIETSTYPE, mode=selector.SelectSelectorMode.DROPDOWN
             )
         ),
+        vol.Optional(CONF_FIETS_AGENDAS, description=voorstel(CONF_FIETS_AGENDAS)): _entiteit("calendar", True),
         vol.Required(CONF_OV, default=huidig.get(CONF_OV, STANDAARD_OV)): selector.TextSelector(),
+        vol.Optional(CONF_OV_AGENDAS, description=voorstel(CONF_OV_AGENDAS)): _entiteit("calendar", True),
         vol.Required(CONF_DAGEN, default=huidig.get(CONF_DAGEN, STANDAARD_DAGEN)): _getal(1, 62, "d"),
         vol.Required(CONF_INTERVAL, default=huidig.get(CONF_INTERVAL, STANDAARD_INTERVAL)): _getal(5, 60, "min"),
     }
@@ -294,6 +309,15 @@ class ReistijdOptionsFlow(OptionsFlow):
         if user_input is not None:
             user_input = _plat(user_input)
             fouten = _controleer(user_input)
+            nieuw = user_input.get(CONF_PERSOON)
+            if not fouten and nieuw and nieuw != self.config_entry.unique_id:
+                if any(
+                    e.unique_id == nieuw and e.entry_id != self.config_entry.entry_id
+                    for e in self.hass.config_entries.async_entries(DOMAIN)
+                ):
+                    fouten[CONF_PERSOON] = "persoon_bestaat"
+                else:
+                    self.hass.config_entries.async_update_entry(self.config_entry, unique_id=nieuw)
             if not fouten:
                 # Velden die je leegmaakt, verdwijnen echt (geen oude waarde houden).
                 bewaar = {k: v for k, v in self.config_entry.options.items() if k == CONF_RITTEN_IMPORT}

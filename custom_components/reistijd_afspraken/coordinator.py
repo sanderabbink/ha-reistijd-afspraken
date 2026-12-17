@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import logging
 import shutil
@@ -22,25 +23,48 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .bronnen import drukte, fietsweer, meldingen, ndw, osm, pdok, rekenen, tomtom, transitous, valhalla
+from .bronnen import (
+    autobahn,
+    drukte,
+    fietsweer,
+    frankrijk,
+    meldingen,
+    ndw,
+    osm,
+    osrm,
+    pdok,
+    rekenen,
+    tomtom,
+    transitous,
+    valhalla,
+    vlaanderen,
+)
+from .bronnen.adres import taalcode
+from .bronnen.adres import zoek_adres as adres_zoeken
 from .bronnen.geo import afstand_km
 from .const import (
     AUTO,
+    AUTO_WOORDEN,
     CONF_AGENDAS,
     CONF_API_KEY,
     CONF_DAGEN,
     CONF_FIETS,
+    CONF_FIETS_AGENDAS,
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
+    CONF_HELE_DAG,
     CONF_INTERVAL,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
     CONF_OV,
+    CONF_OV_AGENDAS,
+    CONF_PAUZES,
     CONF_PERSOON,
     CONF_SPITSTIJDEN,
     CONF_THUIS,
+    CONF_TOMTOM,
     CONF_UITSLUITEN,
     CONF_WEER,
     CONF_WERK_AGENDAS,
@@ -65,12 +89,22 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
+AUTOBAHN_MAX_LEEFTIJD = 300  # s
+FRANKRIJK_MAX_LEEFTIJD = 900  # s; de feed zelf is hooguit een uur oud
+GEO_VERSIE = 5  # 2: buitenland (beta.1); 3: gestructureerd (beta.2); 4: naam (beta.9); 5: plaats (beta.14)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
 TOMTOM_MELDINGEN_MAX_LEEFTIJD = 600  # s per afspraak
 ALT_AUTO_MAX_LEEFTIJD = 600  # s; een autoroute op aanvraag hangt af van het verkeer
 ALT_FIETS_MAX_LEEFTIJD = 7 * 86400  # s; een fietsroute verandert zelden
 VALHALLA_MAX_LEEFTIJD = 6 * 3600  # s; een route zonder verkeer per van-naar bewaren (eerlijk gebruik)
+
+
+def _begrens(cache: dict[str, tuple[float, Any]], maximum: int = 100) -> None:
+    """Houd een tijd-cache klein: bij te veel de oudste helft weg."""
+    if len(cache) >= maximum:
+        for k, _ in sorted(cache.items(), key=lambda x: x[1][0])[: maximum // 2]:
+            cache.pop(k, None)
 
 
 def sleutel(titel: str, start: str) -> str:
@@ -94,6 +128,11 @@ class OpenData:
         self._reistijden: dict[str, float] = {}
         self._reistijden_tijd = 0.0
         self._entries: dict[str, ReistijdCoordinator] = {}
+        self._autobahn: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._vlaanderen: tuple[float, list[dict[str, Any]]] = (-1e9, [])
+        self._vlaanderen_slot = asyncio.Lock()
+        self._frankrijk: tuple[float, list[dict[str, Any]]] = (-1e9, [])
+        self._frankrijk_slot = asyncio.Lock()
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -104,6 +143,52 @@ class OpenData:
         if data := await self._store_flits.async_load():
             self.flitsers = data.get("flitsers", [])
             self.flitsers_datum = data.get("datum")
+
+    async def autobahn_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Meldingen van de Duitse snelwegen op de route (per weg hooguit eens per 5 minuten)."""
+        wegen = autobahn.snelwegen_in_duitsland(route.wegnummers, route.punten)
+        if not wegen:
+            return []
+        _LOGGER.debug("Autobahn: snelwegen op de route: %s", ", ".join(wegen))
+        sessie = async_get_clientsession(self.hass)
+        nu = time.monotonic()
+        oud = [w for w in wegen if nu - self._autobahn.get(w, (-1e9, []))[0] > AUTOBAHN_MAX_LEEFTIJD]
+        if oud:
+            for w, lijst in zip(oud, await asyncio.gather(*(autobahn.haal_weg(sessie, w) for w in oud)), strict=True):
+                self._autobahn[w] = (nu, lijst)
+        uit = [m for w in wegen for m in self._autobahn[w][1]]
+        _LOGGER.debug("Autobahn: %d meldingen opgehaald voor %s", len(uit), ", ".join(wegen))
+        return uit
+
+    async def vlaamse_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Meldingen van het Verkeerscentrum Vlaanderen, als de route door Vlaanderen gaat (hooguit eens per 5 min)."""
+        if not vlaanderen.route_door_vlaanderen(route.punten):
+            return []
+        # Eén ophaalronde tegelijk: twee kaarten tegelijk open halen de feed (± 1 MB) maar één keer.
+        async with self._vlaanderen_slot:
+            if time.monotonic() - self._vlaanderen[0] > AUTOBAHN_MAX_LEEFTIJD:
+                ruw = await vlaanderen.haal(async_get_clientsession(self.hass))
+                if ruw is not None:
+                    lijst = await self.hass.async_add_executor_job(vlaanderen.lees, ruw)
+                    self._vlaanderen = (time.monotonic(), lijst)
+                    _LOGGER.debug("Verkeerscentrum: %d meldingen opgehaald", len(lijst))
+        return self._vlaanderen[1]
+
+    async def franse_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Meldingen van Bison Futé (Franse rijkswegen), als de route door Frankrijk gaat.
+
+        De feed wordt maar eens per uur bijgewerkt: hooguit eens per kwartier ophalen is genoeg.
+        """
+        if not frankrijk.route_door_frankrijk(route.punten):
+            return []
+        async with self._frankrijk_slot:
+            if time.monotonic() - self._frankrijk[0] > FRANKRIJK_MAX_LEEFTIJD:
+                ruw = await frankrijk.haal(async_get_clientsession(self.hass))
+                if ruw is not None:
+                    lijst = await self.hass.async_add_executor_job(frankrijk.lees, ruw)
+                    self._frankrijk = (time.monotonic(), lijst)
+                    _LOGGER.debug("Bison Futé: %d meldingen opgehaald", len(lijst))
+        return self._frankrijk[1]
 
     @property
     def ndw_nodig(self) -> bool:
@@ -294,6 +379,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._handmatig: set[str] = set()
         self._reden = ""
         self._handtekening: set[tuple[str, str, str, str]] | None = None
+        self._gelezen: set[tuple[str, str, str, str]] | None = None
+        self._rondeslot = asyncio.Lock()
 
     # ---------- opslag ----------
 
@@ -386,7 +473,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         aankomst: datetime | None = None,
     ) -> tomtom.Route:
         """Route per vervoer: auto via TomTom (met verkeer) of, zonder sleutel, via Valhalla (zonder
-        verkeer); fiets via Valhalla op OpenStreetMap (terugval: TomTom), OV via Transitous.
+        verkeer); fiets via Valhalla op OpenStreetMap (te ver: OSRM; terugval: TomTom), OV via Transitous.
         Fouten komen als TomTomFout terug."""
         sessie = async_get_clientsession(self.hass)
         sleutel_tt = self.tomtom_sleutel()
@@ -401,24 +488,42 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             tijd, route = self._valhalla.get(k, (0.0, None))
             if route is not None and time.monotonic() - tijd < VALHALLA_MAX_LEEFTIJD:
                 return route
+            route = None
             try:
                 if vervoer == FIETS:
-                    route = await valhalla.bereken_fietsroute(sessie, van, naar, fietstype=fietstype)
+                    route = await valhalla.bereken_fietsroute(sessie, van, naar, fietstype=fietstype, taal=self.taal())
                 else:
-                    route = await valhalla.bereken_autoroute(sessie, van, naar)
+                    route = await valhalla.bereken_autoroute(sessie, van, naar, taal=self.taal())
             except valhalla.ValhallaFout as err:
-                if not sleutel_tt:
-                    raise tomtom.TomTomFout(str(err)) from None
-                _LOGGER.debug("Valhalla: %s; fietsroute via TomTom", err)
-            else:
+                fout = str(err)
+                if vervoer == FIETS and err.te_ver:
+                    # Langer dan Valhalla rekent (150 km): OSRM, ook over fietspaden, zonder sleutel.
+                    try:
+                        route = await osrm.bereken_fietsroute(sessie, van, naar, fietstype=fietstype)
+                    except osrm.OsrmFout as err_osrm:
+                        fout = f"{err}; {err_osrm}"
+                if route is None:
+                    if not sleutel_tt:
+                        raise tomtom.TomTomFout(fout) from None
+                    _LOGGER.debug("Valhalla: %s; route via TomTom", fout)
+            if route is not None:
                 if len(self._valhalla) > 200:
                     self._valhalla.clear()
                 self._valhalla[k] = (time.monotonic(), route)
                 return route
-        return await tomtom.bereken_route(sessie, sleutel_tt, van, naar, aankomst=aankomst, vervoer=vervoer)
+        return await tomtom.bereken_route(
+            sessie, sleutel_tt, van, naar, aankomst=aankomst, vervoer=vervoer, taal=self.taal()
+        )
+
+    def taal(self) -> str:
+        """Taal voor TomTom, Valhalla en Nominatim, uit de instellingen van Home Assistant."""
+        return taalcode(self.hass.config.language)
 
     def tomtom_sleutel(self) -> str | None:
-        """De TomTom-sleutel, of None: dan route via Valhalla en verkeer alleen van NDW."""
+        """De TomTom-sleutel, of None (geen sleutel, of TomTom uitgezet): dan route via Valhalla en
+        verkeer alleen van NDW en Autobahn."""
+        if not self._opt(CONF_TOMTOM, True):
+            return None
         return (self.entry.data.get(CONF_API_KEY) or "").strip() or None
 
     async def _lees_kandidaten(self, kalenders: list[str], nu: datetime) -> list[dict[str, Any]]:
@@ -437,6 +542,12 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             str(self._opt(CONF_FIETS, STANDAARD_FIETS)).split(","),
             met_uitgesloten=True,
             ov_woorden=str(self._opt(CONF_OV, STANDAARD_OV)).split(","),
+            hele_dag=rekenen.tijd_uit_tekst(self._opt(CONF_HELE_DAG, "")),
+            agenda_vervoer={
+                **{a: FIETS for a in self._opt(CONF_FIETS_AGENDAS, []) or []},
+                **{a: OV for a in self._opt(CONF_OV_AGENDAS, []) or []},
+            },
+            auto_woorden=AUTO_WOORDEN,
         )
 
     async def async_kijk_agenda(self, _nu: datetime | None = None) -> None:
@@ -465,11 +576,23 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zonder.append(
                     {x: k[x] for x in ("titel", "start", "locatie", "vervoer")}
                     | {"reden": "uitgesloten" if k.get("uitgesloten") else "nieuw"}
+                    | ({"hele_dag": True} if k.get("hele_dag") else {})
                 )
         zonder.sort(key=lambda z: z["start"])
         self.async_set_updated_data({**self.data, "afspraken": afspraken, "zonder_route": zonder[:MAX_ZONDER_ROUTE]})
 
     async def _async_update_data(self) -> dict[str, Any]:
+        # Eén ronde tegelijk: de geplande ronde, 'herberekenen' en 'Route berekenen' kunnen samenvallen.
+        async with self._rondeslot:
+            uit = await self._ronde()
+        # Kwam er tijdens de ronde een afspraak bij (of verdween er een), dan heeft de minuutcontrole
+        # die al gezien, maar deze uitkomst nog niet: zet de handtekening op wat deze ronde las,
+        # zodat de volgende controle het verschil weer ziet.
+        if self._gelezen is not None:
+            self._handtekening, self._gelezen = self._gelezen, None
+        return uit
+
+    async def _ronde(self) -> dict[str, Any]:
         forceer, self._forceer = self._forceer, False
         nu = dt_util.now()
         vorige = (self.data or {}).get("afspraken", self._vorige)
@@ -493,7 +616,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except HomeAssistantError as err:
             _LOGGER.warning("Agenda's lezen mislukt: %s", err)
             return {"afspraken": vorige, "zonder_route": zonder_vorig, "bijgewerkt": nu.isoformat()}
-        self._handtekening = {_agendasleutel(k) for k in kandidaten}
+        self._handtekening = self._gelezen = {_agendasleutel(k) for k in kandidaten}
         verwachting = await self._weer()
         marge = self.marge()
         vensters = self.vensters()
@@ -507,7 +630,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._handmatig &= {sleutel(k["titel"], k["start"]) for k in kandidaten}
 
         def zonder_route(k: dict[str, Any], reden: str) -> None:
-            zonder.append({x: k[x] for x in ("titel", "start", "locatie")} | {"vervoer": k["vervoer"], "reden": reden})
+            zonder.append(
+                {x: k[x] for x in ("titel", "start", "locatie")}
+                | {"vervoer": k["vervoer"], "reden": reden}
+                | ({"hele_dag": True} if k.get("hele_dag") else {})
+            )
 
         for k in kandidaten:
             hand = sleutel(k["titel"], k["start"]) in self._handmatig
@@ -518,12 +645,24 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zonder_route(k, "later")
                 continue
             vorig = rekenen.zoek_vorige(vorige, k)
-            if not forceer and rekenen.mag_hergebruiken(vorig, nu):
+            # TomTom aan- of uitgezet: een autoroute van de andere bron niet hergebruiken.
+            andere_bron = (
+                vorig is not None
+                and vorig.get("vervoer", "auto") == "auto"
+                and (vorig.get("bron") == "TomTom") != bool(sleutel_tt)
+            )
+            # Pauzes aan- of uitgezet: een lange rit opnieuw rekenen.
+            pauzes_anders = vorig is not None and bool(vorig.get("pauze_extra")) != bool(
+                self._opt(CONF_PAUZES, True) and vorig.get("vervoer") != "ov" and vorig.get("minuten", 0) > 120
+            )
+            if not forceer and not andere_bron and not pauzes_anders and rekenen.mag_hergebruiken(vorig, nu):
                 resultaten.append(vorig)  # type: ignore[arg-type]
                 continue
             nieuw = await self._bereken(
                 sessie, sleutel_tt, k, nu, thuis, herkomst, marge, vensters, factor, verwachting, handmatig=hand
             )
+            if nieuw is not None and k.get("hele_dag"):
+                nieuw["hele_dag"] = True  # starttijd aangenomen; de kaart zegt dat
             if nieuw is not None:
                 resultaten.append(nieuw)
             elif vorig is not None:
@@ -589,21 +728,28 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             nu,
         )
         uit = dict(afspraak)
-        if wind and (w := fietsweer.wind_langs_route(
-            route.punten, *wind, str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE))
-        )):
+        if wind and (
+            w := fietsweer.wind_langs_route(route.punten, *wind, str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE)))
+        ):
             w["extra"] = round(route.minuten * (w["factor"] - 1))
             uit["wind"] = w
             if w["extra"] > 0:  # tegenwind: eerder weg; wind mee laten we als speling
                 uit["wind_extra"] = w["extra"]
-                uit["minuten"] = afspraak["minuten"] + w["extra"]
-                uit["vertrek"] = (vertrek - timedelta(minutes=w["extra"])).isoformat()
+                # Met de tegenwind erbij kan de rit over een grens van 2 uur gaan: pauzes opnieuw.
+                oud = int(afspraak.get("pauze_extra", 0))
+                nieuw = (
+                    rekenen.pauze_extra(afspraak["minuten"] - oud + w["extra"]) if self._opt(CONF_PAUZES, True) else 0
+                )
+                uit.pop("pauze_extra", None)
+                if nieuw:
+                    uit["pauze_extra"] = nieuw
+                bij = w["extra"] + nieuw - oud
+                uit["minuten"] = afspraak["minuten"] + bij
+                uit["vertrek"] = (vertrek - timedelta(minutes=bij)).isoformat()
         radar: list[tuple[datetime, float]] = []
         if vertrek - nu < timedelta(hours=2):
             radar = await self._buienradar((afspraak["van"]["lat"], afspraak["van"]["lon"]), nu)
-        if regen := fietsweer.regen_tijdens(
-            datetime.fromisoformat(uit["vertrek"]), aankomst, radar, verwachting
-        ):
+        if regen := fietsweer.regen_tijdens(datetime.fromisoformat(uit["vertrek"]), aankomst, radar, verwachting):
             uit["regen"] = regen
         return uit
 
@@ -619,23 +765,39 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Buienradar niet bereikbaar: %s", err)
             lijst = []
+        _begrens(self._radar)
         self._radar[k] = (time.monotonic(), lijst)
         return lijst
 
     async def _geocode(self, sessie: Any, adres: str) -> dict[str, Any] | None:
         schoon = pdok.schoon_adres(adres)
-        if (hit := self._geo.get(schoon)) is not None:
+        # Zonder versie: opgezocht vóór 0.9, toen buitenlandse adressen een verkeerde
+        # Nederlandse treffer kregen. Die zoeken we opnieuw op.
+        if (hit := self._geo.get(schoon)) is not None and hit.get("v") == GEO_VERSIE:
             if hit.get("lat") is not None:
                 return hit
-            # Niet gevonden: na een dag opnieuw proberen (misschien is de afspraak aangepast).
-            if hit.get("t", "") >= (dt_util.now() - timedelta(days=1)).isoformat():
+            # Niet gevonden: na een dag opnieuw proberen (misschien is de afspraak aangepast), of
+            # meteen als TomTom (Search) sindsdien aan- of uitgezet is.
+            zelfde_tt = hit.get("tt", False) == bool(self.tomtom_sleutel())
+            if zelfde_tt and hit.get("t", "") >= (dt_util.now() - timedelta(days=1)).isoformat():
                 return None
         try:
-            punt = await pdok.zoek_adres(sessie, schoon)
+            punt = await adres_zoeken(
+                sessie,
+                schoon,
+                tomtom_sleutel=self.tomtom_sleutel(),
+                taal=self.taal(),
+                thuisland=self.hass.config.country,
+            )
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("PDOK kon %r niet opzoeken: %s", schoon, err)
+            _LOGGER.debug("Adres %r niet op te zoeken: %s", schoon, err)
             return None  # niet onthouden: volgende keer opnieuw proberen
-        self._geo[schoon] = {**(punt or {"lat": None}), "t": dt_util.now().isoformat()}
+        self._geo[schoon] = {
+            **(punt or {"lat": None}),
+            "t": dt_util.now().isoformat(),
+            "v": GEO_VERSIE,
+            "tt": bool(self.tomtom_sleutel()),
+        }
         return punt
 
     async def _bereken(
@@ -698,6 +860,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             verwachting=verwachting,
             tijdzone=dt_util.get_default_time_zone(),
             vanaf_huis=afstand_km(van, thuis) <= rekenen.DICHT_BIJ_HUIS_KM,
+            pauzes=bool(self._opt(CONF_PAUZES, True)),
         )
         if vervoer == FIETS:
             afspraak = await self._fietsweer(afspraak, route, verwachting)
@@ -750,6 +913,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 (van["lat"], van["lon"]),
                 (naar["lat"], naar["lon"]),
                 vertrek=nacht,
+                taal=self.taal(),
             )
         except tomtom.TomTomFout as err:
             _LOGGER.debug("Geen nachtroute: %s", err)
@@ -766,7 +930,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vak = meldingen.vak_rond(punten)
         lijst = []
         if vak is not None and (sleutel_tt := self.tomtom_sleutel()):
-            lijst = await meldingen.haal_tomtom(async_get_clientsession(self.hass), sleutel_tt, vak)
+            lijst = await meldingen.haal_tomtom(async_get_clientsession(self.hass), sleutel_tt, vak, taal=self.taal())
+        _begrens(self._tt_meldingen)
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 
@@ -792,11 +957,25 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             velden = ("tekst", "niveau", "icoon", "werk", "begin", "eind", "van", "tot", "bron", "lijn", "nu")
             return {"drukte": leeg, "meldingen": [{v: m.get(v) for v in velden} for m in op[:20]]}
         route = self._route_uit(details)
-        nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
+        try:
+            nacht = await self._nachtcurve(afspraak, route) if details.get("voortgang") else None
+        except Exception:
+            _LOGGER.warning("Nachtroute voor de drukte mislukt", exc_info=True)
+            nacht = None
         samen = await self.hass.async_add_executor_job(drukte.samenvatting, route, nacht)
 
         alle = list(self.opendata.meldingen) if self._opt(CONF_NDW, True) else []
-        alle += await self._tomtom_meldingen(k, route.punten)
+        # Elke bron apart: valt er één uit, dan staan de andere er nog wel.
+        for bron, haal in (
+            ("TomTom", lambda: self._tomtom_meldingen(k, route.punten)),
+            ("Autobahn", lambda: self.opendata.autobahn_meldingen(route)),
+            ("Verkeerscentrum", lambda: self.opendata.vlaamse_meldingen(route)),
+            ("Bison Futé", lambda: self.opendata.franse_meldingen(route)),
+        ):
+            try:
+                alle += await haal()
+            except Exception:
+                _LOGGER.warning("%s-meldingen voor de kaart mislukt", bron, exc_info=True)
         vertrek = datetime.fromisoformat(afspraak["vertrek"]).timestamp()
         aankomst = datetime.fromisoformat(afspraak.get("aankomst") or afspraak["start"]).timestamp()
         op = await self.hass.async_add_executor_job(
@@ -845,6 +1024,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 vervoer,
                 aankomst=None if live and not fiets else start - timedelta(minutes=marge),
             )
+            _begrens(self._alt)
             self._alt[k] = (time.monotonic(), route)
         alt = rekenen.bouw_afspraak(
             {**{x: afspraak[x] for x in ("titel", "start", "locatie")}, "vervoer": vervoer},
@@ -857,6 +1037,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             spitsfactor=self.ritten.spitsfactor if hasattr(self, "ritten") else None,
             tijdzone=dt_util.get_default_time_zone(),
             vanaf_huis=afspraak.get("vanaf_huis"),
+            pauzes=bool(self._opt(CONF_PAUZES, True)),
         )
         if vervoer == FIETS:
             alt = await self._fietsweer(alt, route, await self._weer())

@@ -26,5 +26,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uvx ruff check .
+      - run: uvx ruff format --check .
       - run: uv run --with pytest --with pytest-asyncio --with aiohttp pytest -q tests
       - run: uv run --python 3.14 --with pytest-homeassistant-custom-component pytest -q tests_ha -p no:cacheprovider

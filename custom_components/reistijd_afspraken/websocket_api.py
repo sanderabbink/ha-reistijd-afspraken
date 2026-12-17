@@ -127,5 +127,7 @@ async def ws_live(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         except tomtom.TomTomFout as err:
             connection.send_error(msg["id"], "tomtom", str(err))
             return
+        if len(_live_cache) > 100:
+            _live_cache.clear()
         _live_cache[k] = (time.monotonic(), uitkomst)
     connection.send_result(msg["id"], uitkomst)

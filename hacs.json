@@ -2,5 +2,5 @@
   "name": "Reistijd naar afspraken",
   "homeassistant": "2026.11.0",
   "render_readme": true,
-  "country": ["NL"]
+  "country": ["NL", "BE"]
 }

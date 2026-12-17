@@ -12,6 +12,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -20,7 +21,7 @@ from .coordinator import OpenData, ReistijdCoordinator
 from .ritten_volger import RittenVolger
 from .websocket_api import registreer_websocket
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type ReistijdConfigEntry = ConfigEntry[ReistijdCoordinator]
@@ -78,6 +79,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> 
 
 async def _opties_gewijzigd(hass: HomeAssistant, entry: ReistijdConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Integratie verwijderd: ook de bewaarde routes, adressen en ritten weg."""
+    for naam in (f"{DOMAIN}.{entry.entry_id}", f"{DOMAIN}.{entry.entry_id}.ritten"):
+        await Store(hass, 1, naam).async_remove()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> bool:

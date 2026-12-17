@@ -44,31 +44,41 @@
             "description": "Rush hour, rain, NDW, speed cameras and how often to recalculate.",
             "data": {
               "weer_entiteit": "Weather (rain and wind)",
+              "tomtom": "Use TomTom",
+              "pauzes": "Include breaks",
               "spitstijden": "Rush hours",
               "marge_entiteit": "Margin from entity",
               "ndw": "Use NDW travel times",
               "flitsers": "Show speed cameras",
               "uitgesloten_titels": "Skip titles",
+              "hele_dag_tijd": "Include all-day events from",
               "dagen_vooruit": "Days ahead",
               "interval_minuten": "Update every",
               "ritten_importeren_van": "Import rides from",
               "fiets_woorden": "Bicycle for these words",
               "fiets_type": "Bicycle type",
-              "ov_woorden": "Public transport for these words"
+              "fiets_agendas": "Calendars by bicycle by default",
+              "ov_woorden": "Public transport for these words",
+              "ov_agendas": "Calendars by public transport by default"
             },
             "data_description": {
               "weer_entiteit": "A weather entity with an hourly forecast. Car: 15 % extra for rain (3–15 min), 30 % for snow or hail (5–25 min). Bicycle: wind along the route (headwind makes the trip longer) and rain around the trip. Leave empty = no rain margin and no wind.",
+              "tomtom": "Off: calculate without TomTom, as if there were no key (route via OpenStreetMap, traffic only from NDW and Autobahn). The key is kept; switch this back on to use TomTom again. Without a key this makes no difference.",
+              "pauzes": "Add a 15-minute break for every full 2 hours on the road (car and bike), so you leave earlier. Off: only the driving or cycling time itself.",
               "spitstijden": "On weekdays, for example 07:00-09:00, 16:00-18:30. Leaving then adds the expected delay × (rush factor − 1), at most 30 min.",
               "marge_entiteit": "Takes the margin from an input_number and overrides the margin above (handy for a dashboard slider).",
               "ndw": "In the 90 min before arrival, compare NDW's measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min). Also roadworks, incidents and bridge openings from NDW on the map.",
               "flitsers": "Fixed speed cameras and section controls from OpenStreetMap along the route, for the map.",
               "uitgesloten_titels": "Comma-separated, for example: working from home.",
+              "hele_dag_tijd": "Empty: all-day events (without a time) are skipped. Enter a time, for example 09:00, to include them as if they start then.",
               "dagen_vooruit": "How far ahead to look in the calendars (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
               "interval_minuten": "How often the integration checks. Nearby appointments are then requested from TomTom again.",
               "ritten_importeren_van": "Only when switching from your own setup: import the rides once from the 'ritten' attribute of an existing sensor.",
               "fiets_woorden": "If one of these words (comma-separated) is in an appointment's title or description, it is calculated by bicycle. Whole words only: \"fiets\" counts, \"fietsenmaker\" does not.",
               "fiets_type": "For cycling time: regular bike ~16 km/h, e-bike ~23 km/h, road bike ~25 km/h. The route comes from Valhalla (OpenStreetMap).",
-              "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words."
+              "fiets_agendas": "Events from these calendars go by bicycle, even without a bicycle word. A transit word or 'auto'/🚗 in the title takes precedence.",
+              "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words.",
+              "ov_agendas": "Events from these calendars go by public transport, even without a transit word. A bicycle word or 'auto'/🚗 in the title takes precedence."
             }
           }
         }
@@ -141,29 +151,39 @@
             "description": "Rush hour, rain, NDW, speed cameras and how often to recalculate.",
             "data": {
               "weer_entiteit": "Weather (rain and wind)",
+              "tomtom": "Use TomTom",
+              "pauzes": "Include breaks",
               "spitstijden": "Rush hours",
               "marge_entiteit": "Margin from entity",
               "ndw": "Use NDW travel times",
               "flitsers": "Show speed cameras",
               "uitgesloten_titels": "Skip titles",
+              "hele_dag_tijd": "Include all-day events from",
               "dagen_vooruit": "Days ahead",
               "interval_minuten": "Update every",
               "fiets_woorden": "Bicycle for these words",
               "fiets_type": "Bicycle type",
-              "ov_woorden": "Public transport for these words"
+              "fiets_agendas": "Calendars by bicycle by default",
+              "ov_woorden": "Public transport for these words",
+              "ov_agendas": "Calendars by public transport by default"
             },
             "data_description": {
               "weer_entiteit": "A weather entity with an hourly forecast. Car: 15 % extra for rain (3–15 min), 30 % for snow or hail (5–25 min). Bicycle: wind along the route (headwind makes the trip longer) and rain around the trip. Leave empty = no rain margin and no wind.",
+              "tomtom": "Off: calculate without TomTom, as if there were no key (route via OpenStreetMap, traffic only from NDW and Autobahn). The key is kept; switch this back on to use TomTom again. Without a key this makes no difference.",
+              "pauzes": "Add a 15-minute break for every full 2 hours on the road (car and bike), so you leave earlier. Off: only the driving or cycling time itself.",
               "spitstijden": "On weekdays, for example 07:00-09:00, 16:00-18:30. Leaving then adds the expected delay × (rush factor − 1), at most 30 min.",
               "marge_entiteit": "Takes the margin from an input_number and overrides the margin above (handy for a dashboard slider).",
               "ndw": "In the 90 min before arrival, compare NDW's measured travel times with TomTom; if NDW measures more, the difference is added (max. 45 min). Also roadworks, incidents and bridge openings from NDW on the map.",
               "flitsers": "Fixed speed cameras and section controls from OpenStreetMap along the route, for the map.",
               "uitgesloten_titels": "Comma-separated, for example: working from home.",
+              "hele_dag_tijd": "Empty: all-day events (without a time) are skipped. Enter a time, for example 09:00, to include them as if they start then.",
               "dagen_vooruit": "How far ahead to look in the calendars (max. 25 appointments). More than a week away: recalculated daily; more than 6 hours: hourly.",
               "interval_minuten": "How often the integration checks. Nearby appointments are then requested from TomTom again.",
               "fiets_woorden": "If one of these words (comma-separated) is in an appointment's title or description, it is calculated by bicycle. Whole words only: \"fiets\" counts, \"fietsenmaker\" does not.",
               "fiets_type": "For cycling time: regular bike ~16 km/h, e-bike ~23 km/h, road bike ~25 km/h. The route comes from Valhalla (OpenStreetMap).",
-              "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words."
+              "fiets_agendas": "Events from these calendars go by bicycle, even without a bicycle word. A transit word or 'auto'/🚗 in the title takes precedence.",
+              "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words.",
+              "ov_agendas": "Events from these calendars go by public transport, even without a transit word. A bicycle word or 'auto'/🚗 in the title takes precedence."
             }
           }
         }
@@ -173,7 +193,8 @@
       "invalid_auth": "TomTom rejects this key.",
       "cannot_connect": "TomTom cannot be reached. Try again later.",
       "geen_agendas": "Choose at least one calendar.",
-      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings)."
+      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings).",
+      "persoon_bestaat": "The integration is already set up for this person."
     }
   },
   "entity": {
@@ -206,6 +227,11 @@
             "name": "Current ride"
           }
         }
+      }
+    },
+    "binary_sensor": {
+      "tijd_om_te_vertrekken": {
+        "name": "Time to leave"
       }
     }
   },
