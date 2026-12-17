@@ -339,3 +339,19 @@ def test_brugopeningen():
     assert (gepland["tekst"], gepland["icoon"], gepland["bron"]) == ("Brug open (gepland)", "mdi:bridge", "NDW")
     nu, = meldingen.lees_situaties(xml, "actueel")
     assert nu["tekst"] == "Brug open" and nu["niveau"] == 2
+
+
+def test_valhalla_fout_en_wegnamen():
+    from bronnen import valhalla
+
+    fout = {"error_code": 154, "error": "Path distance exceeds the max distance limit: 150000 meters"}
+    assert valhalla.foutmelding(fout, 400) == "te ver voor de gratis routeplanner (max. 150 km)"
+    assert valhalla.foutmelding({"error_code": 442, "error": "No path could be found"}, 400) == (
+        "geen route te vinden tussen deze punten"
+    )
+    assert valhalla.foutmelding(None, 502) == "Valhalla gaf HTTP 502"
+    assert [valhalla.wegnaam(n) for n in ("A 3", "B 8", "N317", "A 66", "Hansaallee")] == [
+        "A3", "B8", "N317", "A66", "Hansaallee"
+    ]
+    assert tomtom.grote_wegen(["N317", "A 3"]) == "N317"  # zonder normaliseren zag hij de A3 niet
+    assert tomtom.grote_wegen(["N317", valhalla.wegnaam("A 3")]) == "A3"

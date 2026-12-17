@@ -140,6 +140,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._keuze = null;
     this._details = {};
+    this._detailFout = {}; // waarom ander vervoer niet lukte (niet steeds opnieuw vragen)
     this._live = null;
     this._vervoer = null; // keuze met de wisselknop
     this._altLijst = {}; // afspraken met ander vervoer (lijstweergave)
@@ -269,12 +270,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
   async _haalDetails(a, modus) {
     const anders = modus && modus !== (a.vervoer || "auto");
     const k = a.titel + "|" + a.start + "|" + a.berekend + "|" + (anders ? modus : "");
-    if (this._details[k] || !this._hass) return this._details[k];
+    if (this._details[k] || !this._hass || k in this._detailFout) return this._details[k] || null;
     try {
       const d = await this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, ...(anders ? { vervoer: modus } : {}) });
       this._details = { [k]: d };
       return d;
     } catch (e) {
+      if (anders) this._detailFout[k] = (e && e.message) || "";
       return null;
     }
   }
@@ -416,11 +418,19 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (!klok && this._vingerafdruk === vingerafdruk) return;
     this._vingerafdruk = vingerafdruk;
     await this._haalLive(a, modus);
-    const d = await this._haalDetails(a, modus);
+    let d = await this._haalDetails(a, modus);
+    // Ander vervoer lukte niet (bijv. een fietsroute die te lang is): zeg dat, en toon de route
+    // van de afspraak zelf in plaats van een rechte lijn.
+    let fout = "";
+    if (!d && modus !== (a.vervoer || "auto")) {
+      const reden = this._detailFout[a.titel + "|" + a.start + "|" + a.berekend + "|" + modus];
+      fout = `Geen ${VERVOER[modus].t.toLowerCase()}route${reden ? ": " + reden : ""}`;
+      d = await this._haalDetails(a, a.vervoer || "auto");
+    }
     // Ander vervoer dan de afspraak zelf: de integratie gaf de afspraak met dat vervoer terug.
     const toon = modus !== (a.vervoer || "auto") && d && d.afspraak && (d.afspraak.vervoer || "auto") === modus ? d.afspraak : a;
     this._modusNu = (toon.vervoer || "auto");
-    this._tekenInfo(toon, d, this._modusNu);
+    this._tekenInfo(toon, d, this._modusNu, fout);
     this._tekenKaart(toon, d, sleutel);
   }
 
@@ -567,7 +577,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       <div style="min-width:0"><div class="label">${label}</div><div class="waarde">${waarde}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div></div>`;
   }
 
-  _tekenInfo(a, d, modus = "auto") {
+  _tekenInfo(a, d, modus = "auto", fout = "") {
     const info = this.shadowRoot.getElementById("info");
     if (!info) return;
     const fiets = modus !== "auto", ov = modus === "ov";
@@ -660,6 +670,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="datum">${dag(a.start)} · ${hm(a.start)}</div>
         <div class="waarde" style="font-size:18px;font-weight:500;line-height:1.2;margin-top:4px">${esc(a.titel)}</div>
         <div class="sub" style="margin-top:3px">${esc(a.adres || a.locatie)}</div></div>${wissel}</div>
+      ${fout ? this._rij("mdi:alert-circle-outline", KLEUR[2], "Let op", esc(fout), "hieronder de route van de afspraak zelf") : ""}
       ${this._rij(VERVOER[modus] ? VERVOER[modus].klok : "mdi:car-clock", kv, "Vertrek", hm(a.vertrek), tot + (a.vanaf_huis ? "" : " · vanaf je huidige plek"))}
       ${rijden}
       ${weer}

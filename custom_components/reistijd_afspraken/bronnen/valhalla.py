@@ -30,7 +30,27 @@ FIETSTYPES: dict[str, tuple[str, float]] = {
 
 
 class ValhallaFout(Exception):
-    """Geen fietsroute van Valhalla."""
+    """Geen route van Valhalla. `te_ver`: de route is langer dan de server rekent."""
+
+    def __init__(self, tekst: str, *, te_ver: bool = False) -> None:
+        super().__init__(tekst)
+        self.te_ver = te_ver
+
+
+def foutmelding(data: Any, status: int) -> str:
+    """Leesbare reden uit een Valhalla-fout; de bekendste: de route is te lang voor de server."""
+    if isinstance(data, dict):
+        tekst = str(data.get("error") or "")
+        if data.get("error_code") == 154 and (m := re.search(r"(\d+)\s*meters", tekst)):
+            return f"te ver voor de gratis routeplanner (max. {int(m.group(1)) // 1000} km)"
+        if data.get("error_code") in (170, 171, 442, 443):
+            return "geen route te vinden tussen deze punten"
+    return f"Valhalla gaf HTTP {status}"
+
+
+def wegnaam(naam: str) -> str:
+    """'A 3' en 'B 8' (zo staan Duitse wegen in OpenStreetMap) → 'A3', 'B8'."""
+    return re.sub(r"^([ABEN])\s+(\d+)$", r"\1\2", naam.strip())
 
 
 def lees_route(data: Any) -> Route | None:
@@ -51,7 +71,7 @@ def lees_route(data: Any) -> Route | None:
     tijd = 0.0
     for m in been.get("maneuvers", []) or []:
         i = int(m.get("begin_shape_index", 0))
-        namen = [str(n).strip() for n in (m.get("street_names") or []) if n]
+        namen = [wegnaam(str(n)) for n in (m.get("street_names") or []) if n]
         naam = next((n for n in namen if re.match(r"^[ANE]\d+$", n)), namen[0] if namen else "")
         voortgang.append((i, round(tijd)))
         tijd += float(m.get("time", 0))
@@ -113,7 +133,13 @@ async def _vraag(sessie: aiohttp.ClientSession, vraag: dict[str, Any], timeout: 
             timeout=aiohttp.ClientTimeout(total=timeout),
         ) as resp:
             if resp.status >= 400:
-                raise ValhallaFout(f"Valhalla gaf HTTP {resp.status}")
+                try:
+                    fout = await resp.json(content_type=None)
+                except (aiohttp.ClientError, ValueError):
+                    fout = None
+                raise ValhallaFout(
+                    foutmelding(fout, resp.status), te_ver=isinstance(fout, dict) and fout.get("error_code") == 154
+                )
             data = await resp.json(content_type=None)
     except ValhallaFout:
         raise

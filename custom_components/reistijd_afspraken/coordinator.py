@@ -411,7 +411,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     route = await valhalla.bereken_autoroute(sessie, van, naar, taal=self.taal())
             except valhalla.ValhallaFout as err:
                 if not sleutel_tt:
-                    raise tomtom.TomTomFout(str(err)) from None
+                    tip = "; met een TomTom-sleutel rekent TomTom hem wel" if err.te_ver else ""
+                    raise tomtom.TomTomFout(f"{err}{tip}") from None
                 _LOGGER.debug("Valhalla: %s; fietsroute via TomTom", err)
             else:
                 if len(self._valhalla) > 200:
