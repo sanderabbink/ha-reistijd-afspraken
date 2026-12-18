@@ -1,227 +1,191 @@
 <!DOCTYPE html>
+<!--
+  Playground voor Reistijd naar afspraken, in de stijl van de mockup (docs/hero.jpg): een dashboard in een
+  browservenster en op een telefoon (dashboard.html), allebei met de echte kaart. De knoppen hier zijn de
+  kaartinstellingen; de YAML eronder kun je zo in Home Assistant plakken.
+  Gepubliceerd op GitHub Pages door .github/workflows/pages.yml (die de kaart en het icoon erbij zet).
+-->
 <html lang="nl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reistijd naar afspraken – playground</title>
 <meta name="description" content="Probeer de kaart van Reistijd naar afspraken voor Home Assistant: alle opties, met voorbeeldgegevens.">
+<link rel="icon" href="icon.png">
 <style>
-  :root { --primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272; --divider-color:rgba(0,0,0,.12);
-          --card-background-color:#fff; --secondary-background-color:#e5e5e5; --ha-card-border-radius:12px; --pagina:#fafafa; }
-  body.donker { --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b; --divider-color:rgba(225,225,225,.12);
-          --card-background-color:#1c1c1c; --secondary-background-color:#282828; --pagina:#111; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--pagina); color: var(--primary-text-color);
-         font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px; }
-  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 24px; border-bottom: 1px solid var(--divider-color); }
-  header h1 { font-size: 20px; font-weight: 500; margin: 0; flex: 1; min-width: 220px; }
-  header h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--secondary-text-color); margin-top: 2px; }
-  header a { color: var(--primary-color); text-decoration: none; }
-  .taal button { border: 1px solid var(--divider-color); background: none; color: inherit; padding: 4px 10px; cursor: pointer; font: inherit; }
-  .taal button:first-child { border-radius: 8px 0 0 8px; } .taal button:last-child { border-radius: 0 8px 8px 0; }
-  .taal button.aan { background: var(--primary-color); color: #fff; border-color: var(--primary-color); }
-  main { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; padding: 24px; align-items: start; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
-  .paneel { background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.2); padding: 16px; }
-  .paneel h2 { font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--secondary-text-color); margin: 18px 0 8px; }
-  .paneel h2:first-child { margin-top: 0; }
-  label.veld { display: block; margin: 10px 0; }
-  label.veld > span { display: block; font-size: 13px; color: var(--secondary-text-color); margin-bottom: 4px; }
-  select, input[type=text], input[type=number] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider-color);
-    background: var(--secondary-background-color); color: inherit; font: inherit; }
-  input[type=range] { width: 100%; accent-color: var(--primary-color); }
-  .schakel { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; cursor: pointer; }
-  .schakel input { width: 18px; height: 18px; accent-color: var(--primary-color); }
-  .knoppen { display: flex; flex-wrap: wrap; gap: 6px; }
-  .knoppen button { flex: 1; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--divider-color); background: none; color: inherit; font: inherit; cursor: pointer; }
-  .knoppen button.aan { background: var(--primary-color); color: #fff; border-color: var(--primary-color); }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #fff;
+    background:
+      radial-gradient(900px 500px at 85% 10%, rgba(91,141,239,.35), transparent 60%),
+      radial-gradient(700px 500px at 0% 100%, rgba(91,141,239,.18), transparent 60%),
+      linear-gradient(135deg, #18233a 0%, #1f2c47 55%, #26324d 100%) fixed;
+  }
+  /* De slingerende weg uit de mockup, vast op de achtergrond. */
+  svg.weg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
+  .pagina { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 48px; max-width: 1440px; margin: 0 auto; padding: 40px 40px 60px; }
+  .merk { display: flex; align-items: center; gap: 14px; }
+  .merk img { width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .merk span { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #a9bde6; flex: 1; }
+  h1 { font-size: 40px; line-height: 1.05; margin: 22px 0 0; letter-spacing: -.01em; }
+  h1 em { font-style: normal; color: #8fb2ff; }
+  p.sub { font-size: 15px; line-height: 1.5; color: #d4dcee; margin: 12px 0 0; }
+  a { color: #8fb2ff; }
+  .groep { margin-top: 20px; }
+  .groep h2 { font-size: 11px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: #a9bde6; margin: 0 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); color: #e7ecf7; transition: background .15s, border-color .15s; }
+  .chips button:hover { background: rgba(255,255,255,.14); }
+  .chips button.aan { background: rgba(143,178,255,.28); border-color: #8fb2ff; color: #fff; }
+  .taal { display: flex; gap: 4px; }
+  .taal button { font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 999px; cursor: pointer;
+    background: none; border: 1px solid rgba(255,255,255,.18); color: #a9bde6; }
+  .taal button.aan { background: rgba(143,178,255,.28); border-color: #8fb2ff; color: #fff; }
+  .schuif { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; color: #d4dcee; }
+  .schuif input { flex: 1; accent-color: #8fb2ff; }
+  .schuif b { font-weight: 500; min-width: 74px; text-align: right; color: #fff; }
   .verborgen { display: none !important; }
-  pre { margin: 0; white-space: pre-wrap; word-break: break-all; padding: 12px; border-radius: 8px; background: var(--secondary-background-color); overflow: auto; font-size: 13px; line-height: 1.5; }
-  .kopieer { margin-top: 8px; width: 100%; padding: 8px; border-radius: 8px; border: none; background: var(--primary-color); color: #fff; font: inherit; cursor: pointer; }
-  .uitleg { font-size: 13px; color: var(--secondary-text-color); line-height: 1.5; }
-  #voorbeeld { width: var(--breed, 100%); max-width: 100%; transition: width .15s; }
-  .rechts { min-width: 0; }
-  .rechts .uitleg { margin: 12px 0 0; }
+  .yaml { margin-top: 22px; border-radius: 12px; background: rgba(10,16,30,.45); border: 1px solid rgba(255,255,255,.1); overflow: hidden; }
+  .yaml .kop { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,.08);
+    font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #a9bde6; }
+  .yaml button { font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    background: #8fb2ff; border: 0; color: #13203a; font-weight: 500; }
+  .yaml pre { margin: 0; padding: 12px; white-space: pre-wrap; word-break: break-all; font-size: 12.5px; line-height: 1.55; color: #e7ecf7; }
+  .noot { font-size: 12px; color: #a9bde6; margin-top: 18px; line-height: 1.55; }
+  .landen { margin-top: 14px; font-size: 13px; color: #a9bde6; }
+  .landen b { color: #fff; font-weight: 500; }
+
+  .podium { position: sticky; top: 40px; height: calc(100vh - 80px); min-height: 640px; max-height: 860px; }
+  .scherm { position: absolute; right: 0; top: 0; width: 100%; max-width: 900px; aspect-ratio: 1100 / 760; border-radius: 14px; overflow: hidden;
+    background: #111; box-shadow: 0 30px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
+  .balk { height: 30px; background: #22262d; display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+  .balk i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .balk i:nth-child(2) { background: #febc2e; } .balk i:nth-child(3) { background: #28c840; }
+  .balk span { margin-left: 14px; font-size: 11px; color: #9aa3b2; }
+  .scherm iframe { border: 0; width: 1100px; height: 730px; transform-origin: 0 0; display: block; }
+  .telefoon { position: absolute; left: 0; bottom: 0; width: 240px; height: 480px; border-radius: 36px; padding: 9px;
+    background: #0b0f17; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.12); }
+  .telefoon .glas { width: 100%; height: 100%; border-radius: 28px; overflow: hidden; background: #111; position: relative; }
+  .telefoon .glas::before { content: ""; position: absolute; top: 7px; left: 50%; width: 64px; height: 18px; margin-left: -32px;
+    border-radius: 10px; background: #0b0f17; z-index: 2; }
+  .telefoon iframe { border: 0; width: 375px; height: 722px; transform: scale(.592); transform-origin: 0 0; display: block; }
+  .bijschrift { position: absolute; left: 260px; bottom: 6px; font-size: 12px; color: #a9bde6; max-width: 280px; line-height: 1.5; }
+
+  @media (max-width: 1100px) {
+    .pagina { grid-template-columns: 1fr; padding: 24px 18px 40px; gap: 28px; }
+    /* Eerst de titel, dan de schermen, dan de knoppen. */
+    section.links { display: contents; }
+    .intro { order: 0; } .podium { order: 1; } .bediening { order: 2; }
+    .podium { position: relative; top: auto; height: auto; min-height: 0; max-height: none; }
+    .scherm { position: relative; margin: 0 auto; }
+    .telefoon { position: relative; left: auto; bottom: auto; margin: 24px auto 0; }
+    .bijschrift { position: static; text-align: center; margin: 10px auto 0; }
+  }
+  /* Op een echte telefoon: alleen de telefoon, het browservenster is dan te klein om te lezen. */
+  @media (max-width: 600px) {
+    h1 { font-size: 32px; }
+    .scherm { display: none; }
+    .telefoon { width: min(300px, 86vw); height: calc(min(300px, 86vw) * 2); }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1><span data-t="titel"></span><small data-t="sub"></small></h1>
-  <div class="taal"><button data-taal="nl">NL</button><button data-taal="en">EN</button></div>
-  <a href="https://github.com/sanderabbink/ha-reistijd-afspraken" data-t="github"></a>
-</header>
-<main>
-  <div class="paneel">
-    <h2 data-t="kop_weergave"></h2>
-    <div class="knoppen" id="display">
-      <button data-waarde="map" data-t="kaart"></button><button data-waarde="list" data-t="lijst"></button>
+<svg class="weg" viewBox="0 0 1280 640" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="54"/>
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2" stroke-dasharray="14 14"/>
+</svg>
+<div class="pagina">
+  <section class="links">
+    <div class="intro"><div class="merk"><img src="icon.png" alt=""><span>Home Assistant · Playground</span>
+      <div class="taal"><button data-taal="nl">NL</button><button data-taal="en">EN</button></div></div>
+    <h1 data-h="titel"></h1>
+    <p class="sub"><span data-t="sub"></span> <a href="https://github.com/sanderabbink/ha-reistijd-afspraken" data-t="github"></a></p></div>
+    <div class="bediening">
+
+    <div class="groep"><h2 data-t="kop_weergave"></h2><div class="chips" id="display"></div></div>
+    <div class="groep"><h2 data-t="kop_vervoer"></h2><div class="chips" id="travel_mode"></div></div>
+    <div class="groep"><h2 data-t="kop_moment"></h2><div class="chips" id="moment"></div></div>
+    <div class="groep"><h2 data-t="kop_thema"></h2><div class="chips" id="thema"></div></div>
+    <div class="groep" id="rij_show_list"><h2 data-t="kop_knoppen"></h2><div class="chips" id="show_list"></div></div>
+    <div class="groep"><h2 data-t="kop_hoogte"></h2><div class="chips" id="map_size"></div>
+      <label class="schuif" id="rij_map_height"><input type="range" id="map_height" min="150" max="600" step="10"><b id="map_height_w"></b></label>
+      <div class="chips verborgen" id="map_aspect_ratio" style="margin-top:8px"></div>
+      <label class="schuif verborgen" id="rij_map_screen_height"><input type="range" id="map_screen_height" min="20" max="100" step="5"><b id="map_screen_height_w"></b></label></div>
+    <div class="groep"><h2 data-t="kop_telefoon"></h2><div class="chips" id="mobile_display"></div>
+      <div class="chips" id="mobile_popup" style="margin-top:6px"></div></div>
+    <div class="groep"><h2 data-t="kop_maat"></h2>
+      <label class="schuif"><span data-t="breedte"></span><input type="range" id="breed" min="360" max="1100" step="10"><b id="breed_w"></b></label>
+      <label class="schuif"><span data-t="schaal"></span><input type="range" id="schaal" min="0.8" max="1.6" step="0.1"><b id="schaal_w"></b></label></div>
+
+    <div class="yaml"><div class="kop"><span data-t="kop_yaml"></span><button id="kopieer" data-t="kopieer"></button></div><pre id="yaml"></pre></div>
+    <div class="landen" data-h="landen"></div>
+    <p class="noot" data-t="uitleg"></p>
     </div>
-    <label class="veld"><span data-t="travel_mode"></span>
-      <select id="travel_mode"><option value="appointment" data-t="tm_afspraak"></option><option value="car" data-t="tm_auto"></option><option value="bicycle" data-t="tm_fiets"></option><option value="transit" data-t="tm_ov"></option></select></label>
-    <label class="schakel" id="rij_show_list"><span data-t="show_list"></span><input type="checkbox" id="show_list" checked></label>
+  </section>
 
-    <h2 data-t="kop_hoogte"></h2>
-    <label class="veld"><span data-t="map_size"></span>
-      <select id="map_size"><option value="fixed" data-t="fixed"></option><option value="ratio" data-t="ratio"></option><option value="screen" data-t="screen"></option></select>
-    </label>
-    <label class="veld" id="rij_map_height"><span><span data-t="map_height"></span>: <b id="map_height_w"></b> px</span>
-      <input type="range" id="map_height" min="150" max="800" step="10" value="340"></label>
-    <label class="veld verborgen" id="rij_map_aspect_ratio"><span data-t="map_aspect_ratio"></span>
-      <select id="map_aspect_ratio"><option>16:9</option><option>3:2</option><option>4:3</option><option>1:1</option><option>21:9</option><option>2:1</option></select></label>
-    <label class="veld verborgen" id="rij_map_screen_height"><span><span data-t="map_screen_height"></span>: <b id="map_screen_height_w"></b>%</span>
-      <input type="range" id="map_screen_height" min="10" max="100" step="5" value="50"></label>
+  <section class="podium">
+    <div class="scherm" id="scherm"><div class="balk"><i></i><i></i><i></i><span>Home Assistant · Dashboard</span></div>
+      <iframe id="groot" src="dashboard.html" title="Dashboard in een browser"></iframe></div>
+    <div class="telefoon"><div class="glas"><iframe id="klein" src="dashboard.html?telefoon=1" title="Dashboard op een telefoon"></iframe></div></div>
+    <p class="bijschrift" data-t="bijschrift"></p>
+  </section>
+</div>
 
-    <h2 data-t="kop_mobiel"></h2>
-    <label class="veld"><span data-t="mobile_display"></span>
-      <select id="mobile_display"><option value="same" data-t="md_same"></option><option value="map" data-t="md_map"></option><option value="list" data-t="md_list"></option></select></label>
-    <label class="veld"><span data-t="mobile_popup"></span>
-      <select id="mobile_popup"><option value="fullscreen" data-t="mp_full"></option><option value="dialog" data-t="mp_dialog"></option></select></label>
-    <p class="uitleg" data-t="mobiel_uitleg" style="margin:0;font-size:12px;opacity:.7"></p>
-
-    <h2 data-t="kop_test"></h2>
-    <div class="knoppen" id="thema"><button data-waarde="licht" data-t="licht"></button><button data-waarde="donker" data-t="donker"></button></div>
-    <label class="veld"><span><span data-t="breedte"></span>: <b id="breed_w"></b></span>
-      <input type="range" id="breed" min="300" max="1200" step="10" value="1200"></label>
-    <label class="veld"><span><span data-t="schaal"></span>: <b id="schaal_w">1</b></span>
-      <input type="range" id="schaal" min="0.8" max="1.6" step="0.1" value="1"></label>
-    <label class="veld"><span data-t="moment"></span>
-      <select id="moment"><option value="nu" data-t="m_nu"></option><option value="spits" data-t="m_spits"></option><option value="laat" data-t="m_laat"></option></select></label>
-
-    <h2>YAML</h2>
-    <pre id="yaml"></pre>
-    <button class="kopieer" id="kopieer" data-t="kopieer"></button>
-  </div>
-  <div class="rechts">
-    <div id="voorbeeld"></div>
-    <p class="uitleg" data-t="uitleg"></p>
-  </div>
-</main>
-<script type="module">
-  import * as mdi from "https://unpkg.com/@mdi/js@7.4.47/mdi.js";
-
+<script>
   const TEKST = {
     nl: {
-      titel: "Reistijd naar afspraken", sub: "Playground: probeer de kaart met voorbeeldgegevens (Utrecht → Amersfoort en Parijs)",
-      github: "Naar GitHub", kop_weergave: "Weergave", kaart: "Kaart", lijst: "Lijst + popup",
-      show_list: "Knoppen om tussen afspraken te wisselen",
-      travel_mode: "Vervoer", tm_afspraak: "Volgens de afspraak (🚲 bij Tennistraining, 🚆 bij Verjaardag)", tm_auto: "Altijd auto", tm_fiets: "Altijd fiets", tm_ov: "Altijd OV", kop_hoogte: "Hoogte van de kaart", map_size: "Manier",
-      fixed: "Vaste hoogte", ratio: "Verhouding", screen: "Percentage van het scherm", map_height: "Hoogte",
-      map_aspect_ratio: "Verhouding (breedte:hoogte)", map_screen_height: "Deel van de schermhoogte",
-      kop_mobiel: "Telefoon", mobile_display: "Weergave op een telefoon", md_same: "Zelfde als hierboven", md_map: "Kaart met informatie", md_list: "Alleen een lijst",
-      mobile_popup: "Popup op een telefoon", mp_full: "Schermvullend", mp_dialog: "Groot venster met rand",
-      mobiel_uitleg: "Werkt als dit venster telefoonbreed is (tot 600 px). Er zijn ook opties voor de hoogte van de kaart; zie de README.",
-      kop_test: "Testen", licht: "Licht", donker: "Donker", breedte: "Breedte van de kaart", volle: "volle breedte", schaal: "Schaal van tekst en knoppen (--reistijd-schaal)",
-      moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "Vandaag 17:30 (spits)", m_laat: "Had al weg gemoeten",
-      kopieer: "Kopieer YAML", gekopieerd: "Gekopieerd ✓",
-      uitleg: "Tik op de iconen op de route voor details over werkzaamheden, ongevallen, flitsers en bruggen. Met de knop Auto/Fiets/OV wissel je van vervoer; bij de fiets (Tennistraining) zie je ook wind, regen en een brug die open gaat. Weekend Parijs laat een rit over de grens zien: meldingen uit Nederland, België en Frankrijk (de ergste bovenaan), een half uur pauze en welk adres er gevonden is. In de lijstweergave opent een tik op een afspraak de kaart in een grote popup. Agenda-items zonder route (zoals de kapper, dicht bij huis) hebben een knop 'Route berekenen'. De gegevens zijn verzonnen; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap, Transitous, Buienradar, het Verkeerscentrum Vlaanderen, Bison Futé en de Autobahn.",
+      titel: "Wanneer moet je <em>weg?</em>",
+      sub: "Beide schermen draaien de echte kaart met voorbeeldafspraken (Utrecht → Amersfoort en Parijs). Kies hieronder de instellingen en tik op de kaart zelf.",
+      github: "Installeren via GitHub", kop_weergave: "Weergave", kaart: "🗺️ Kaart", lijst: "📋 Lijst + popup",
+      kop_vervoer: "Vervoer", tm_afspraak: "Per afspraak", tm_auto: "🚗 Auto", tm_fiets: "🚲 Fiets", tm_ov: "🚆 OV",
+      kop_moment: "Moment", m_nu: "Over anderhalf uur", m_spits: "17:30 in de spits", m_laat: "Had al weg gemoeten",
+      kop_thema: "Thema", donker: "🌙 Donker", licht: "☀️ Licht",
+      kop_knoppen: "Knoppen tussen afspraken", aan: "Aan", uit: "Uit",
+      kop_hoogte: "Hoogte van de kaart", fixed: "Vaste hoogte", ratio: "Verhouding", screen: "Deel van het scherm",
+      kop_telefoon: "Op de telefoon", md_same: "Zelfde", md_map: "Kaart met info", md_list: "Alleen lijst",
+      mp_full: "Popup schermvullend", mp_dialog: "Popup als venster",
+      kop_maat: "Maat", breedte: "Breedte", volle: "vol", schaal: "Schaal",
+      kop_yaml: "Kaart-YAML", kopieer: "Kopieer", gekopieerd: "Gekopieerd ✓",
+      landen: "Meldingen uit <b>Nederland</b>, <b>Vlaanderen</b>, <b>Duitsland</b> en <b>Frankrijk</b>",
+      bijschrift: "De telefoon volgt dezelfde instellingen, met de opties voor de telefoon. In de lijstweergave opent een tik de kaart in een popup.",
+      uitleg: "Tik op de iconen op de route voor werkzaamheden, ongevallen, flitsers en bruggen. Bij Tennistraining (fiets) zie je wind, regen en een brug die open gaat; bij Verjaardag (OV) elke overstap. Weekend Parijs laat een rit over de grens zien, met pauzes en meldingen uit drie landen. Kapper heeft een knop 'Route berekenen'. De gegevens zijn verzonnen en er wordt niets verstuurd; in Home Assistant komen ze uit je agenda, TomTom, NDW, OpenStreetMap, Transitous, Buienradar, het Verkeerscentrum Vlaanderen, Bison Futé en de Autobahn.",
     },
     en: {
-      titel: "Reistijd naar afspraken", sub: "Playground: try the card with sample data (Utrecht → Amersfoort and Paris)",
-      github: "View on GitHub", kop_weergave: "Display", kaart: "Map", lijst: "List + popup",
-      show_list: "Buttons to switch between appointments",
-      travel_mode: "Travel mode", tm_afspraak: "Per appointment (🚲 for Tennistraining, 🚆 for Verjaardag)", tm_auto: "Always car", tm_fiets: "Always bicycle", tm_ov: "Always public transport", kop_hoogte: "Map height", map_size: "Mode",
-      fixed: "Fixed height", ratio: "Aspect ratio", screen: "Percentage of the screen", map_height: "Height",
-      map_aspect_ratio: "Aspect ratio (width:height)", map_screen_height: "Share of the screen height",
-      kop_mobiel: "Phone", mobile_display: "Display on a phone", md_same: "Same as above", md_map: "Map with details", md_list: "List only",
-      mobile_popup: "Popup on a phone", mp_full: "Full screen", mp_dialog: "Large window with margin",
-      mobiel_uitleg: "Applies when this window is phone-sized (up to 600 px). There are also map height options; see the README.",
-      kop_test: "Try", licht: "Light", donker: "Dark", breedte: "Card width", volle: "full width", schaal: "Text and button scale (--reistijd-schaal)",
-      moment: "Moment", m_nu: "In an hour and a half", m_spits: "Today 17:30 (rush hour)", m_laat: "Should have left already",
-      kopieer: "Copy YAML", gekopieerd: "Copied ✓",
-      uitleg: "Tap the icons on the route for details on roadworks, incidents, speed cameras and bridges. The Auto/Fiets/OV button switches between car, bicycle and public transport; by bicycle (Tennistraining) you also see wind, rain and a bridge opening. Weekend Parijs shows a trip abroad: incidents from the Netherlands, Belgium and France (worst first), half an hour of breaks and which address was found. In list display, tapping an appointment opens the map in a large popup. Calendar items without a route (such as the hairdresser, close to home) have a 'Route berekenen' (calculate route) button. The data is made up; in Home Assistant it comes from your calendar, TomTom, NDW (Dutch road authority), OpenStreetMap, Transitous, Buienradar, Verkeerscentrum Vlaanderen, Bison Futé and the German Autobahn service.",
+      titel: "When do you need to <em>leave?</em>",
+      sub: "Both screens run the real card with sample appointments (Utrecht → Amersfoort and Paris). Pick the settings below and tap the card itself.",
+      github: "Install from GitHub", kop_weergave: "Display", kaart: "🗺️ Map", lijst: "📋 List + popup",
+      kop_vervoer: "Travel mode", tm_afspraak: "Per appointment", tm_auto: "🚗 Car", tm_fiets: "🚲 Bicycle", tm_ov: "🚆 Transit",
+      kop_moment: "Moment", m_nu: "In an hour and a half", m_spits: "17:30 rush hour", m_laat: "Should have left already",
+      kop_thema: "Theme", donker: "🌙 Dark", licht: "☀️ Light",
+      kop_knoppen: "Buttons between appointments", aan: "On", uit: "Off",
+      kop_hoogte: "Map height", fixed: "Fixed height", ratio: "Aspect ratio", screen: "Share of the screen",
+      kop_telefoon: "On a phone", md_same: "Same", md_map: "Map with details", md_list: "List only",
+      mp_full: "Full-screen popup", mp_dialog: "Popup as a window",
+      kop_maat: "Size", breedte: "Width", volle: "full", schaal: "Scale",
+      kop_yaml: "Card YAML", kopieer: "Copy", gekopieerd: "Copied ✓",
+      landen: "Incidents from <b>the Netherlands</b>, <b>Flanders</b>, <b>Germany</b> and <b>France</b>",
+      bijschrift: "The phone follows the same settings, with the phone options. In list display, a tap opens the map in a popup.",
+      uitleg: "Tap the icons on the route for roadworks, incidents, speed cameras and bridges. Tennistraining (bicycle) shows wind, rain and a bridge opening; Verjaardag (transit) every change. Weekend Parijs shows a trip abroad, with breaks and incidents from three countries. Kapper has a 'Route berekenen' (calculate route) button. The data is made up and nothing is sent anywhere; in Home Assistant it comes from your calendar, TomTom, NDW, OpenStreetMap, Transitous, Buienradar, Verkeerscentrum Vlaanderen, Bison Futé and the German Autobahn service.",
     },
   };
-
-  // Minimale stand-ins voor de elementen van Home Assistant.
-  customElements.define("ha-card", class extends HTMLElement { connectedCallback() {
-    Object.assign(this.style, { display: "block", background: "var(--ha-card-background, var(--card-background-color))", borderRadius: "12px",
-      boxShadow: "var(--ha-card-box-shadow, 0 1px 3px rgba(0,0,0,.2))", color: "var(--primary-text-color)" }); } });
-  customElements.define("ha-icon", class extends HTMLElement {
-    static get observedAttributes() { return ["icon"]; }
-    attributeChangedCallback() { this.teken(); } connectedCallback() { this.teken(); }
-    teken() { const n = "mdi" + (this.getAttribute("icon") || "").replace("mdi:", "").split("-").map((s) => s[0].toUpperCase() + s.slice(1)).join("");
-      this.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" style="display:block"><path fill="currentColor" d="${mdi[n] || ""}"/></svg>`; } });
-
-  const route = await (await fetch("route.json")).json();
-  // Echte voorbeeldroutes voor fiets (Valhalla) en OV (Transitous), Domplein → Amersfoort.
-  const fietsroute = await (await fetch("route-fiets.json")).json();
-  const ovroute = await (await fetch("route-ov.json")).json();
-  // Een echte autoroute Utrecht → Parijs (OpenStreetMap), met voorbeeldmeldingen uit drie landen.
-  const parijsroute = await (await fetch("route-parijs.json")).json();
-  const AVATAR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b8def"/><circle cx="32" cy="25" r="12" fill="#fff"/><path d="M10 60c2-13 11-20 22-20s20 7 22 20z" fill="#fff"/></svg>');
-  const min = 60000;
-  const iso = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, "0"), o = -d.getTimezoneOffset();
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00${o >= 0 ? "+" : "-"}${p(Math.floor(Math.abs(o) / 60))}:${p(Math.abs(o) % 60)}`; };
-  const rond = (t) => Math.round(t / (5 * min)) * 5 * min;
-
-  // Werkzaamheden lopen altijd nog een paar dagen door, ongeval is 'nu'.
-  const nuS = Date.now() / 1000;
-  for (const m of route.meldingen) { m.begin = nuS - 2 * 86400; if (m.werk) m.eind = Math.floor(nuS / 86400 + 3) * 86400 + 4 * 3600; }
-
-  function afspraken(moment) {
-    const nu = Date.now();
-    let s1 = rond(nu + 95 * min);
-    if (moment === "spits") { const d = new Date(); d.setHours(17, 30, 0, 0); if (d.getTime() < nu) d.setDate(d.getDate() + 1); s1 = d.getTime(); }
-    if (moment === "laat") s1 = rond(nu + 35 * min);
-    const maak = (titel, start, adres, minuten, x) => ({ titel, start: iso(start), locatie: adres, minuten, regen_extra: 0, minuten_tomtom: minuten,
-      spits_extra: 0, ndw_extra: 0, ndw_km: 0, minuten_rustig: 29, berekend: iso(nu - 3 * min), bron: "TomTom", voorspeld: true, vanaf_huis: true,
-      km: 28.7, route: "A28", marge: 10, van: { lat: 52.0907, lon: 5.1214 }, naar: { lat: 52.1561, lon: 5.3878 }, adres,
-      straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"],
-      aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), ...x });
-    const tennis = rond(s1 + (27 * 60 - 30) * min);
-    const opDag = (dagen, uur) => { const d = new Date(nu + dagen * 864e5); d.setHours(uur, 0, 0, 0); return d.getTime(); };
-    return {
-      afspraken: [
-        maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5, vervoer: "auto" }),
-        fiets(maak("Tennistraining 🚲", tennis, "Sportlaan 10, Amersfoort", 31)),
-        ov(maak("Verjaardag 🚆", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30)),
-        parijs(maak("Weekend Parijs", opDag(5, 15), "Louvre, Parijs", 0)),
-      ],
-      zonder: [
-        { titel: "Kapper", start: iso(opDag(2, 10)), locatie: "Domplein 2, Utrecht", vervoer: "auto", reden: "dicht_bij_huis" },
-        { titel: "Thuiswerken", start: iso(opDag(3, 9)), locatie: "Thuis", vervoer: "auto", reden: "uitgesloten" },
-      ],
-      maak,
-    };
-  }
-  // Dezelfde afspraak met de fiets: zonder verkeer, spits of NDW.
-  function fiets(a) {
-    // Met windkracht 4 uit het oosten (tegenwind: 9 min langer) en een bui rond vertrek.
-    const minuten = fietsroute.minuten + 9, vertrek = new Date(a.aankomst).getTime() - minuten * min;
-    return { ...a, vervoer: "fiets", minuten, minuten_tomtom: fietsroute.minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
-      regen_extra: 0, route: "", km: fietsroute.km, straten: fietsroute.straten, vertrek: iso(vertrek), bron: "Valhalla", wind_extra: 9,
-      wind: { kmh: 24, bft: 4, van: 80, tegen: 11.4, tegen_deel: 0.8, factor: 1.1, extra: 9 },
-      regen: { bron: "Buienradar", mm: 0.8, droog: false, droog_vanaf: iso(vertrek + 25 * min) } };
-  }
-  // Dezelfde afspraak met het OV: een echte reis van Transitous (lopen, trein, bus, lopen).
-  function ov(a) {
-    const aankomst = new Date(a.aankomst).getTime() - 5 * min, minuten = ovroute.minuten, t0 = aankomst - minuten * min;
-    const delen = ovroute.delen.map(({ m0, m1, ...d }) => ({ ...d, vertrek: iso(t0 + m0 * min), aankomst: iso(t0 + m1 * min) }));
-    return { ...a, vervoer: "ov", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
-      regen_extra: 0, route: ovroute.lijnen.join(" · "), km: ovroute.km, straten: ovroute.lijnen, bron: "Transitous",
-      aankomst: iso(aankomst), vertrek: iso(t0), delen };
-  }
-  // Lange rit over de grens: 5,5 uur rijden, twee kwartier pauze, meldingen uit drie landen.
-  function parijs(a) {
-    const pauze = 30, rijden = parijsroute.minuten + 13, minuten = rijden + pauze;
-    return { ...a, vervoer: "auto", minuten, minuten_tomtom: rijden, minuten_rustig: parijsroute.minuten, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
-      regen_extra: 0, pauze_extra: pauze, km: parijsroute.km, route: "A27; E19; E17; A1", straten: parijsroute.straten,
-      adres: "Musée du Louvre, Rue de Rivoli, 75001 Paris, France", naar: { lat: 48.8606, lon: 2.3376 },
-      vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
-  }
-  function auto(a) {
-    return { ...a, vervoer: "auto", minuten: 31, minuten_tomtom: 31, minuten_rustig: 29, route: "A28",
-      straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"], vertrek: iso(new Date(a.aankomst).getTime() - 31 * min) };
-  }
-
-  // Versie in het adres, zodat de browser na een nieuwe release niet de oude kaart uit de cache haalt.
-  await import("./reistijd-afspraken-card.js?v=__VERSIE__");
-
-  const staat = { taal: (navigator.language || "nl").startsWith("nl") ? "nl" : "en", thema: matchMedia("(prefers-color-scheme: dark)").matches ? "donker" : "licht",
-    display: "map", travel_mode: "appointment", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, mobile_display: "same", mobile_popup: "fullscreen", breed: 1200, moment: "nu" };
-  const $ = (id) => document.getElementById(id);
+  // Keuzes per groep: [waarde, tekstsleutel].
+  const KEUZES = {
+    display: [["map", "kaart"], ["list", "lijst"]],
+    travel_mode: [["appointment", "tm_afspraak"], ["car", "tm_auto"], ["bicycle", "tm_fiets"], ["transit", "tm_ov"]],
+    moment: [["nu", "m_nu"], ["spits", "m_spits"], ["laat", "m_laat"]],
+    thema: [["donker", "donker"], ["licht", "licht"]],
+    show_list: [[true, "aan"], [false, "uit"]],
+    map_size: [["fixed", "fixed"], ["ratio", "ratio"], ["screen", "screen"]],
+    map_aspect_ratio: ["16:9", "3:2", "4:3", "1:1", "21:9", "2:1"].map((v) => [v, null]),
+    mobile_display: [["same", "md_same"], ["map", "md_map"], ["list", "md_list"]],
+    mobile_popup: [["fullscreen", "mp_full"], ["dialog", "mp_dialog"]],
+  };
   const STANDAARD = { display: "map", travel_mode: "appointment", show_list: true, map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50 };
-  let kaart;
+  const staat = { ...STANDAARD, taal: (navigator.language || "nl").startsWith("nl") ? "nl" : "en", thema: "donker", moment: "nu",
+    mobile_display: "same", mobile_popup: "fullscreen", breed: 1100, schaal: 1 };
+  const $ = (id) => document.getElementById(id);
 
   function config() {
     const c = { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak" };
@@ -237,97 +201,69 @@
   }
   const yaml = (c) => Object.entries(c).map(([k, v]) => `${k}: ${typeof v === "string" && /[:#]/.test(v) && k !== "type" ? `"${v}"` : v}`).join("\n");
 
-  function teken() {
-    const t = TEKST[staat.taal];
-    document.documentElement.lang = staat.taal;
-    document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
-    document.querySelectorAll(".taal button").forEach((b) => b.classList.toggle("aan", b.dataset.taal === staat.taal));
-    document.body.classList.toggle("donker", staat.thema === "donker");
-    for (const groep of ["display", "thema"]) $(groep).querySelectorAll("button").forEach((b) => b.classList.toggle("aan", b.dataset.waarde === staat[groep]));
-    $("rij_show_list").classList.toggle("verborgen", staat.display !== "map");
-    for (const [f, veld] of Object.entries({ fixed: "map_height", ratio: "map_aspect_ratio", screen: "map_screen_height" }))
-      $("rij_" + veld).classList.toggle("verborgen", staat.map_size !== f);
-    $("map_height_w").textContent = staat.map_height;
-    $("map_screen_height_w").textContent = staat.map_screen_height;
-    const max = Number($("breed").max);
-    $("breed_w").textContent = staat.breed >= max ? t.volle : staat.breed + " px";
-    $("voorbeeld").style.setProperty("--breed", staat.breed >= max ? "100%" : staat.breed + "px");
-    const c = config();
-    $("yaml").textContent = yaml(c);
-    // De kaart opnieuw opbouwen (een nieuwe config is ook in Home Assistant een nieuwe kaart).
-    if (kaart) { if (kaart._sluitPopup) kaart._sluitPopup(); kaart.remove(); }
-    kaart = document.createElement("reistijd-afspraken-card");
-    const { type, ...rest } = c;
-    kaart.setConfig(rest);
-    $("voorbeeld").appendChild(kaart);
-    const data = afspraken(staat.moment);
-    const maakHass = () => ({
-      states: { "sensor.reistijd_volgende_afspraak": { state: String(data.afspraken[0].minuten),
-        attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], persoon: "person.demo" } },
-        // Voorbeeldpersoon met een getekende avatar (geen echte foto), net onderweg.
-        "person.demo": { state: "home", attributes: { latitude: 52.0907, longitude: 5.1214, entity_picture: AVATAR } } },
-      themes: { darkMode: staat.thema === "donker" },
-      locale: { language: staat.taal },
-      callWS,
-      fetchWithAuth: async () => ({ ok: false }),
-    });
-    // Nagebootste integratie: route (ook met ander vervoer) en 'Route berekenen'.
-    async function callWS(m) {
-      await new Promise((r) => setTimeout(r, 250));
-      if (m.type.endsWith("/bereken")) {
-        const i = data.zonder.findIndex((z) => z.titel === m.titel && z.start === m.start);
-        if (i < 0) return { afspraak: null, reden: "geen_route" };
-        const [z] = data.zonder.splice(i, 1);
-        await new Promise((r) => setTimeout(r, 900));
-        const a = data.maak(z.titel, new Date(z.start).getTime(), z.locatie, 33, { vervoer: "auto" });
-        data.afspraken.push(a);
-        data.afspraken.sort((x, y) => new Date(x.start) - new Date(y.start));
-        kaart.hass = maakHass();
-        return { afspraak: a };
-      }
-      if (!m.type.endsWith("/route")) return null;
-      let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
-      if (a.titel === "Weekend Parijs") {
-        // Te ver om te fietsen of (in dit voorbeeld) met het OV: de kaart zegt dat en toont de autoroute.
-        if (m.vervoer && m.vervoer !== "auto") throw { message: m.vervoer === "fiets" ? "te ver om te fietsen" : "geen reis gevonden" };
-        const { km, minuten, straten, ...r } = structuredClone(parijsroute);
-        for (const x of r.meldingen) { x.begin = nuS - 86400; if (x.werk) x.eind = Math.floor(nuS / 86400 + 7) * 86400 + 4 * 3600; else x.nu = true; }
-        return { afspraak: a, ...r };
-      }
-      if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
-      const r = structuredClone(route);
-      // Fiets: alleen bruggen die tijdens de rit open staan; OV: geen meldingen.
-      const fp = fietsroute.punten, b = Math.round(fp.length * 0.7);
-      const brug = { tekst: "Brug open (gepland)", niveau: 2, icoon: "mdi:bridge", werk: false, van: b, tot: b, bron: "NDW",
-        begin: new Date(a.vertrek).getTime() / 1000 + 3600, eind: new Date(a.vertrek).getTime() / 1000 + 3960, lijn: [fp[b]] };
-      if (a.vervoer !== "auto") return { afspraak: a, punten: a.vervoer === "fiets" ? fp : ovroute.punten, secties: [], ndw: [], flitsers: [],
-        drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: a.vervoer === "fiets" ? [brug] : [] };
-      return { afspraak: a, ...r };
+  // De dashboards melden zich als ze geladen zijn; daarna krijgen ze elke wijziging.
+  const dashboards = new Set();
+  window.dashboardKlaar = (w) => { dashboards.add(w); stuur(); };
+  function stuur() {
+    const s = { config: config(), thema: staat.thema, taal: staat.taal, moment: staat.moment, schaal: staat.schaal };
+    for (const w of dashboards) {
+      if (w.closed) { dashboards.delete(w); continue; }
+      const telefoon = w.frameElement && w.frameElement.id === "klein";
+      w.zet({ ...s, breed: telefoon || staat.breed >= 1100 ? null : staat.breed });
     }
-    kaart.hass = maakHass();
   }
 
-  document.querySelectorAll(".taal button").forEach((b) => b.addEventListener("click", () => { staat.taal = b.dataset.taal; teken(); }));
-  for (const groep of ["display", "thema"])
-    $(groep).querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { staat[groep] = b.dataset.waarde; teken(); }));
-  $("show_list").addEventListener("change", (e) => { staat.show_list = e.target.checked; teken(); });
-  for (const id of ["map_size", "map_aspect_ratio", "moment", "travel_mode", "mobile_display", "mobile_popup"]) $(id).addEventListener("change", (e) => { staat[id] = e.target.value; teken(); });
-  for (const id of ["map_height", "map_screen_height", "breed"]) {
-    $(id).addEventListener("input", (e) => {
-      staat[id] = Number(e.target.value);
-      if (id === "breed") { const max = Number(e.target.max); $("breed_w").textContent = staat.breed >= max ? TEKST[staat.taal].volle : staat.breed + " px";
-        $("voorbeeld").style.setProperty("--breed", staat.breed >= max ? "100%" : staat.breed + "px"); }
-      else $(id + "_w").textContent = staat[id];
-    });
-    $(id).addEventListener("change", () => teken());
+  // Knoppen maken.
+  for (const [groep, keuzes] of Object.entries(KEUZES)) for (const [waarde] of keuzes) {
+    const b = document.createElement("button");
+    b.dataset.waarde = String(waarde);
+    b.addEventListener("click", () => { staat[groep] = waarde; teken(); });
+    $(groep).appendChild(b);
   }
-  // Schaal: de CSS-variabele die je in je thema of met card-mod zet (bijv. 1.3 op een muurscherm).
-  $("schaal").addEventListener("input", (e) => { $("schaal_w").textContent = e.target.value; $("voorbeeld").style.setProperty("--reistijd-schaal", e.target.value); });
+  for (const id of ["map_height", "map_screen_height", "breed", "schaal"]) {
+    $(id).value = staat[id];
+    // Hoogte: pas bij loslaten een nieuwe kaart; breedte en schaal volgen direct.
+    $(id).addEventListener(id.startsWith("map") ? "change" : "input", (e) => { staat[id] = Number(e.target.value); teken(); });
+    $(id).addEventListener("input", (e) => { $(id + "_w").textContent = id === "map_height" ? e.target.value + " px" : id === "map_screen_height" ? e.target.value + "%" : $(id + "_w").textContent; });
+  }
+  document.querySelectorAll(".taal button").forEach((b) => b.addEventListener("click", () => { staat.taal = b.dataset.taal; teken(); }));
   $("kopieer").addEventListener("click", async () => {
     await navigator.clipboard.writeText($("yaml").textContent);
     $("kopieer").textContent = TEKST[staat.taal].gekopieerd;
     setTimeout(() => { $("kopieer").textContent = TEKST[staat.taal].kopieer; }, 1500);
   });
+
+  function teken() {
+    const t = TEKST[staat.taal];
+    document.documentElement.lang = staat.taal;
+    document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t[el.dataset.t]; });
+    document.querySelectorAll("[data-h]").forEach((el) => { el.innerHTML = t[el.dataset.h]; });
+    document.querySelectorAll(".taal button").forEach((b) => b.classList.toggle("aan", b.dataset.taal === staat.taal));
+    for (const [groep, keuzes] of Object.entries(KEUZES)) $(groep).querySelectorAll("button").forEach((b, i) => {
+      const [waarde, sleutel] = keuzes[i];
+      b.textContent = sleutel ? t[sleutel] : waarde;
+      b.classList.toggle("aan", staat[groep] === waarde);
+    });
+    $("rij_show_list").classList.toggle("verborgen", staat.display !== "map");
+    $("rij_map_height").classList.toggle("verborgen", staat.map_size !== "fixed");
+    $("map_aspect_ratio").classList.toggle("verborgen", staat.map_size !== "ratio");
+    $("rij_map_screen_height").classList.toggle("verborgen", staat.map_size !== "screen");
+    $("map_height_w").textContent = staat.map_height + " px";
+    $("map_screen_height_w").textContent = staat.map_screen_height + "%";
+    $("breed_w").textContent = staat.breed >= 1100 ? t.volle : staat.breed + " px";
+    $("schaal_w").textContent = staat.schaal.toFixed(1);
+    $("yaml").textContent = yaml(config());
+    stuur();
+  }
+
+  // Het browservenster en de telefoon schalen naar hun vak (de telefoon is 375 px breed, zoals een iPhone).
+  const schaal = () => {
+    $("groot").style.transform = `scale(${$("scherm").clientWidth / 1100})`;
+    const glas = $("klein").parentElement, f = glas.clientWidth / 375;
+    Object.assign($("klein").style, { transform: `scale(${f})`, height: glas.clientHeight / f + "px" });
+  };
+  addEventListener("resize", schaal);
+  schaal();
   teken();
 </script>
 </body>

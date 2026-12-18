@@ -30,8 +30,9 @@ jobs:
           mkdir -p _site
           cp docs/demo/* _site/
           cp custom_components/reistijd_afspraken/frontend/reistijd-afspraken-card.js _site/
+          cp custom_components/reistijd_afspraken/brand/icon@2x.png _site/icon.png
           V=$(python3 -c "import json;print(json.load(open('custom_components/reistijd_afspraken/manifest.json'))['version'])")
-          sed -i "s/__VERSIE__/$V-${GITHUB_SHA::7}/" _site/index.html
+          sed -i "s/__VERSIE__/$V-${GITHUB_SHA::7}/" _site/dashboard.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

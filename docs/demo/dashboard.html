@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<!--
+  Eén dashboard van de playground: de echte kaart met voorbeeldgegevens en een nagebootste Home Assistant.
+  index.html toont dit in een browservenster en op een telefoon, en stuurt de instellingen via zet().
+-->
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reistijd naar afspraken – dashboard</title>
+<style>
+  :root { --primary-color:#03a9f4; --primary-text-color:#212121; --secondary-text-color:#727272; --divider-color:rgba(0,0,0,.12);
+          --card-background-color:#fff; --secondary-background-color:#e5e5e5; --ha-card-border-radius:12px; --pagina:#fafafa;
+          --balk:#fff; }
+  body.donker { --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b; --divider-color:rgba(225,225,225,.12);
+          --card-background-color:#1c1c1c; --secondary-background-color:#282828; --pagina:#111; --balk:#111; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: var(--pagina); color: var(--primary-text-color);
+         font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px; }
+  /* Een kale kopbalk zoals die van Home Assistant. */
+  .kop { height: 56px; display: flex; align-items: center; gap: 22px; padding: 0 16px; background: var(--balk);
+         border-bottom: 1px solid var(--divider-color); font-size: 20px; }
+  .kop svg { width: 24px; height: 24px; color: var(--secondary-text-color); }
+  body.telefoon .kop { padding-top: 22px; height: 76px; }
+  #voorbeeld { width: var(--breed, 100%); max-width: 100%; margin: 0 auto; padding: 16px; transition: width .15s; }
+  body.telefoon #voorbeeld { padding: 8px; }
+</style>
+</head>
+<body>
+<div class="kop"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg><span id="titel">Overzicht</span></div>
+<div id="voorbeeld"></div>
+<script type="module">
+  import * as mdi from "https://unpkg.com/@mdi/js@7.4.47/mdi.js";
+
+  // Minimale stand-ins voor de elementen van Home Assistant.
+  customElements.define("ha-card", class extends HTMLElement { connectedCallback() {
+    Object.assign(this.style, { display: "block", background: "var(--ha-card-background, var(--card-background-color))", borderRadius: "12px",
+      boxShadow: "var(--ha-card-box-shadow, 0 1px 3px rgba(0,0,0,.2))", color: "var(--primary-text-color)" }); } });
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes() { return ["icon"]; }
+    attributeChangedCallback() { this.teken(); } connectedCallback() { this.teken(); }
+    teken() { const n = "mdi" + (this.getAttribute("icon") || "").replace("mdi:", "").split("-").map((s) => s[0].toUpperCase() + s.slice(1)).join("");
+      this.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" style="display:block"><path fill="currentColor" d="${mdi[n] || ""}"/></svg>`; } });
+
+  const route = await (await fetch("route.json")).json();
+  // Echte voorbeeldroutes voor fiets (Valhalla) en OV (Transitous), Domplein → Amersfoort.
+  const fietsroute = await (await fetch("route-fiets.json")).json();
+  const ovroute = await (await fetch("route-ov.json")).json();
+  // Een echte autoroute Utrecht → Parijs (OpenStreetMap), met voorbeeldmeldingen uit drie landen.
+  const parijsroute = await (await fetch("route-parijs.json")).json();
+  const AVATAR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b8def"/><circle cx="32" cy="25" r="12" fill="#fff"/><path d="M10 60c2-13 11-20 22-20s20 7 22 20z" fill="#fff"/></svg>');
+  const min = 60000;
+  const iso = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, "0"), o = -d.getTimezoneOffset();
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00${o >= 0 ? "+" : "-"}${p(Math.floor(Math.abs(o) / 60))}:${p(Math.abs(o) % 60)}`; };
+  const rond = (t) => Math.round(t / (5 * min)) * 5 * min;
+
+  // Werkzaamheden lopen altijd nog een paar dagen door, ongeval is 'nu'.
+  const nuS = Date.now() / 1000;
+  for (const m of route.meldingen) { m.begin = nuS - 2 * 86400; if (m.werk) m.eind = Math.floor(nuS / 86400 + 3) * 86400 + 4 * 3600; }
+
+  function afspraken(moment) {
+    const nu = Date.now();
+    let s1 = rond(nu + 95 * min);
+    if (moment === "spits") { const d = new Date(); d.setHours(17, 30, 0, 0); if (d.getTime() < nu) d.setDate(d.getDate() + 1); s1 = d.getTime(); }
+    if (moment === "laat") s1 = rond(nu + 35 * min);
+    const maak = (titel, start, adres, minuten, x) => ({ titel, start: iso(start), locatie: adres, minuten, regen_extra: 0, minuten_tomtom: minuten,
+      spits_extra: 0, ndw_extra: 0, ndw_km: 0, minuten_rustig: 29, berekend: iso(nu - 3 * min), bron: "TomTom", voorspeld: true, vanaf_huis: true,
+      km: 28.7, route: "A28", marge: 10, van: { lat: 52.0907, lon: 5.1214 }, naar: { lat: 52.1561, lon: 5.3878 }, adres,
+      straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"],
+      aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), ...x });
+    const tennis = rond(s1 + (27 * 60 - 30) * min);
+    const opDag = (dagen, uur) => { const d = new Date(nu + dagen * 864e5); d.setHours(uur, 0, 0, 0); return d.getTime(); };
+    return {
+      afspraken: [
+        maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5, vervoer: "auto" }),
+        fiets(maak("Tennistraining 🚲", tennis, "Sportlaan 10, Amersfoort", 31)),
+        ov(maak("Verjaardag 🚆", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30)),
+        parijs(maak("Weekend Parijs", opDag(5, 15), "Louvre, Parijs", 0)),
+      ],
+      zonder: [
+        { titel: "Kapper", start: iso(opDag(2, 10)), locatie: "Domplein 2, Utrecht", vervoer: "auto", reden: "dicht_bij_huis" },
+        { titel: "Thuiswerken", start: iso(opDag(3, 9)), locatie: "Thuis", vervoer: "auto", reden: "uitgesloten" },
+      ],
+      maak,
+    };
+  }
+  // Dezelfde afspraak met de fiets: zonder verkeer, spits of NDW.
+  function fiets(a) {
+    // Met windkracht 4 uit het oosten (tegenwind: 9 min langer) en een bui rond vertrek.
+    const minuten = fietsroute.minuten + 9, vertrek = new Date(a.aankomst).getTime() - minuten * min;
+    return { ...a, vervoer: "fiets", minuten, minuten_tomtom: fietsroute.minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, route: "", km: fietsroute.km, straten: fietsroute.straten, vertrek: iso(vertrek), bron: "Valhalla", wind_extra: 9,
+      wind: { kmh: 24, bft: 4, van: 80, tegen: 11.4, tegen_deel: 0.8, factor: 1.1, extra: 9 },
+      regen: { bron: "Buienradar", mm: 0.8, droog: false, droog_vanaf: iso(vertrek + 25 * min) } };
+  }
+  // Dezelfde afspraak met het OV: een echte reis van Transitous (lopen, trein, bus, lopen).
+  function ov(a) {
+    const aankomst = new Date(a.aankomst).getTime() - 5 * min, minuten = ovroute.minuten, t0 = aankomst - minuten * min;
+    const delen = ovroute.delen.map(({ m0, m1, ...d }) => ({ ...d, vertrek: iso(t0 + m0 * min), aankomst: iso(t0 + m1 * min) }));
+    return { ...a, vervoer: "ov", minuten, minuten_tomtom: minuten, minuten_rustig: null, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, route: ovroute.lijnen.join(" · "), km: ovroute.km, straten: ovroute.lijnen, bron: "Transitous",
+      aankomst: iso(aankomst), vertrek: iso(t0), delen };
+  }
+  // Lange rit over de grens: 5,5 uur rijden, twee kwartier pauze, meldingen uit drie landen.
+  function parijs(a) {
+    const pauze = 30, rijden = parijsroute.minuten + 13, minuten = rijden + pauze;
+    return { ...a, vervoer: "auto", minuten, minuten_tomtom: rijden, minuten_rustig: parijsroute.minuten, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
+      regen_extra: 0, pauze_extra: pauze, km: parijsroute.km, route: "A27; E19; E17; A1", straten: parijsroute.straten,
+      adres: "Musée du Louvre, Rue de Rivoli, 75001 Paris, France", naar: { lat: 48.8606, lon: 2.3376 },
+      vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
+  }
+  function auto(a) {
+    return { ...a, vervoer: "auto", minuten: 31, minuten_tomtom: 31, minuten_rustig: 29, route: "A28",
+      straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"], vertrek: iso(new Date(a.aankomst).getTime() - 31 * min) };
+  }
+
+  // Versie in het adres, zodat de browser na een nieuwe release niet de oude kaart uit de cache haalt.
+  await import("./reistijd-afspraken-card.js?v=__VERSIE__");
+
+  const $ = (id) => document.getElementById(id);
+  document.body.classList.toggle("telefoon", new URLSearchParams(location.search).has("telefoon"));
+  let kaart, vorige = "";
+
+  // Instellingen van index.html: de kaartconfig plus thema, taal, moment, breedte en schaal.
+  function zet(s) {
+    document.body.classList.toggle("donker", s.thema === "donker");
+    document.documentElement.lang = s.taal;
+    $("titel").textContent = s.taal === "nl" ? "Overzicht" : "Overview";
+    $("voorbeeld").style.setProperty("--breed", s.breed ? s.breed + "px" : "100%");
+    $("voorbeeld").style.setProperty("--reistijd-schaal", s.schaal || 1);
+    const sleutel = JSON.stringify([s.config, s.thema, s.taal, s.moment]);
+    if (sleutel === vorige) return;
+    vorige = sleutel;
+    // De kaart opnieuw opbouwen (een nieuwe config is ook in Home Assistant een nieuwe kaart).
+    if (kaart) { if (kaart._sluitPopup) kaart._sluitPopup(); kaart.remove(); }
+    kaart = document.createElement("reistijd-afspraken-card");
+    const { type, ...rest } = s.config;
+    kaart.setConfig(rest);
+    $("voorbeeld").appendChild(kaart);
+    const data = afspraken(s.moment);
+    const maakHass = () => ({
+      states: { "sensor.reistijd_volgende_afspraak": { state: String(data.afspraken[0].minuten),
+        attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], persoon: "person.demo" } },
+        // Voorbeeldpersoon met een getekende avatar (geen echte foto), net onderweg.
+        "person.demo": { state: "home", attributes: { latitude: 52.0907, longitude: 5.1214, entity_picture: AVATAR } } },
+      themes: { darkMode: s.thema === "donker" },
+      locale: { language: s.taal },
+      callWS,
+      fetchWithAuth: async () => ({ ok: false }),
+    });
+    // Nagebootste integratie: route (ook met ander vervoer) en 'Route berekenen'.
+    async function callWS(m) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (m.type.endsWith("/bereken")) {
+        const i = data.zonder.findIndex((z) => z.titel === m.titel && z.start === m.start);
+        if (i < 0) return { afspraak: null, reden: "geen_route" };
+        const [z] = data.zonder.splice(i, 1);
+        await new Promise((r) => setTimeout(r, 900));
+        const a = data.maak(z.titel, new Date(z.start).getTime(), z.locatie, 33, { vervoer: "auto" });
+        data.afspraken.push(a);
+        data.afspraken.sort((x, y) => new Date(x.start) - new Date(y.start));
+        kaart.hass = maakHass();
+        return { afspraak: a };
+      }
+      if (!m.type.endsWith("/route")) return null;
+      let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
+      if (a.titel === "Weekend Parijs") {
+        // Te ver om te fietsen of (in dit voorbeeld) met het OV: de kaart zegt dat en toont de autoroute.
+        if (m.vervoer && m.vervoer !== "auto") throw { message: m.vervoer === "fiets" ? "te ver om te fietsen" : "geen reis gevonden" };
+        const { km, minuten, straten, ...r } = structuredClone(parijsroute);
+        for (const x of r.meldingen) { x.begin = nuS - 86400; if (x.werk) x.eind = Math.floor(nuS / 86400 + 7) * 86400 + 4 * 3600; else x.nu = true; }
+        return { afspraak: a, ...r };
+      }
+      if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
+      const r = structuredClone(route);
+      // Fiets: alleen bruggen die tijdens de rit open staan; OV: geen meldingen.
+      const fp = fietsroute.punten, b = Math.round(fp.length * 0.7);
+      const brug = { tekst: "Brug open (gepland)", niveau: 2, icoon: "mdi:bridge", werk: false, van: b, tot: b, bron: "NDW",
+        begin: new Date(a.vertrek).getTime() / 1000 + 3600, eind: new Date(a.vertrek).getTime() / 1000 + 3960, lijn: [fp[b]] };
+      if (a.vervoer !== "auto") return { afspraak: a, punten: a.vervoer === "fiets" ? fp : ovroute.punten, secties: [], ndw: [], flitsers: [],
+        drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: a.vervoer === "fiets" ? [brug] : [] };
+      return { afspraak: a, ...r };
+    }
+    kaart.hass = maakHass();
+  }
+  window.zet = zet;
+  // Laat index.html weten dat dit dashboard klaar is; los geopend toont het de standaardkaart.
+  if (parent !== window && parent.dashboardKlaar) parent.dashboardKlaar(window);
+  else zet({ config: { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak" },
+    thema: matchMedia("(prefers-color-scheme: dark)").matches ? "donker" : "licht", taal: "nl", moment: "nu" });
+</script>
+</body>
+</html>

@@ -41,7 +41,7 @@
   .balk i:nth-child(2) { background: #febc2e; } .balk i:nth-child(3) { background: #28c840; }
   .balk span { margin-left: 14px; font-size: 11px; color: #9aa3b2; }
   /* De playground op 1100 px breed, verkleind naar 680 px. */
-  .scherm iframe { border: 0; width: 1100px; height: 760px; transform: scale(.6182); transform-origin: 0 0; }
+  .scherm iframe { border: 0; width: 1100px; height: 724px; transform: scale(.6182); transform-origin: 0 0; }
 
   .telefoon { position: absolute; left: 640px; top: 318px; width: 214px; height: 400px; border-radius: 34px; padding: 9px;
     background: #0b0f17; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.12); }
@@ -68,38 +68,22 @@
 </div>
 
 <div class="scherm"><div class="balk"><i></i><i></i><i></i><span>Home Assistant · Dashboard</span></div>
-  <iframe id="groot" src="index.html" title=""></iframe></div>
-<div class="telefoon"><div class="glas"><iframe id="klein" src="index.html" title=""></iframe></div></div>
+  <iframe id="groot" src="dashboard.html" title=""></iframe></div>
+<div class="telefoon"><div class="glas"><iframe id="klein" src="dashboard.html?telefoon=1" title=""></iframe></div></div>
 
 <script>
-  // In elke playground: alleen de kaart laten staan en de gewenste weergave kiezen.
+  // De dashboards van de playground melden zich; dan het donkere thema en de gewenste afspraak kiezen.
   const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function zet(frame, { thema, telefoon, afspraak }) {
-    // Wachten tot de playground zelf (niet de lege beginpagina) geladen is en de kaart er staat.
-    let doc;
-    for (let i = 0; i < 100; i++) {
-      doc = frame.contentDocument;
-      if (doc && doc.location.href.includes("index.html") && doc.querySelector("reistijd-afspraken-card")) break;
-      await wacht(100);
-    }
-    const stijl = doc.createElement("style");
-    stijl.textContent = `header, main > .paneel, main > :not(:has(#voorbeeld)) { display: none !important; }
-      main { display: block !important; padding: ${telefoon ? "40px 0 0" : "14px"} !important; }
-      [data-t="uitleg"], .uitleg { display: none !important; }
-      #voorbeeld > :not(reistijd-afspraken-card) { display: none !important; }`;
-    doc.head.appendChild(stijl);
-    doc.querySelector(`#thema [data-waarde="${thema}"]`).click();
-    if (!afspraak) return;
-    // Na het wisselen van thema bouwt de playground de kaart opnieuw: wachten op de nieuwe knoppen.
+  window.dashboardKlaar = async (w) => {
+    w.zet({ config: { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak" }, thema: "donker", taal: "nl", moment: "nu" });
+    const afspraak = w.frameElement.id === "groot" ? "Weekend Parijs" : "Tandarts";
     for (let i = 0; i < 80; i++) {
       await wacht(150);
-      const kaart = doc.querySelector("reistijd-afspraken-card");
+      const kaart = w.document.querySelector("reistijd-afspraken-card");
       const knop = kaart && [...kaart.shadowRoot.querySelectorAll("button[data-i]")].find((b) => b.innerText.includes(afspraak));
       if (knop) { knop.click(); break; }
     }
-  }
-  zet(document.getElementById("groot"), { thema: "donker", afspraak: "Weekend Parijs" });
-  zet(document.getElementById("klein"), { thema: "donker", telefoon: true, afspraak: "Tandarts" });
+  };
 </script>
 </body>
 </html>
