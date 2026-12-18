@@ -8,10 +8,11 @@ from pathlib import Path
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
-from homeassistant.core import Event, HomeAssistant, ServiceCall
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
@@ -70,10 +71,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> 
 
     if not hass.is_running:
         # Agenda's (bijv. Google) zijn pas na het opstarten beschikbaar: dan meteen opnieuw rekenen.
-        async def _na_opstarten(_event: Event) -> None:
+        # async_at_started i.p.v. bus.async_listen_once: die afmelding is ook veilig als het
+        # opstartmoment al voorbij is (herladen na de start gaf "Unable to remove unknown job listener").
+        async def _na_opstarten(_hass: HomeAssistant) -> None:
             await coordinator.async_request_refresh()
 
-        entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _na_opstarten))
+        entry.async_on_unload(async_at_started(hass, _na_opstarten))
     return True
 
 

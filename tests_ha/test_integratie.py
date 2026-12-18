@@ -1013,3 +1013,22 @@ async def test_pauzes_instelbaar(hass: HomeAssistant, basis):
         hass.config_entries.async_update_entry(entry, options={**OPTIES, "pauzes": True})
         await hass.async_block_till_done()
         assert eerste()["pauze_extra"] == 15
+
+
+async def test_herladen_na_opstarten_zonder_listenerfout(hass: HomeAssistant, basis, caplog):
+    """Ingesteld tijdens het opstarten en daarna herladen: geen 'Unable to remove unknown job listener'."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    hass.set_state(CoreState.not_running)
+    entry, _, _ = await _installeer(hass)
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert "Unable to remove unknown job listener" not in caplog.text
