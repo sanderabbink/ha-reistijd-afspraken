@@ -1363,11 +1363,25 @@ async def test_afspraken_achter_elkaar(hass: HomeAssistant, basis, hass_ws_clien
     # Klant A: geen terugreis naar huis, wel door naar Klant B; de terugreis komt na Klant B.
     assert a["door_naar"] == "Klant B" and a["door_naar_start"] == b["start"] and "terug" not in a
     assert b["terug"]["van"] == {"lat": klant_b["lat"], "lon": klant_b["lon"]}
-    # Toch naar huis na Klant A? Op de kaart blijft Terug te kiezen: dan rekent hij hem op verzoek.
+    # Met de fiets (de vervoerwissel op de kaart): ook vanaf Klant A, en nog krapper.
+    fietsroute = Route(
+        80, 80, 20.0, ["Fietspad"], [(NAAR["lat"], NAAR["lon"]), (klant_b["lat"], klant_b["lon"])], bron="Valhalla"
+    )
     ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(return_value=fietsroute)) as fiets:
+        await ws.send_json(
+            {"id": 9, "type": f"{DOMAIN}/route", "titel": "Klant B", "start": b["start"], "vervoer": "fiets"}
+        )
+        res = await ws.receive_json()
+    assert res["success"], res
+    alt = res["result"]["afspraak"]
+    assert fiets.call_args.args[1] == (NAAR["lat"], NAAR["lon"])
+    assert alt["vanaf"] == "Klant A" and alt["te_laat"] == 60  # 20 min tijd, 80 min fietsen
+    assert alt["vertrek"] == (dag + timedelta(hours=2)).isoformat()
+    # Toch naar huis na Klant A? Op de kaart blijft Terug te kiezen: dan rekent hij hem op verzoek.
     with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())):
         await ws.send_json(
-            {"id": 1, "type": f"{DOMAIN}/route", "titel": "Klant A", "start": a["start"], "richting": "terug"}
+            {"id": 10, "type": f"{DOMAIN}/route", "titel": "Klant A", "start": a["start"], "richting": "terug"}
         )
         res = await ws.receive_json()
     assert res["success"], res

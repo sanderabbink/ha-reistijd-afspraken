@@ -1462,6 +1462,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         if vervoer == FIETS:
             alt = await self._fietsweer(alt, route, await self._weer())
+        # Doorrijden vanaf de vorige afspraak geldt ook met ander vervoer (ook "te krap").
+        for x in ("vanaf", "vanaf_start", "vanaf_eind", "door_naar", "door_naar_start", "eind"):
+            if afspraak.get(x) is not None:
+                alt[x] = afspraak[x]
+        rekenen.keten_toepassen(alt)
         details = {
             "punten": [[round(a, 5), round(b, 5)] for a, b in route.punten],
             "secties": [] if fiets else route.secties,
