@@ -1304,3 +1304,87 @@ async def test_terugreis_met_ander_vervoer(hass: HomeAssistant, basis, hass_ws_c
     assert fiets.call_args.args[1] == (NAAR["lat"], NAAR["lon"])  # van het adres naar huis
     # De terugreis met de auto in de lijst blijft gewoon staan.
     assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["terug"]["vervoer"] == "auto"
+
+
+async def test_afspraken_achter_elkaar(hass: HomeAssistant, basis):
+    """Twee klanten op een dag: de tweede rekent vanaf de eerste, met een waarschuwing als het te krap is."""
+    dag = basis["start"].replace(hour=10)
+    klant_b = {"lat": 52.2215, "lon": 6.8937, "naam": "Hengelosestraat 1, Enschede"}
+
+    async def get_events(call) -> ServiceResponse:
+        return {
+            "calendar.prive": {
+                "events": [
+                    {
+                        "summary": "Klant A",
+                        "start": dag.isoformat(),
+                        "end": (dag + timedelta(hours=2)).isoformat(),
+                        "location": "Tellegenlaan 3, 6814 BT Arnhem",
+                    },
+                    {
+                        "summary": "Klant B",
+                        "start": (dag + timedelta(hours=2, minutes=30)).isoformat(),
+                        "end": (dag + timedelta(hours=4)).isoformat(),
+                        "location": "Hengelosestraat 1, Enschede",
+                    },
+                ]
+            },
+        }
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+
+    async def zoek(_sessie, adres, **_kw):
+        return klant_b if "Enschede" in adres else NAAR
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"api_key": SLEUTEL},
+        options={**OPTIES, "keten_agendas": ["calendar.prive"]},
+        unique_id="person.sander",
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())) as tt,
+        patch(f"{CC}.coordinator.pdok.zoek_adres", side_effect=zoek),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    a, b = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"]
+    # Klant B: vanaf Klant A, niet van huis.
+    assert b["vanaf"] == "Klant A" and not b["vanaf_huis"]
+    assert b["van"] == {"lat": NAAR["lat"], "lon": NAAR["lon"]}
+    assert any(
+        c.args[2] == (NAAR["lat"], NAAR["lon"]) and c.args[3] == (klant_b["lat"], klant_b["lon"])
+        for c in tt.call_args_list
+    )
+    # 20 min tussen einde en aankomst, 32 min rijden: 12 min te laat, vertrek bij het einde van Klant A.
+    assert b["minuten"] == 32 and b["te_laat"] == 12
+    assert b["vertrek"] == (dag + timedelta(hours=2)).isoformat()
+    # Klant A: geen terugreis naar huis, wel door naar Klant B; de terugreis komt na Klant B.
+    assert a["door_naar"] == "Klant B" and "terug" not in a
+    assert b["terug"]["van"] == {"lat": klant_b["lat"], "lon": klant_b["lon"]}
+
+
+async def test_achter_elkaar_uit_zonder_agenda(hass: HomeAssistant, basis):
+    """Zonder de optie rekent elke afspraak gewoon vanaf huis."""
+    dag = basis["start"].replace(hour=10)
+
+    async def get_events(call) -> ServiceResponse:
+        return {
+            "calendar.prive": {
+                "events": [
+                    {
+                        "summary": t,
+                        "start": s.isoformat(),
+                        "end": (s + timedelta(hours=1)).isoformat(),
+                        "location": "Tellegenlaan 3, 6814 BT Arnhem",
+                    }
+                    for t, s in (("Klant A", dag), ("Klant B", dag + timedelta(hours=1, minutes=15)))
+                ]
+            },
+        }
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    await _installeer(hass)
+    lijst = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"]
+    assert all("vanaf" not in a and "door_naar" not in a for a in lijst)

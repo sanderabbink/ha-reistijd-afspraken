@@ -30,6 +30,7 @@ from .const import (
     CONF_GEEN_WERK,
     CONF_HELE_DAG,
     CONF_INTERVAL,
+    CONF_KETEN_AGENDAS,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
@@ -115,6 +116,7 @@ BLOKKEN = {
         CONF_FIETS_AGENDAS,
         CONF_OV,
         CONF_OV_AGENDAS,
+        CONF_KETEN_AGENDAS,
         CONF_DAGEN,
         CONF_INTERVAL,
         CONF_RITTEN_IMPORT,
@@ -185,6 +187,7 @@ def _instellingen_schema(
         vol.Optional(CONF_FIETS_AGENDAS, description=voorstel(CONF_FIETS_AGENDAS)): _entiteit("calendar", True),
         vol.Required(CONF_OV, default=huidig.get(CONF_OV, STANDAARD_OV)): selector.TextSelector(),
         vol.Optional(CONF_OV_AGENDAS, description=voorstel(CONF_OV_AGENDAS)): _entiteit("calendar", True),
+        vol.Optional(CONF_KETEN_AGENDAS, description=voorstel(CONF_KETEN_AGENDAS)): _entiteit("calendar", True),
         vol.Required(CONF_DAGEN, default=huidig.get(CONF_DAGEN, STANDAARD_DAGEN)): _getal(1, 62, "d"),
         vol.Required(CONF_INTERVAL, default=huidig.get(CONF_INTERVAL, STANDAARD_INTERVAL)): _getal(5, 60, "min"),
     }

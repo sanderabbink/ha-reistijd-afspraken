@@ -31,6 +31,7 @@ CONF_FIETS = "fiets_woorden"
 CONF_OV = "ov_woorden"
 CONF_FIETSTYPE = "fiets_type"
 CONF_TERUGREIS = "terugreis"  # na de afspraak: de reis terug naar huis
+CONF_KETEN_AGENDAS = "keten_agendas"  # afspraken uit deze agenda's: doorrijden vanaf de vorige afspraak
 
 STANDAARD_MARGE = 10
 STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"

@@ -205,7 +205,13 @@ def kandidaten(
                 vervoer = "auto"
             else:
                 vervoer = standaard
-            k: dict[str, Any] = {"titel": titel, "start": start, "locatie": loc, "vervoer": vervoer}
+            k: dict[str, Any] = {
+                "titel": titel,
+                "start": start,
+                "locatie": loc,
+                "vervoer": vervoer,
+                "agenda": agenda_id,
+            }
             # Eindtijd (voor de terugreis): alleen bij een afspraak met een tijd, en na het begin.
             eind = str(e.get("end") or "")
             if not is_hele_dag and "T" in eind and (einde := _als_datetime(eind)) is not None and einde > begin:
@@ -464,6 +470,69 @@ def lopend(afspraak: Mapping[str, Any] | None, nu: datetime) -> bool:
     thuis = _als_datetime((afspraak.get("terug") or {}).get("thuis"))
     grens = (thuis or eind + timedelta(hours=1)) + timedelta(minutes=15)
     return nu < max(grens, eind + timedelta(minutes=TERUG_WEGKOMEN_MIN))
+
+
+KETEN_THUIS_MIN = 30  # minder dan een half uur thuis tussen twee afspraken: dan rijd je door
+SNELHEID_KMH = {"auto": 55, "fiets": 16, "ov": 25}  # grove schatting, met 30 % omweg
+
+
+def schat_minuten(km: float, vervoer: str = "auto") -> int:
+    """Ruwe reistijd voor een afstand in rechte lijn (om te kiezen of je tussendoor naar huis gaat)."""
+    return round(km * 1.3 / SNELHEID_KMH.get(vervoer, 55) * 60)
+
+
+def vorige_in_keten(
+    afspraken: Iterable[Mapping[str, Any]], kandidaat: Mapping[str, Any], tijdzone: Any = None
+) -> dict[str, Any] | None:
+    """De afspraak die op dezelfde dag het laatst eindigt vóór deze begint (met adres en eindtijd)."""
+    start = _als_datetime(kandidaat["start"])
+    if start is None:
+        return None
+    dag = (start.astimezone(tijdzone) if tijdzone else start).date()
+    beste: tuple[datetime, Mapping[str, Any]] | None = None
+    for a in afspraken:
+        if a.get("titel") == kandidaat["titel"] and a.get("start") == kandidaat["start"]:
+            continue
+        begin, eind = _als_datetime(a.get("start")), _als_datetime(a.get("eind"))
+        if begin is None or eind is None or not a.get("naar") or begin >= start or eind > start:
+            continue
+        if (eind.astimezone(tijdzone) if tijdzone else eind).date() != dag:
+            continue
+        if beste is None or eind > beste[0]:
+            beste = (eind, a)
+    return dict(beste[1]) if beste else None
+
+
+def doorrijden(vorige: Mapping[str, Any], start: datetime, marge: int, naar_huis: int, huis_naar: int) -> bool:
+    """Rijd je door, of ga je tussendoor naar huis? Door als je minder dan een half uur thuis zou zijn."""
+    eind = _als_datetime(vorige.get("eind"))
+    if eind is None:
+        return False
+    tussen = (start - timedelta(minutes=marge) - eind).total_seconds() / 60
+    return tussen - naar_huis - huis_naar < KETEN_THUIS_MIN
+
+
+def keten_toepassen(afspraak: dict[str, Any]) -> None:
+    """Rijd je door vanaf een vorige afspraak, dan kun je pas weg als die afgelopen is. Is de rit
+    daarvoor te krap, dan wordt het vertrek het einde van de vorige afspraak en zegt `te_laat` hoeveel
+    minuten je te laat komt."""
+    if not afspraak.get("vanaf_eind"):
+        afspraak.pop("te_laat", None)
+        return
+    afspraak.setdefault("vertrek_nodig", afspraak["vertrek"])
+    afspraak.setdefault("aankomst_gepland", afspraak["aankomst"])
+    nodig = _als_datetime(afspraak["vertrek_nodig"])
+    eind = _als_datetime(afspraak["vanaf_eind"])
+    if nodig is None or eind is None or nodig >= eind:
+        afspraak["vertrek"], afspraak["aankomst"] = afspraak["vertrek_nodig"], afspraak["aankomst_gepland"]
+        afspraak.pop("te_laat", None)
+        return
+    laat = round((eind - nodig).total_seconds() / 60)
+    afspraak["te_laat"] = laat
+    afspraak["vertrek"] = eind.isoformat()
+    aankomst = _als_datetime(afspraak["aankomst_gepland"])
+    if aankomst is not None:
+        afspraak["aankomst"] = (aankomst + timedelta(minutes=laat)).isoformat()
 
 
 def nu_vertrekken(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> list[dict[str, Any]]:

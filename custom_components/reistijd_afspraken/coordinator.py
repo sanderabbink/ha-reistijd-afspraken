@@ -59,6 +59,7 @@ from .const import (
     CONF_GEEN_WERK,
     CONF_HELE_DAG,
     CONF_INTERVAL,
+    CONF_KETEN_AGENDAS,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
@@ -692,7 +693,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         afspraken = [
             a
             for a in self.data.get("afspraken", [])
-            if _agendasleutel(a) in sleutels or (a.get("terug") and rekenen.lopend(a, nu))
+            if _agendasleutel(a) in sleutels or ((a.get("terug") or a.get("door_naar")) and rekenen.lopend(a, nu))
         ]
         zonder = [z for z in self.data.get("zonder_route", []) if _agendasleutel(z) in sleutels]
         bekend = {_agendasleutel(a) for a in afspraken + zonder}
@@ -761,6 +762,19 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 | ({"hele_dag": True} if k.get("hele_dag") else {})
             )
 
+        # Afspraken die bezig zijn staan niet meer in de agenda-lijst (die begint bij nu): houden tot
+        # je thuis bent (met de terugreis) of tot je doorrijdt naar de volgende.
+        gezien_k = {sleutel(k["titel"], k["start"]) for k in kandidaten}
+        lopende = [
+            dict(a)
+            for a in vorige
+            if (a.get("terug") or a.get("door_naar"))
+            and rekenen.lopend(a, nu)
+            and sleutel(a["titel"], a["start"]) not in gezien_k
+        ]
+        eindtijden = {sleutel(k["titel"], k["start"]): k.get("eind") for k in kandidaten}
+        keten_agendas = set(self._opt(CONF_KETEN_AGENDAS, []) or [])
+
         for k in kandidaten:
             hand = sleutel(k["titel"], k["start"]) in self._handmatig
             if k.get("uitgesloten") and not hand:
@@ -770,6 +784,15 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zonder_route(k, "later")
                 continue
             vorig = rekenen.zoek_vorige(vorige, k)
+            # Afspraken achter elkaar: doorrijden vanaf de vorige afspraak (of tussendoor naar huis).
+            keten = None
+            if k.get("agenda") in keten_agendas:
+                keten = await self._keten_voor(sessie, k, lopende + resultaten, thuis, marge, vorig)
+            keten_anders = vorig is not None and (
+                vorig.get("vanaf"),
+                vorig.get("vanaf_start"),
+                vorig.get("vanaf_eind"),
+            ) != ((keten["titel"], keten["start"], keten["eind"]) if keten else (None, None, None))
             # TomTom aan- of uitgezet: een autoroute van de andere bron niet hergebruiken.
             andere_bron = (
                 vorig is not None
@@ -780,12 +803,32 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             pauzes_anders = vorig is not None and bool(vorig.get("pauze_extra")) != bool(
                 self._opt(CONF_PAUZES, True) and vorig.get("vervoer") != "ov" and vorig.get("minuten", 0) > 120
             )
-            if not forceer and not andere_bron and not pauzes_anders and rekenen.mag_hergebruiken(vorig, nu):
+            if (
+                not forceer
+                and not andere_bron
+                and not pauzes_anders
+                and not keten_anders
+                and rekenen.mag_hergebruiken(vorig, nu)
+            ):
+                vorig["eind"] = eindtijden.get(sleutel(k["titel"], k["start"]))  # type: ignore[index]
                 resultaten.append(vorig)  # type: ignore[arg-type]
                 continue
             nieuw = await self._bereken(
-                sessie, sleutel_tt, k, nu, thuis, herkomst, marge, vensters, factor, verwachting, handmatig=hand
+                sessie,
+                sleutel_tt,
+                k,
+                nu,
+                thuis,
+                herkomst,
+                marge,
+                vensters,
+                factor,
+                verwachting,
+                handmatig=hand,
+                vanaf=keten,
             )
+            if nieuw is not None:
+                nieuw["eind"] = eindtijden.get(sleutel(k["titel"], k["start"]))
             if nieuw is not None and k.get("hele_dag"):
                 nieuw["hele_dag"] = True  # starttijd aangenomen; de kaart zegt dat
             if nieuw is not None:
@@ -795,23 +838,23 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 zonder_route(k, self._reden or "geen_route")
         # De eindtijd kan veranderen zonder dat de route anders wordt.
-        eindtijden = {sleutel(k["titel"], k["start"]): k.get("eind") for k in kandidaten}
         for a in resultaten:
             if (eind := eindtijden.get(sleutel(a["titel"], a["start"]))) is not None:
                 a["eind"] = eind
             else:
                 a.pop("eind", None)
 
+        # Doorrijden: niet eerder weg dan de vorige afspraak afgelopen is; die vorige zegt waar je heen gaat.
+        resultaten = lopende + resultaten
+        door = {sleutel(a["vanaf"], a["vanaf_start"]): a["titel"] for a in resultaten if a.get("vanaf")}
+        for a in resultaten:
+            rekenen.keten_toepassen(a)
+            if (naar := door.get(sleutel(a["titel"], a["start"]))) is not None:
+                a["door_naar"] = naar
+            else:
+                a.pop("door_naar", None)
+
         if self._opt(CONF_TERUGREIS, True):
-            # Een afspraak die bezig is staat niet meer in de agenda-lijst (die begint bij nu):
-            # houden tot je thuis bent, met de terugreis.
-            gezien = {sleutel(a["titel"], a["start"]) for a in resultaten}
-            lopende = [
-                dict(a)
-                for a in vorige
-                if a.get("terug") and rekenen.lopend(a, nu) and sleutel(a["titel"], a["start"]) not in gezien
-            ]
-            resultaten = lopende + resultaten
             await self._terugreizen(resultaten, nu, thuis, vensters, factor, verwachting, forceer=forceer)
         else:
             for a in resultaten:
@@ -821,6 +864,34 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._vorige = resultaten
         self._store.async_delay_save(self._opslag, 5)
         return {"afspraken": resultaten, "zonder_route": zonder[:MAX_ZONDER_ROUTE], "bijgewerkt": nu.isoformat()}
+
+    async def _keten_voor(
+        self,
+        sessie: Any,
+        k: dict[str, Any],
+        eerder: list[dict[str, Any]],
+        thuis: tuple[float, float],
+        marge: int,
+        vorig: dict[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        """De vorige afspraak als je daarvandaan doorrijdt, of None als je tussendoor naar huis gaat."""
+        p = rekenen.vorige_in_keten(eerder, k, dt_util.get_default_time_zone())
+        if p is None:
+            return None
+        punt = (vorig or {}).get("naar") or await self._geocode(sessie, k["locatie"])
+        if not punt or punt.get("lat") is None:
+            return None
+        vervoer = k.get("vervoer", AUTO)
+        # Naar huis: zo lang als de rit naar de vorige afspraak (zonder verkeer), verder geschat.
+        naar_huis = (
+            int(p.get("minuten_tomtom") or p.get("minuten") or 0)
+            if p.get("vanaf_huis") and not p.get("vanaf")
+            else rekenen.schat_minuten(afstand_km((p["naar"]["lat"], p["naar"]["lon"]), thuis), vervoer)
+        )
+        huis_naar = rekenen.schat_minuten(afstand_km(thuis, (punt["lat"], punt["lon"])), vervoer)
+        if not rekenen.doorrijden(p, datetime.fromisoformat(k["start"]), marge, naar_huis, huis_naar):
+            return None
+        return {x: p[x] for x in ("titel", "start", "eind", "naar")}
 
     async def _terugreizen(
         self,
@@ -837,14 +908,24 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         met TomTom). Ver vooruit eens per uur met de voorspelling; vanaf anderhalf uur voor het
         terugrijden elke ronde met het verkeer van nu, en het laatste uur ook met de metingen."""
         volgende = rekenen.volgende(afspraken, nu)
+        # Rijd je na de eerstvolgende door naar een volgende afspraak, dan gaat het om de terugreis
+        # na de laatste van die reeks.
+        volgorde = {sleutel(a["vanaf"], a["vanaf_start"]): a for a in afspraken if a.get("vanaf")}
+        laatste, gezien = volgende, set()
+        while laatste and (s := sleutel(laatste["titel"], laatste["start"])) in volgorde and s not in gezien:
+            gezien.add(s)
+            laatste = volgorde[s]
         doelen = {
             sleutel(a["titel"], a["start"])
             for a in afspraken
-            if a.get("eind") and (rekenen.lopend(a, nu) or (volgende and a["start"] == volgende["start"]))
+            if a.get("eind")
+            and (
+                rekenen.lopend(a, nu) or (laatste and a["titel"] == laatste["titel"] and a["start"] == laatste["start"])
+            )
         }
         for a in afspraken:
             k = sleutel(a["titel"], a["start"])
-            if k not in doelen or not a.get("naar"):
+            if k not in doelen or not a.get("naar") or a.get("door_naar"):
                 a.pop("terug", None)
                 continue
             eind = datetime.fromisoformat(a["eind"])
@@ -1137,9 +1218,20 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         verwachting: list[dict[str, Any]],
         *,
         handmatig: bool = False,
+        vanaf: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         start = datetime.fromisoformat(k["start"])
         van = herkomst if rekenen.vanaf_huidige_plek(start, nu) else thuis
+        # Doorrijden vanaf de vorige afspraak; is die al voorbij en ben je onderweg, dan vanaf je
+        # huidige plek.
+        if vanaf is not None and not (
+            nu >= datetime.fromisoformat(vanaf["eind"])
+            and rekenen.vanaf_huidige_plek(start, nu)
+            and self.huidige_plek()
+        ):
+            van = (vanaf["naar"]["lat"], vanaf["naar"]["lon"])
+        else:
+            vanaf = None
         punt = await self._geocode(sessie, k["locatie"])
         if punt is None:
             self._reden = "niet_gevonden"
@@ -1185,6 +1277,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vanaf_huis=afstand_km(van, thuis) <= rekenen.DICHT_BIJ_HUIS_KM,
             pauzes=bool(self._opt(CONF_PAUZES, True)),
         )
+        if vanaf is not None:
+            afspraak |= {"vanaf": vanaf["titel"], "vanaf_start": vanaf["start"], "vanaf_eind": vanaf["eind"]}
         if vervoer == FIETS:
             afspraak = await self._fietsweer(afspraak, route, verwachting)
         flitsers = (

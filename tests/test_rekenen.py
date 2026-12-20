@@ -471,3 +471,51 @@ def test_terug_nodig():
     assert not rekenen.terug_nodig(
         {**oud, "berekend": (dichtbij - timedelta(minutes=2)).isoformat()}, vertrek, dichtbij
     )
+
+
+# ---------- afspraken achter elkaar ----------
+
+
+def _a(titel, start, eind, lat=52.0):
+    return {"titel": titel, "start": start, "eind": eind, "naar": {"lat": lat, "lon": 5.0}}
+
+
+def test_vorige_in_keten():
+    k = {"titel": "Klant B", "start": "2026-12-14T13:00:00+01:00"}
+    lijst = [
+        _a("Ontbijt", "2026-12-14T08:00:00+01:00", "2026-12-14T09:00:00+01:00"),
+        _a("Klant A", "2026-12-14T10:00:00+01:00", "2026-12-14T12:00:00+01:00"),
+        _a("Overlap", "2026-12-14T12:30:00+01:00", "2026-12-14T13:30:00+01:00"),  # eindigt na het begin
+        _a("Gisteren", "2026-12-13T20:00:00+01:00", "2026-12-13T21:00:00+01:00"),
+        {**_a("Zonder adres", "2026-12-14T11:00:00+01:00", "2026-12-14T12:30:00+01:00"), "naar": None},
+    ]
+    assert rekenen.vorige_in_keten(lijst, k, TZ)["titel"] == "Klant A"
+    assert rekenen.vorige_in_keten(lijst[3:], k, TZ) is None  # alleen op dezelfde dag
+
+
+def test_doorrijden_of_naar_huis():
+    start = datetime(2026, 12, 14, 13, 0, tzinfo=TZ)
+    p = {"eind": "2026-12-14T12:00:00+01:00"}
+    # 50 min tussen einde en aankomst, 2 × 20 min naar huis en terug: 10 min thuis → door.
+    assert rekenen.doorrijden(p, start, 10, 20, 20)
+    # Dichtbij huis: 2 × 5 min → 40 min thuis → naar huis.
+    assert not rekenen.doorrijden(p, start, 10, 5, 5)
+    assert rekenen.schat_minuten(10) == 14 and rekenen.schat_minuten(10, "fiets") == 49
+
+
+def test_keten_toepassen_te_krap():
+    a = {
+        "vertrek": "2026-12-14T11:40:00+01:00",
+        "aankomst": "2026-12-14T12:50:00+01:00",
+        "vanaf_eind": "2026-12-14T12:00:00+01:00",
+    }
+    rekenen.keten_toepassen(a)
+    assert a["te_laat"] == 20
+    assert a["vertrek"] == "2026-12-14T12:00:00+01:00" and a["aankomst"] == "2026-12-14T13:10:00+01:00"
+    # Nog een keer (hergebruikt in de volgende ronde): zelfde uitkomst.
+    rekenen.keten_toepassen(a)
+    assert a["te_laat"] == 20 and a["vertrek"] == "2026-12-14T12:00:00+01:00"
+    # De vorige afspraak eindigt eerder: niet meer te krap.
+    a["vanaf_eind"] = "2026-12-14T11:30:00+01:00"
+    rekenen.keten_toepassen(a)
+    assert "te_laat" not in a and a["vertrek"] == "2026-12-14T11:40:00+01:00"

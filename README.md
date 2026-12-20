@@ -26,6 +26,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   - [Met de fiets of het OV](#met-de-fiets-of-het-ov)
   - [Agenda-items zonder route](#agenda-items-zonder-route)
   - [Terugreis](#terugreis)
+  - [Afspraken achter elkaar](#afspraken-achter-elkaar)
   - [Hoogte en opties](#hoogte-en-opties)
   - [Op een telefoon](#op-een-telefoon)
 - [Entiteiten en acties](#entiteiten-en-acties)
@@ -216,6 +217,21 @@ route naar huis met drukte, meldingen en flitsers.
   Afspraken zonder eindtijd en hele-dagafspraken krijgen geen terugreis.
 - Niet nodig? Zet onder *Meer instellingen* **Terugreis** uit.
 
+### Afspraken achter elkaar
+
+Heb je op een dag meer afspraken na elkaar (klanten, patiënten, lessen), kies dan onder *Meer
+instellingen* bij **Afspraken achter elkaar** de agenda's waarvoor dat geldt. Voor een afspraak uit
+zo'n agenda kijkt de integratie naar de afspraak die op dezelfde dag vlak daarvoor eindigt (uit elke
+agenda, met een adres en een eindtijd):
+
+- Ben je tussendoor minder dan een half uur thuis, dan rijd je door: de rit begint bij de vorige
+  afspraak, en de kaart zegt *vanaf Klant A*. Ga je wel naar huis, dan rekent hij gewoon vanaf huis.
+- Je kunt pas weg als de vorige afspraak afgelopen is. Is de rit daarvoor te krap, dan staat er
+  *Te krap: 12 min te laat*, en is de vertrektijd het einde van de vorige afspraak.
+- De vorige afspraak krijgt geen terugreis maar *Daarna door naar Klant B*; de terugreis naar huis
+  komt na de laatste afspraak van de reeks.
+- `sensor.reistijd_vertrek` heeft de attributen `vanaf` en `te_laat` voor je eigen automations.
+
 ### Agenda-items zonder route
 
 Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voor is:
@@ -324,7 +340,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | Entiteit | Inhoud |
 |---|---|
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
-| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, en voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`. |
+| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`, en bij afspraken achter elkaar `vanaf` en `te_laat`. |
 | `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
@@ -347,7 +363,8 @@ de spits geschat is); met het OV ook `delen` (soort, lijn, richting,
 van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
 en `regen` (bron, mm, droog, droog_vanaf). `bron` is TomTom, Valhalla (fiets, of auto zonder
 TomTom) of Transitous (OV). Met een eindtijd in de agenda ook `eind` en `terug` (vertrek, thuis,
-minuten, km, route, bron, live en dezelfde verkeersvelden). Daarnaast heeft de sensor de attributen
+minuten, km, route, bron, live en dezelfde verkeersvelden). Bij afspraken achter elkaar ook `vanaf`,
+`vanaf_start`, `vanaf_eind`, `te_laat` en (bij de vorige afspraak) `door_naar`. Daarnaast heeft de sensor de attributen
 `zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
 </details>
 
@@ -655,7 +672,9 @@ TomTom. Long drives get a 15-minute break per 2 hours (can be turned
 off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
-appointment with an end time (later ones are calculated when you open them). Turn it
+appointment with an end time (later ones are calculated when you open them). With *Afspraken achter
+elkaar* you pick calendars whose appointments are calculated from the previous appointment of the
+day when going home in between makes no sense, with a warning when that is too tight. Turn the return trip
 off with *Terugreis*.
 
 1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or
