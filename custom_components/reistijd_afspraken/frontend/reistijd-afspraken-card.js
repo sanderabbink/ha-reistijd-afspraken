@@ -454,13 +454,17 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .mr .mt small { display: block; font-size: 11px; color: var(--secondary-text-color); }
         .mr em { font-style: normal; font-weight: 600; }
         .mr .mw { flex: none; white-space: nowrap; }
+        .mr .keer { font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 6px; background: rgba(127,127,127,.18); color: var(--secondary-text-color); }
         .meldlijst .meer { justify-self: start; border: none; background: none; padding: 2px 0; font: inherit; font-size: 12px;
                 color: var(--primary-color); cursor: pointer; }
         .sub .regel, .ssub .regel { display: block; }
         .gevonden { margin-top: 2px; display: flex; align-items: center; gap: 4px; }
         .gevonden ha-icon { --mdc-icon-size: 14px; flex: none; }
         .wegen { display: flex; flex-wrap: wrap; gap: 6px; }
-        .weg { padding: 3px 10px; border-radius: 999px; background: rgba(127,127,127,.15); font-size: 14px; font-weight: 500; }
+        .wegen { align-items: center; gap: 4px 6px; }
+        .wegen .via, .wegen .pijl { font-size: 13px; color: var(--secondary-text-color); }
+        .weg { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: rgba(127,127,127,.15); font-size: 13px; font-weight: 600; }
+        .weg i { width: 7px; height: 7px; border-radius: 50%; }
         .leeg { padding: 24px; color: var(--secondary-text-color); }
         .rijen { display: flex; flex-direction: column; padding: 4px 0; }
         .item { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 10px 12px 10px 16px; border: none; background: none;
@@ -474,6 +478,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .item .min { font-size: 16px; font-weight: 500; }
         .item .pijl { color: var(--secondary-text-color); flex: none; }
         .bron { font-size: 11px; color: var(--secondary-text-color); }
+        button.bron { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; border: none; background: none; padding: 0; font: inherit; font-size: 11px; cursor: pointer; }
+        button.bron ha-icon { --mdc-icon-size: 13px; }
+        .bronnen { font-size: 11px; color: var(--secondary-text-color); }
         .chip.zonder { border-style: dashed; color: var(--secondary-text-color); }
         .datum { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--secondary-text-color); }
         /* In de grote popup: kaart links (3/4), gegevens rechts, even hoog als het venster (zoals de oude popup). */
@@ -709,21 +716,37 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const kl = KLEUR[Math.min(3, Math.max(1, ernstig))];
     const extra = meld.reduce((x, m) => x + (m.vertraging || 0), 0);
     const ic = meld.every((m) => m.icoon === "mdi:bridge") ? "mdi:bridge" : "mdi:alert-outline";
-    const lijst = [...meld].sort((a, b) => (b.niveau || 1) - (a.niveau || 1) || (b.vertraging || 0) - (a.vertraging || 0) || a.van - b.van);
+    // Dezelfde melding op dezelfde weg (drie keer "Snelheidsbeperking" op de A12) wordt één regel,
+    // met hoe vaak, de grootste vertraging, het vroegste begin en het laatste eind.
+    const groepen = new Map();
+    for (const m of meld) {
+      const sl = `${m.weg || ""}|${m.tekst}|${m.niveau || 1}`;
+      const g = groepen.get(sl);
+      if (!g) { groepen.set(sl, { ...m, aantal: 1 }); continue; }
+      g.aantal += 1;
+      g.vertraging = Math.max(g.vertraging || 0, m.vertraging || 0);
+      g.van = Math.min(g.van, m.van);
+      g.nu = g.nu && m.nu;
+      g.begin = g.begin && m.begin ? Math.min(g.begin, m.begin) : null;
+      g.eind = g.eind && m.eind ? Math.max(g.eind, m.eind) : null;
+    }
+    const lijst = [...groepen.values()].sort((a, b) => (b.niveau || 1) - (a.niveau || 1) || (b.vertraging || 0) - (a.vertraging || 0) || a.van - b.van);
     const zicht = this._alleMeld ? lijst : lijst.slice(0, 4);
+    // Staat "nu" al in de kop, dan niet nog eens per regel.
+    const allesNu = meld.every((m) => m.nu);
     // Het wegnummer staat al vooraan: niet nog eens in de tekst ("File · A3 Köln – Bonn").
     const zonderWeg = (m) => m.weg ? m.tekst.replace(` · ${m.weg} `, " · ").replace(new RegExp(` · ${m.weg}$`), "") : m.tekst;
     const regels = zicht.map((m) => {
       const k = KLEUR[Math.min(3, Math.max(1, m.niveau || 1))];
       return `<div class="mr"><i style="background:${k}"></i>${m.weg ? `<b>${esc(m.weg)}</b>` : ""}`
-        + `<span class="mt">${esc(zonderWeg(m))}${m.vertraging ? ` <em style="color:${k}">+${m.vertraging} min</em>` : ""}`
-        // "nu" rechts; een periode (werkzaamheden) op een eigen regeltje eronder.
-        + `${wanneer(m) === "nu" ? "" : `<small>${wanneer(m)}</small>`}</span>${wanneer(m) === "nu" ? `<span class="mw">nu</span>` : ""}</div>`;
+        + `<span class="mt">${esc(zonderWeg(m))}${m.aantal > 1 ? ` <span class="keer">${m.aantal}×</span>` : ""}${m.vertraging ? ` <em style="color:${k}">+${m.vertraging} min</em>` : ""}`
+        // "nu" rechts (behalve als de kop het al zegt); een periode (werkzaamheden) op een eigen regeltje eronder.
+        + `${wanneer(m) === "nu" ? "" : `<small>${wanneer(m)}</small>`}</span>${wanneer(m) === "nu" && !allesNu ? `<span class="mw">nu</span>` : ""}</div>`;
     }).join("");
     const meer = lijst.length > 4
       ? `<button class="meer">${this._alleMeld ? "minder tonen" : `en nog ${lijst.length - 4}`}</button>` : "";
     const titel = meld.length === 1 ? "1 melding" : `${meld.length} meldingen`;
-    return this._sectie(ic, kl, "Onderweg" + (meld.every((m) => m.nu) ? " · nu" : ""),
+    return this._sectie(ic, kl, "Onderweg" + (allesNu ? " · nu" : ""),
       `${titel}${extra ? ` <span style="color:${kl}">+${duur(extra)}</span>` : ""}`, "", `<div class="meldlijst">${regels}${meer}</div>`);
   }
 
@@ -803,7 +826,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         : [(a.bron || "TomTom") !== "TomTom" ? "route zonder verkeersdata (OpenStreetMap)" + (a.verkeer_geschat ? ", spits geschat" : "")
             : a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "met het verkeer van nu",
           a.ndw_extra > 0 && a.ndw_extra >= (a.spits_extra || 0) ? `incl. ${a.ndw_extra} min extra volgens ${meetbron(a)}`
-            : a.spits_extra > 0 ? `incl. ${a.spits_extra} min spitsmarge` : "",
+            : a.spits_extra > 0 ? `incl. ${a.spits_extra} min extra marge` : "",
           pauzeTekst(a).replace(/^ · /, ""), a.vanaf_huis ? "" : "vanaf je huidige plek"];
     const rit = `<div class="rit">
         <div class="ritkop">
@@ -853,8 +876,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
     } else if (dr) {
       const tt = a.minuten_tomtom != null ? a.minuten_tomtom - a.minuten_rustig : 0, rg = a.regen_extra || 0;
       const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg - (a.pauze_extra || 0) : 0, stuk = [];
-      if (tt > 0) stuk.push(tt + (a.verkeer_geschat ? " min spits (schatting)" : " min verkeer"));
-      if (marge > 0) stuk.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens " + meetbron(a) : "spitsmarge"));
+      if (tt > 0) stuk.push(tt + (a.verkeer_geschat ? " min drukte (geschat)" : " min verkeer"));
+      if (marge > 0) stuk.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens " + meetbron(a) : "extra marge"));
       if (rg > 0) stuk.push(rg + " min regenmarge");
       secties.push(this._sectie("mdi:traffic-light", dr.k, "Verkeer", this._pil(dr.t + (dr.x >= 3 ? ` · +${duur(dr.x)}` : ""), dr.k),
         [`normaal ${duur(a.minuten_rustig)}` + (stuk.length ? "" : ", als het rustig is op de weg"),
@@ -878,9 +901,15 @@ class ReistijdAfsprakenCard extends HTMLElement {
       ${rit}
       ${secties.length ? `<div class="secties">${secties.join("")}</div>` : ""}
       <div class="voet">
-        ${!fiets && chips.length ? `<div class="wegen">${chips.map((w) => `<span class="weg"${wegDrukte[w] ? ` style="background:${KLEUR[wegDrukte[w]]}33;box-shadow:inset 0 0 0 1px ${KLEUR[wegDrukte[w]]}"` : ""}>${esc(w)}</span>`).join("")}</div>` : ""}
-        <div class="bron">Bijgewerkt ${hm(a.berekend)} · ${esc(a.bron || "TomTom")}${modus === "fiets" && (a.bron || "TomTom") === "TomTom" ? " (fiets)" : ""}${ov ? " · OpenStreetMap" : ""}${this._bronnen(a, meld)}</div>
+        ${!fiets && chips.length ? `<div class="wegen"><span class="via">via</span>${chips.map((w) => {
+          const n = wegDrukte[w], t = n ? ["", "iets drukker", "druk", "erg druk"][Math.min(3, n)] : "";
+          return `<span class="weg"${n ? ` title="${esc(w)}: ${t}"` : ""}>${n ? `<i style="background:${KLEUR[Math.min(4, n)]}"></i>` : ""}${esc(w)}</span>`;
+        }).join(`<span class="pijl">›</span>`)}</div>` : ""}
+        <button class="bron" title="Bronnen">Bijgewerkt ${hm(a.berekend)}<ha-icon icon="mdi:information-outline"></ha-icon></button>
+        <div class="bronnen" hidden>Bronnen: ${esc(a.bron || "TomTom")}${modus === "fiets" && (a.bron || "TomTom") === "TomTom" ? " (fiets)" : ""}${ov ? " · OpenStreetMap" : ""}${this._bronnen(a, meld)}</div>
       </div>`;
+    const bron = info.querySelector("button.bron");
+    if (bron) bron.addEventListener("click", (ev) => { ev.stopPropagation(); const b = info.querySelector(".bronnen"); b.hidden = !b.hidden; });
     const meer = info.querySelector(".meldlijst .meer");
     if (meer) meer.addEventListener("click", (ev) => { ev.stopPropagation(); this._alleMeld = !this._alleMeld; this._tekenInfo(a, d, modus, fout); });
     info.querySelectorAll(".wissel button").forEach((b) => b.addEventListener("click", () => {
