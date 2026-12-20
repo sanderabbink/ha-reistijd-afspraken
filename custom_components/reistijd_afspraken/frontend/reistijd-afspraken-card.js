@@ -15,8 +15,8 @@
  *   map_aspect_ratio:  with 'ratio': width:height, e.g. 16:9 (default)
  *   map_screen_height: with 'screen': height in % of the screen height (default 50)
  *   map_theme:         auto (default: follows the dark mode of Home Assistant) | light | dark
- *   map_theme_button:  false = no sun/moon button on the map to switch between a light and dark map
- *                      (the choice is remembered per browser and wins over map_theme)
+ *   map_theme_button:  false = no auto/light/dark switch on the map (the choice is remembered per
+ *                      browser; light or dark wins over map_theme, auto follows map_theme again)
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup); the map then
  *                      fills the popup (map left, details right), like the card's own popup
  */
@@ -375,12 +375,14 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .kaart > .legenda { inset: auto; position: absolute; z-index: 2; left: 10px; bottom: 10px; width: max-content; max-width: calc(100% - 64px); box-sizing: border-box;
                  display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px; border-radius: 14px; background: rgba(18,20,24,.94);
                  border: 1px solid rgba(255,255,255,.1); box-shadow: 0 2px 8px rgba(0,0,0,.5); font-size: 13px; color: #cfd3d8; pointer-events: none; }
-        .kaart > .stijlknop { position: absolute; z-index: 2; right: 10px; top: 10px; width: 34px; height: 34px; padding: 0;
-                 display: flex; align-items: center; justify-content: center; border-radius: 10px; cursor: pointer;
-                 background: rgba(18,20,24,.85); border: 1px solid rgba(255,255,255,.15); color: #e3e6ea;
+        .kaart > .stijlknop { inset: auto; position: absolute; z-index: 2; right: 10px; top: 10px; display: flex; gap: 2px; padding: 2px;
+                 border-radius: 10px; background: rgba(18,20,24,.85); border: 1px solid rgba(255,255,255,.15);
                  box-shadow: 0 2px 8px rgba(0,0,0,.4); zoom: var(--reistijd-schaal, 1); }
-        .kaart > .stijlknop:hover { background: rgba(40,44,52,.95); }
-        .kaart > .stijlknop ha-icon { --mdc-icon-size: 18px; }
+        .kaart > .stijlknop button { width: 30px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center;
+                 border: 0; border-radius: 8px; background: none; color: #9aa1a9; cursor: pointer; }
+        .kaart > .stijlknop button:hover { color: #e3e6ea; }
+        .kaart > .stijlknop button.aan { background: rgba(255,255,255,.16); color: #fff; }
+        .kaart > .stijlknop ha-icon { --mdc-icon-size: 17px; }
         .kaart > .legenda span { display: flex; align-items: center; gap: 5px; }
         .kaart > .legenda i { display: inline-block; }
         .info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -912,35 +914,61 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return { stijl: `https://tiles.openfreemap.org/styles/${donker ? "dark" : "liberty"}`, ha: false };
   }
 
-  // Zon/maan rechtsboven op de kaart: wisselen tussen een lichte en een donkere kaart.
+  // Rechtsboven op de kaart: automatisch / licht / donker. Automatisch = de instelling (map_theme) of HA.
+  _stijlKeuze() {
+    let eigen = stijlGeheugen;
+    try { eigen = localStorage.getItem(STIJL_OPSLAG); } catch (e) { /* geen opslag: het geheugen */ }
+    return eigen === "light" || eigen === "dark" ? eigen : "auto";
+  }
+
   _stijlKnop(doos) {
     const ouder = doos.parentElement;
     if (!ouder) return;
-    let knop = ouder.querySelector(".stijlknop");
-    if (this._config.map_theme_button === false) { if (knop) knop.remove(); return; }
-    if (!knop) {
-      knop = document.createElement("button");
-      knop.className = "stijlknop";
-      knop.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const donker = !this._kaartDonker;
-        // Weer gelijk aan de instelling: de keuze vergeten, zodat de kaart die weer volgt.
-        stijlGeheugen = donker === this._donkerVolgensConfig() ? null : donker ? "dark" : "light";
-        try {
-          if (stijlGeheugen) localStorage.setItem(STIJL_OPSLAG, stijlGeheugen);
-          else localStorage.removeItem(STIJL_OPSLAG);
-        } catch (err) { /* geen opslag: alleen tot de pagina herladen wordt */ }
-        this._verwijderKaart();
-        this._vingerafdruk = null;
-        this._bijwerken();
-      });
-      ouder.appendChild(knop);
-    }
+    let groep = ouder.querySelector(".stijlknop");
+    if (this._config.map_theme_button === false) { if (groep) groep.remove(); return; }
     const nl = !((this._hass && this._hass.locale && this._hass.locale.language) || "nl").startsWith("en");
-    const t = this._kaartDonker ? (nl ? "Lichte kaart" : "Light map") : (nl ? "Donkere kaart" : "Dark map");
-    knop.title = t;
-    knop.setAttribute("aria-label", t);
-    knop.innerHTML = `<ha-icon icon="${this._kaartDonker ? "mdi:weather-sunny" : "mdi:weather-night"}"></ha-icon>`;
+    const keuzes = [
+      ["auto", "mdi:theme-light-dark", nl ? "Kaart automatisch licht of donker" : "Map light or dark automatically"],
+      ["light", "mdi:weather-sunny", nl ? "Lichte kaart" : "Light map"],
+      ["dark", "mdi:weather-night", nl ? "Donkere kaart" : "Dark map"],
+    ];
+    if (!groep) {
+      groep = document.createElement("div");
+      groep.className = "stijlknop";
+      groep.setAttribute("role", "radiogroup");
+      groep.setAttribute("aria-label", nl ? "Kaartstijl" : "Map style");
+      for (const [waarde, icoon, titel] of keuzes) {
+        const knop = document.createElement("button");
+        knop.dataset.stijl = waarde;
+        knop.title = titel;
+        knop.setAttribute("role", "radio");
+        knop.setAttribute("aria-label", titel);
+        knop.innerHTML = `<ha-icon icon="${icoon}"></ha-icon>`;
+        knop.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (this._stijlKeuze() === waarde) return;
+          stijlGeheugen = waarde === "auto" ? null : waarde;
+          try {
+            if (stijlGeheugen) localStorage.setItem(STIJL_OPSLAG, stijlGeheugen);
+            else localStorage.removeItem(STIJL_OPSLAG);
+          } catch (err) { /* geen opslag: alleen tot de pagina herladen wordt */ }
+          this._stijlKnop(doos);
+          if (this._donker() !== this._kaartDonker) {
+            this._verwijderKaart();
+            this._vingerafdruk = null;
+            this._bijwerken();
+          }
+        });
+        groep.appendChild(knop);
+      }
+      ouder.appendChild(groep);
+    }
+    const nu = this._stijlKeuze();
+    for (const knop of groep.children) {
+      const aan = knop.dataset.stijl === nu;
+      knop.classList.toggle("aan", aan);
+      knop.setAttribute("aria-checked", aan ? "true" : "false");
+    }
   }
 
   // Kaart weg, met zijn ResizeObserver (anders blijft die een verwijderde kaart aanroepen).
@@ -1154,7 +1182,7 @@ const EDITOR_TEKST = {
     map_height: ["Hoogte", "In pixels."],
     map_aspect_ratio: ["Verhouding", "Breedte:hoogte, bijvoorbeeld 16:9 of 4:3."],
     map_screen_height: ["Deel van het scherm", "Percentage van de schermhoogte."],
-    map_theme_button: ["Knop voor licht/donker op de kaart", "Een zon/maan rechtsboven op de kaart. Je browser onthoudt je keuze; die gaat voor de kaartstijl hierboven."],
+    map_theme_button: ["Keuze licht/donker op de kaart", "Automatisch, licht of donker rechtsboven op de kaart. Je browser onthoudt de keuze; licht of donker gaat voor de kaartstijl hierboven, automatisch volgt die weer."],
     map_theme: ["Kaartstijl", "Licht of donker, of automatisch zoals Home Assistant. Handig als je kaart via card-mod een andere achtergrond heeft dan je thema."],
     hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute. De kaart vult dan de popup."],
     mobile_display: ["Weergave op een telefoon", "Bijvoorbeeld op de computer de kaart en op je telefoon alleen de lijst."],
@@ -1171,7 +1199,7 @@ const EDITOR_TEKST = {
     map_height: ["Height", "In pixels."],
     map_aspect_ratio: ["Aspect ratio", "Width:height, for example 16:9 or 4:3."],
     map_screen_height: ["Share of screen", "Percentage of the screen height."],
-    map_theme_button: ["Light/dark button on the map", "A sun/moon at the top right of the map. Your browser remembers the choice; it wins over the map style above."],
+    map_theme_button: ["Light/dark switch on the map", "Automatic, light or dark at the top right of the map. Your browser remembers the choice; light or dark wins over the map style above, automatic follows it again."],
     map_theme: ["Map style", "Light or dark, or automatic like Home Assistant. Useful when card-mod gives your card a different background than your theme."],
     hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute. The map then fills the popup."],
     mobile_display: ["Display on a phone", "For example the map on a computer and only the list on your phone."],
