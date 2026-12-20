@@ -29,6 +29,7 @@ from .bronnen import (
     drukte,
     fietsweer,
     frankrijk,
+    gipod,
     meldingen,
     ndw,
     osm,
@@ -95,6 +96,7 @@ GEO_CACHE_DAGEN = 30
 AUTOBAHN_MAX_LEEFTIJD = 300  # s
 FRANKRIJK_MAX_LEEFTIJD = 900  # s; de feed zelf is hooguit een uur oud
 MIV_CONFIG_MAX_LEEFTIJD = 86400  # s; de meetpunten zelf veranderen zelden
+GIPOD_MAX_LEEFTIJD = 3600  # s; geplande hinder, die verandert niet elke minuut
 BRUSSEL_MAX_LEEFTIJD = 900  # s; alleen geplande werken, die veranderen zelden
 GEO_VERSIE = 5  # 2: buitenland (beta.1); 3: gestructureerd (beta.2); 4: naam (beta.9); 5: plaats (beta.14)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
@@ -145,6 +147,8 @@ class OpenData:
         self._miv_config: tuple[float, dict[str, vlaanderen_miv.Meetpunt]] = (-1e9, {})
         self._miv: tuple[float, dict[str, tuple[float, int]]] = (-1e9, {})
         self._miv_slot = asyncio.Lock()
+        self._gipod: tuple[float, list[dict[str, Any]]] = (-1e9, [])
+        self._gipod_slot = asyncio.Lock()
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -214,6 +218,23 @@ class OpenData:
                     self._wallonie = (time.monotonic(), wallonie.lees(ruw))
                     _LOGGER.debug("Trafiroutes: %d meldingen opgehaald", len(self._wallonie[1]))
         return self._wallonie[1]
+
+    async def gipod_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Geplande hinder uit GIPOD (alle Vlaamse wegen en straten), als de route door Vlaanderen gaat.
+
+        Heel Vlaanderen in één keer (± 1,5 MB ingepakt), hooguit eens per uur.
+        """
+        if not vlaanderen.route_door_vlaanderen(route.punten):
+            return []
+        async with self._gipod_slot:
+            if time.monotonic() - self._gipod[0] > GIPOD_MAX_LEEFTIJD:
+                paginas = await gipod.haal(async_get_clientsession(self.hass))
+                if paginas is not None:
+                    lijst = await self.hass.async_add_executor_job(gipod.lees, paginas)
+                    self._gipod = (time.monotonic(), lijst)
+                    _LOGGER.debug("GIPOD: %d hinderzones opgehaald", len(lijst))
+        # Alleen de zones waar de route echt door rijdt.
+        return await self.hass.async_add_executor_job(gipod.op_route, self._gipod[1], list(route.punten))
 
     async def brusselse_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
         """Wegenwerken van Brussel Mobiliteit, als de route door Brussel gaat (hooguit eens per kwartier)."""
@@ -1066,6 +1087,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ("Bison Futé", lambda: self.opendata.franse_meldingen(route)),
             ("Trafiroutes", lambda: self.opendata.waalse_meldingen(route)),
             ("Brussel Mobiliteit", lambda: self.opendata.brusselse_meldingen(route)),
+            ("GIPOD", lambda: self.opendata.gipod_meldingen(route)),
         ):
             try:
                 alle += await haal()

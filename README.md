@@ -48,7 +48,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
   Per agenda kies je of afspraken standaard met de auto, fiets of het OV gaan, en of hele-dagitems meetellen.
 - 🌍 **Ook over de grens**: adressen in heel Europa, meldingen van de Duitse snelwegen, het
-  Verkeerscentrum Vlaanderen, Trafiroutes (Wallonië), Brussel Mobiliteit en Bison Futé, en op lange ritten een kwartier pauze per 2 uur (uit te zetten).
+  Verkeerscentrum Vlaanderen, GIPOD (wegenwerken in heel Vlaanderen), Trafiroutes (Wallonië), Brussel Mobiliteit en Bison Futé, en op lange ritten een kwartier pauze per 2 uur (uit te zetten).
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
 - 🔑 **Geen sleutel nodig**: alles werkt met open data (PDOK, NDW, OpenStreetMap, Transitous). Met een
   gratis TomTom-sleutel komt er verwacht verkeer bij (zie [Met of zonder TomTom](#met-of-zonder-tomtom)).
@@ -534,6 +534,11 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   sleutel) rekent ze de reistijd per stuk uit. Is dat langzamer dan de route verwacht, dan kleurt
   het stuk op de kaart en telt het verschil mee in de rijtijd (*extra volgens Verkeerscentrum*).
   Dat gebeurt, net als bij NDW, alleen voor een rit die binnenkort begint, en ook zonder TomTom.
+  **Wegenwerken in de straten** van alle Vlaamse gemeenten (zoals Antwerpen, Gent en Leuven), waar
+  het Verkeerscentrum niet kijkt, komen uit [GIPOD](https://www.vlaanderen.be/datavindplaats/catalogus/geplande-innames-en-mobiliteitshinder-publieke-geo-informatie-uit-gipod)
+  van Digitaal Vlaanderen (open data, zonder sleutel): afgesloten straten, één rijrichting dicht,
+  rijstroken dicht of versmald en wisselend verkeer, met begin- en eindtijd. Alleen werken waar je
+  route echt doorheen rijdt tellen; een afgesloten zijstraat of een werf onder een brug niet.
 - **Wallonië**: rijstroken die nu dicht zijn, afsluitingen, files, ongevallen, gladheid en slecht
   wegdek op de snelwegen en N-wegen, van [Trafiroutes](https://trafiroutes.wallonie.be), het
   verkeerscentrum van de Waalse overheid (zonder sleutel). Die meldingen hebben geen begin- of
@@ -564,8 +569,9 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
 - Loopt een autoroute over een Duitse snelweg, dan vraagt de kaart de meldingen van die snelweg op
   bij de Autobahn-dienst: alleen het wegnummer, geen punten van je route.
 - Loopt een route door Vlaanderen, dan haalt de kaart de hele Vlaamse meldingenlijst (en voor een
-  rit die binnenkort begint de snelheden van alle meetpunten) op bij het Verkeerscentrum en kiest
-  er zelf uit. Er gaat niets van je route of afspraken naartoe.
+  rit die binnenkort begint de snelheden van alle meetpunten) op bij het Verkeerscentrum, en de
+  geplande hinder van de komende dagen in heel Vlaanderen bij GIPOD (hooguit eens per uur), en
+  kiest er zelf uit. Er gaat niets van je route of afspraken naartoe.
   Door Wallonië, Brussel en Frankrijk gaat dat net zo bij Trafiroutes, Brussel Mobiliteit en
   Bison Futé.
 - Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
@@ -608,7 +614,7 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 (Valhalla) or public transport (Transitous). Appointments abroad work too: addresses PDOK cannot
 place are looked up with Nominatim (OpenStreetMap) and, with a key, TomTom Search, and the card
 shows which place was found. Incidents on the route also come from the German Autobahn service,
-the Flemish Verkeerscentrum, Trafiroutes (Wallonia), Brussels Mobility and Bison Futé (France), all open data without a key, filtered to
+the Flemish Verkeerscentrum, GIPOD (roadworks in all Flemish streets), Trafiroutes (Wallonia), Brussels Mobility and Bison Futé (France), all open data without a key, filtered to
 your route and driving direction. On Flemish motorways the measured speeds of the Verkeerscentrum
 loop detectors add congestion and extra minutes, like NDW does in the Netherlands, also without
 TomTom. Long drives get a 15-minute break per 2 hours (can be turned

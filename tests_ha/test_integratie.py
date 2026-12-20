@@ -927,9 +927,27 @@ async def test_vlaamse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws
         "vertraging": 0,
         "voorkeur": False,
     }
+    # Een smalle GIPOD-zone (± 15 m breed) langs de route tussen punt 12 en 13: een straat met werk.
+    (a0, b0), (a1, b1) = lijn[12], lijn[13]
+    langs = [(a0 + (a1 - a0) * t, b0 + (b1 - b0) * t) for t in (0.2, 0.5)]
+    ring = [
+        (la, lo + d)
+        for (la, lo), d in zip([langs[0], langs[1], langs[1], langs[0]], (-1e-4, -1e-4, 1e-4, 1e-4), strict=True)
+    ]
+    gipod_zone = {
+        "type": "Feature",
+        "geometry": {"type": "MultiPolygon", "coordinates": [[[[lo, la] for la, lo in [*ring, ring[0]]]]]},
+        "properties": {
+            "ZoneId": "z1",
+            "Consequences": "Afgesloten in 1 rijrichting",
+            "HindranceStart": "2020-01-01T00:00:00Z",
+            "HindranceEnd": "2100-01-01T00:00:00Z",
+        },
+    }
     with (
         patch(f"{CC}.coordinator.vlaanderen.haal", AsyncMock(return_value=b"<x/>")) as haal,
         patch(f"{CC}.coordinator.vlaanderen.lees", return_value=[file]),
+        patch(f"{CC}.coordinator.gipod.haal", AsyncMock(return_value=[{"features": [gipod_zone]}])) as haal_gipod,
         patch(f"{CC}.coordinator.meldingen.haal_tomtom", AsyncMock(return_value=[])),
         patch(f"{CC}.coordinator.autobahn.haal_weg", AsyncMock(return_value=[])),
     ):
@@ -938,9 +956,12 @@ async def test_vlaamse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws
             await ws.send_json({"id": i, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"]})
             res = await ws.receive_json()
             assert res["success"], res
-            assert [m["tekst"] for m in res["result"]["meldingen"]] == ["File · 1,1 km"]
-            assert res["result"]["meldingen"][0]["bron"] == "Verkeerscentrum"
+            assert sorted((m["bron"], m["tekst"]) for m in res["result"]["meldingen"]) == [
+                ("GIPOD", "Eén rijrichting afgesloten"),
+                ("Verkeerscentrum", "File · 1,1 km"),
+            ]
     haal.assert_called_once()  # binnen 5 minuten niet opnieuw
+    haal_gipod.assert_called_once()  # binnen het uur niet opnieuw
 
 
 async def test_franse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_client):
@@ -1033,6 +1054,7 @@ async def test_belgische_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_
         patch(f"{CC}.coordinator.wallonie.haal", AsyncMock(return_value={})) as haal_wa,
         patch(f"{CC}.coordinator.wallonie.lees", return_value=[wa]),
         patch(f"{CC}.coordinator.vlaanderen.haal", AsyncMock(return_value=None)),
+        patch(f"{CC}.coordinator.gipod.haal", AsyncMock(return_value=None)),
         patch(f"{CC}.coordinator.frankrijk.haal", AsyncMock(return_value=None)) as fr,
         patch(f"{CC}.coordinator.meldingen.haal_tomtom", AsyncMock(return_value=[])),
         patch(f"{CC}.coordinator.autobahn.haal_weg", AsyncMock(return_value=[])),
