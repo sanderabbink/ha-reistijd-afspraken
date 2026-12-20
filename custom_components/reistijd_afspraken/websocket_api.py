@@ -63,7 +63,7 @@ async def ws_route(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     c, afspraak = gevonden
     if msg.get("richting") == "terug":
         try:
-            terug = await c.async_terug_kaart(afspraak)
+            terug = await c.async_terug_kaart(afspraak, msg.get("vervoer"))
         except tomtom.TomTomFout as err:
             connection.send_error(msg["id"], "tomtom", str(err))
             return

@@ -868,8 +868,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vensters: list[rekenen.Venster],
         factor: float | None,
         verwachting: list[dict[str, Any]],
+        *,
+        vervoer: str | None = None,
+        details_sleutel: str | None = None,
     ) -> dict[str, Any]:
-        vervoer = a.get("vervoer", AUTO)
+        vervoer = vervoer or a.get("vervoer", AUTO)
         van = (a["naar"]["lat"], a["naar"]["lon"])
         # TomTom rekent vooruit vanaf de vertrektijd; is die al (bijna) nu, dan het verkeer van nu.
         route = await self._vraag_route(
@@ -898,7 +901,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if vervoer == FIETS:
             terug = await self._fietsweer_terug(terug, route, verwachting, nu)
         fiets = vervoer != AUTO
-        self.details[sleutel(a["titel"], a["start"]) + TERUG] = {
+        self.details[details_sleutel or sleutel(a["titel"], a["start"]) + TERUG] = {
             "punten": [[round(x, 5), round(y, 5)] for x, y in route.punten],
             "secties": route.secties,
             "voortgang": route.voortgang,
@@ -940,11 +943,14 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             terug["regen"] = regen
         return terug
 
-    async def async_terug_kaart(self, afspraak: dict[str, Any]) -> dict[str, Any] | None:
+    async def async_terug_kaart(self, afspraak: dict[str, Any], vervoer: str | None = None) -> dict[str, Any] | None:
         """De terugreis voor de kaart (de wissel Heen/Terug): als afspraak met route en meldingen.
-        Voor een afspraak verder weg (zonder terugreis in de lijst) rekent hij hem nu uit."""
-        k = sleutel(afspraak["titel"], afspraak["start"]) + TERUG
-        terug = afspraak.get("terug")
+        Voor een afspraak verder weg (zonder terugreis in de lijst), of met ander vervoer dan de
+        afspraak zelf (de vervoerwissel), rekent hij hem nu uit."""
+        eigen = afspraak.get("vervoer", AUTO)
+        vervoer = vervoer or eigen
+        k = sleutel(afspraak["titel"], afspraak["start"]) + TERUG + ("" if vervoer == eigen else "|" + vervoer)
+        terug = afspraak.get("terug") if vervoer == eigen else None
         if not terug:
             if not afspraak.get("eind") or not afspraak.get("naar") or not self._opt(CONF_TERUGREIS, True):
                 return None
@@ -964,11 +970,13 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     thuis,
                     self.vensters(),
                     self.ritten.spitsfactor if hasattr(self, "ritten") else None,
-                    await self._weer() if afspraak.get("vervoer") == FIETS else [],
+                    await self._weer() if vervoer == FIETS else [],
+                    vervoer=vervoer,
+                    details_sleutel=k,
                 )
-                # Alleen de afspraken die nu in de lijst staan bewaren.
-                bekend = {sleutel(a["titel"], a["start"]) + TERUG for a in (self.data or {}).get("afspraken", [])}
-                self._terug_los = {x: v for x, v in self._terug_los.items() if x in bekend}
+                # Alleen de afspraken die nu in de lijst staan bewaren (met elk vervoer).
+                bekend = {sleutel(a["titel"], a["start"]) for a in (self.data or {}).get("afspraken", [])}
+                self._terug_los = {x: v for x, v in self._terug_los.items() if x.split(TERUG)[0] in bekend}
                 self._terug_los[k] = terug
         details = self.details.get(k) or {}
         reis = {

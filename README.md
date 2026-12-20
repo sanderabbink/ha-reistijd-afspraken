@@ -208,6 +208,8 @@ route naar huis met drukte, meldingen en flitsers.
 - Is de afspraak begonnen, dan blijft hij op de kaart staan tot je thuis bent, en toont de kaart
   meteen de terugreis.
 - Met de fiets tellen wind en regen mee; met het OV de eerste reis na het einde van de afspraak.
+- De vervoerwissel (auto, fiets, OV) geldt heen en terug: kies je de fiets en wissel je naar
+  **Terug**, dan rekent de integratie de terugreis ook met de fiets.
 - Vanzelf voor de eerstvolgende afspraak en een afspraak die bezig is. Bij elke andere afspraak met een
   eindtijd staat *Afspraak tot 16:00 · terugreis berekenen*: tik erop (of op **Terug**) en de
   integratie rekent hem dan uit. Zo kost het alleen TomTom-verzoeken als je ernaar kijkt.

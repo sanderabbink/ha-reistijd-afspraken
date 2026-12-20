@@ -355,12 +355,19 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return new Date(a.start) <= Date.now() ? "terug" : "heen";
   }
 
-  async _haalTerug(a) {
-    // Zonder terugreis in de lijst (een afspraak verder weg) rekent de integratie hem op verzoek.
-    const k = a.titel + "|" + a.start + "|terug|" + (a.terug ? a.terug.berekend : a.berekend + a.eind);
+  // Sleutel van de terugreis met dit vervoer (de terugreis uit de lijst geldt alleen voor het eigen vervoer).
+  _terugSleutel(a, modus) {
+    const eigen = modus === (a.vervoer || "auto");
+    return a.titel + "|" + a.start + "|terug|" + modus + "|" + (eigen && a.terug ? a.terug.berekend : a.berekend + a.eind);
+  }
+
+  async _haalTerug(a, modus) {
+    // Zonder terugreis in de lijst (een afspraak verder weg, of ander vervoer) rekent de integratie hem op verzoek.
+    const k = this._terugSleutel(a, modus);
+    const anders = modus !== (a.vervoer || "auto");
     if (this._details[k] || !this._hass || k in this._detailFout) return this._details[k] || null;
     try {
-      const d = await this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, richting: "terug", ...this._entryId() });
+      const d = await this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, richting: "terug", ...this._entryId(), ...(anders ? { vervoer: modus } : {}) });
       this._details = { [k]: d };
       return d;
     } catch (e) {
@@ -579,8 +586,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
       return;
     }
     const richting = this._richtingVan(a);
-    const modus = richting === "terug" ? (a.vervoer || "auto") : this._modus(a);
-    const sleutel = a.titel + "|" + a.start + "|" + a.berekend + "|" + modus + (richting === "terug" ? "|terug|" + (a.terug ? a.terug.berekend : a.eind) : "");
+    // De vervoerkeuze geldt heen en terug.
+    const modus = this._modus(a);
+    const sleutel = a.titel + "|" + a.start + "|" + a.berekend + "|" + modus + (richting === "terug" ? "|" + this._terugSleutel(a, modus) : "");
     if (!this.shadowRoot.getElementById("kaart") || this._huidig !== a.titel + a.start) {
       inhoud.innerHTML = `<div class="hoofd"><div class="kaart"><div id="kaart"></div></div><div class="info" id="info"></div></div>`;
       this._huidig = a.titel + a.start;
@@ -598,7 +606,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         const r = this.shadowRoot.querySelector(".kaart > .richtingknop button[data-richting='terug']");
         if (r) r.classList.add("aan");
       }
-      const dt = await this._haalTerug(a);
+      const dt = await this._haalTerug(a, modus);
       if (dt && dt.afspraak) {
         this._live = null;
         this._modusNu = dt.afspraak.vervoer || "auto";
@@ -607,7 +615,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         this._richtingKnop(a, "terug");
         return;
       }
-      const reden = this._detailFout[a.titel + "|" + a.start + "|terug|" + (a.terug ? a.terug.berekend : a.berekend + a.eind)];
+      const reden = this._detailFout[this._terugSleutel(a, modus)];
       fout = "Geen terugreis" + (reden ? ": " + reden : "");
     }
     await this._haalLive(a, modus);
@@ -898,7 +906,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const wegDrukte = (d && d.drukte && d.drukte.wegen) || {};
     // Fiets: alleen bruggen die open staan (de integratie geeft dan niets anders terug).
     const meld = ov ? [] : (d && d.meldingen) || [];
-    const wissel = terug ? "" : `<div class="wissel">${Object.entries(VERVOER).map(([v, { ic, t }]) =>
+    const wissel = `<div class="wissel">${Object.entries(VERVOER).map(([v, { ic, t }]) =>
       `<button data-v="${v}" class="${v === modus ? "aan" : ""}" title="${t}"><ha-icon icon="${ic}"></ha-icon>${t}</button>`).join("")}</div>`;
 
     // ---- De rit: vertrek, duur en aankomst in één blok ----
@@ -940,7 +948,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="ritlijn"><span class="stip" style="background:${kv}"></span>${this._balk(a, d, modus)}<span class="stip doel"></span></div>
         <div class="ritonder">${this._pil(tot, kv)}<span class="rsub">${aankomstSub}</span></div>
         <div class="ritnoot">${noot.filter(Boolean).join(" · ")}</div>
-        ${terug || !origineel ? "" : origineel.terug
+        ${terug || !origineel ? "" : origineel.terug && modus === (origineel.vervoer || "auto")
           ? `<button class="ritterug" title="Terugreis tonen"><ha-icon icon="mdi:home-import-outline"></ha-icon><span>Terug: vertrek <b>${hm(origineel.terug.vertrek)}</b> · thuis <b>${hm(origineel.terug.thuis)}</b> · ${duur(origineel.terug.minuten)}</span></button>`
           : origineel.eind && !fout
             ? `<button class="ritterug" title="Terugreis berekenen"><ha-icon icon="mdi:home-import-outline"></ha-icon><span>Afspraak tot <b>${hm(origineel.eind)}</b> · terugreis berekenen</span></button>` : ""}

@@ -1277,3 +1277,30 @@ async def test_terugreis_op_verzoek(hass: HomeAssistant, basis, hass_ws_client):
     ]
     assert len([c for c in terugvragen if c.kwargs.get("vertrek") and c.kwargs["vertrek"].hour != 3]) == 1
     assert tt.call_count == 2
+
+
+async def test_terugreis_met_ander_vervoer(hass: HomeAssistant, basis, hass_ws_client):
+    """De vervoerwissel op de kaart geldt ook terug: de integratie rekent de terugreis met dat vervoer."""
+    _met_eindtijd(hass, basis["start"])
+    await _installeer(hass)
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    fietsroute = Route(95, 95, 33.0, ["Fietspad"], [(NAAR["lat"], NAAR["lon"]), THUIS], bron="Valhalla")
+    ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(return_value=fietsroute)) as fiets:
+        await ws.send_json(
+            {
+                "id": 1,
+                "type": f"{DOMAIN}/route",
+                "titel": a["titel"],
+                "start": a["start"],
+                "richting": "terug",
+                "vervoer": "fiets",
+            }
+        )
+        res = await ws.receive_json()
+    assert res["success"], res
+    reis = res["result"]["afspraak"]
+    assert reis["vervoer"] == "fiets" and reis["minuten"] == 95 and reis["richting"] == "terug"
+    assert fiets.call_args.args[1] == (NAAR["lat"], NAAR["lon"])  # van het adres naar huis
+    # De terugreis met de auto in de lijst blijft gewoon staan.
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["terug"]["vervoer"] == "auto"

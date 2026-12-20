@@ -178,11 +178,16 @@
         // Afspraken verder weg: de integratie rekent de terugreis op verzoek (hier: nagebootst).
         if (!a.terug) a = metTerug(a, Math.round((new Date(a.eind) - new Date(a.start)) / min));
         const r = structuredClone(route);
-        // Dezelfde weg andersom (in dit voorbeeld zonder meldingen).
-        const n = r.punten.length;
-        return { ...r, punten: [...r.punten].reverse(), secties: [], ndw: [], meldingen: [], drukte: { stukken: [], wegen: {}, nacht: false },
-          afspraak: { titel: a.titel, start: a.start, eind: a.eind, locatie: a.locatie, adres: a.adres, marge: a.marge, ...a.terug,
-            aankomst: a.terug.thuis, richting: "terug", vanaf_huis: true }, n };
+        // Dezelfde weg andersom (in dit voorbeeld zonder meldingen), met het gekozen vervoer.
+        const vv = m.vervoer || a.terug.vervoer || "auto";
+        const andere = vv === "fiets" ? fietsroute : vv === "ov" ? ovroute : null;
+        const t = { ...a.terug, vervoer: vv };
+        if (andere) Object.assign(t, { minuten: andere.minuten, km: andere.km, minuten_rustig: null, spits_extra: 0, straten: andere.straten || andere.lijnen,
+          bron: vv === "fiets" ? "Valhalla" : "Transitous", thuis: iso(new Date(t.vertrek).getTime() + andere.minuten * min) });
+        return { ...r, punten: [...(andere ? andere.punten : r.punten)].reverse(), secties: [], ndw: [], meldingen: [], flitsers: andere ? [] : r.flitsers,
+          drukte: { stukken: [], wegen: {}, nacht: false },
+          afspraak: { titel: a.titel, start: a.start, eind: a.eind, locatie: a.locatie, adres: a.adres, marge: a.marge, ...t,
+            aankomst: t.thuis, richting: "terug", vanaf_huis: true } };
       }
       if (a.titel === "Weekend Parijs") {
         // Te ver om te fietsen of (in dit voorbeeld) met het OV: de kaart zegt dat en toont de autoroute.
