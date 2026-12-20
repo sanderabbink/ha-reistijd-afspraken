@@ -596,11 +596,17 @@ class ReistijdAfsprakenCard extends HTMLElement {
     // De vervoerkeuze geldt heen en terug.
     const modus = this._modus(a);
     const sleutel = a.titel + "|" + a.start + "|" + a.berekend + "|" + modus + (richting === "terug" ? "|" + this._terugSleutel(a, modus) : "");
-    if (!this.shadowRoot.getElementById("kaart") || this._huidig !== a.titel + a.start) {
+    if (!this.shadowRoot.getElementById("kaart")) {
       inhoud.innerHTML = `<div class="hoofd"><div class="kaart"><div id="kaart"></div></div><div class="info" id="info"></div></div>`;
       this._huidig = a.titel + a.start;
       this._vingerafdruk = null;
       this._verwijderKaart();
+    } else if (this._huidig !== a.titel + a.start) {
+      // Ander agenda-item: de kaart blijft staan; de route wordt vervangen en de kaart schuift
+      // (vloeiend) naar de nieuwe route.
+      this._huidig = a.titel + a.start;
+      this._vingerafdruk = null;
+      this._live = null;
     }
     // Alleen opnieuw tekenen als de afspraak veranderde of de klok tikt (niet bij elke HA-update).
     const vingerafdruk = sleutel + "|" + a.minuten + "|" + a.vertrek + "|" + (a.terug ? a.terug.minuten + a.terug.vertrek : "");
