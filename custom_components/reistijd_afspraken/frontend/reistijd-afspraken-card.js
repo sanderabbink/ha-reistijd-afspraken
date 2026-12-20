@@ -70,6 +70,31 @@ const tweeRegels = (basis, erbij) => {
   return [basis.replace(/^ · /, ""), delen.join(" · ")];
 };
 
+// Is het gevonden adres hetzelfde als wat in de agenda staat? Spaties in de postcode, komma's,
+// hoofdletters, het land en een huisnummer-reeks (6-42 tegenover 6) tellen niet als verschil.
+const adresDelen = (t) => {
+  const s = String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/\b(\d{4})\s+([a-z]{2})\b/g, "$1$2")
+    .replace(/[,.;()]/g, " ").replace(/\b(nederland|netherlands|the netherlands|nl|belgie|belgique|belgien|belgium|deutschland|duitsland|germany|france|frankrijk|luxembourg|luxemburg)\b/g, " ");
+  const postcode = (s.match(/\b\d{4}[a-z]{2}\b/) || [""])[0];
+  const rest = s.replace(postcode, " ");
+  const nummer = (rest.match(/\b(\d+)/) || [, ""])[1];
+  // Woorden zonder cijfers (straat, plaats); huisnummers en toevoegingen (6-42, 6a, bis) vallen weg.
+  const woorden = new Set(rest.split(/[\s-]+/).filter((w) => w && !/\d/.test(w) && w.length > 1));
+  return { postcode, nummer, woorden };
+};
+const zelfdeAdres = (agenda, gevonden) => {
+  if (!agenda || !gevonden) return !gevonden;
+  if (String(agenda).trim() === String(gevonden).trim()) return true;
+  const x = adresDelen(agenda), y = adresDelen(gevonden);
+  if (x.postcode && y.postcode && x.postcode !== y.postcode) return false;
+  // Een ander huisnummer, of een huisnummer dat er in de agenda niet bij stond: wel laten zien.
+  if (y.nummer && x.nummer !== y.nummer) return false;
+  if (x.woorden.size !== y.woorden.size) return false;
+  for (const w of x.woorden) if (!y.woorden.has(w)) return false;
+  return true;
+};
+
 const drukte = (a) => {
   // Pauzes zijn geen drukte.
   const n = a.minuten_rustig, x = n ? a.minuten - n - (a.pauze_extra || 0) : 0, f = n ? x / n : 0;
@@ -847,7 +872,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="datum">${dag(a.start)} · ${a.hele_dag ? `hele dag, uitgegaan van ${hm(a.start)}` : hm(a.start)}</div>
         <div class="titel">${esc(a.titel)}</div>
         <div class="adres">${esc(a.locatie || a.adres)}</div>
-        ${a.adres && a.adres !== a.locatie ? `<div class="adres gevonden"${a.adres_grof ? ` style="color:${KLEUR[2]}"` : ""}><ha-icon icon="mdi:map-marker-check-outline"></ha-icon>Gevonden: ${esc(a.adres)}${a.adres_grof ? " · alleen ongeveer" : ""}</div>` : ""}</div></div>
+        ${a.adres && (a.adres_grof || !zelfdeAdres(a.locatie, a.adres)) ? `<div class="adres gevonden"${a.adres_grof ? ` style="color:${KLEUR[2]}"` : ""}><ha-icon icon="mdi:map-marker-check-outline"></ha-icon>Gevonden: ${esc(a.adres)}${a.adres_grof ? " · alleen ongeveer" : ""}</div>` : ""}</div></div>
       ${wissel}
       ${fout ? `<div class="let-op"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><div><b>${esc(fout)}</b><br>hieronder de route van de afspraak zelf</div></div>` : ""}
       ${rit}
