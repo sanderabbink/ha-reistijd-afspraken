@@ -208,8 +208,10 @@ route naar huis met drukte, meldingen en flitsers.
 - Is de afspraak begonnen, dan blijft hij op de kaart staan tot je thuis bent, en toont de kaart
   meteen de terugreis.
 - Met de fiets tellen wind en regen mee; met het OV de eerste reis na het einde van de afspraak.
-- Alleen voor de eerstvolgende afspraak en een afspraak die bezig is (zuinig met TomTom). Afspraken
-  zonder eindtijd en hele-dagafspraken krijgen geen terugreis.
+- Vanzelf voor de eerstvolgende afspraak en een afspraak die bezig is. Bij elke andere afspraak met een
+  eindtijd staat *Afspraak tot 16:00 · terugreis berekenen*: tik erop (of op **Terug**) en de
+  integratie rekent hem dan uit. Zo kost het alleen TomTom-verzoeken als je ernaar kijkt.
+  Afspraken zonder eindtijd en hele-dagafspraken krijgen geen terugreis.
 - Niet nodig? Zet onder *Meer instellingen* **Terugreis** uit.
 
 ### Agenda-items zonder route
@@ -650,7 +652,8 @@ loop detectors add congestion and extra minutes, like NDW does in the Netherland
 TomTom. Long drives get a 15-minute break per 2 hours (can be turned
 off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
-are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map. Turn it
+are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
+appointment with an end time (later ones are calculated when you open them). Turn it
 off with *Terugreis*.
 
 1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or

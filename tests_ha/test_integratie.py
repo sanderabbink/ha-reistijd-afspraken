@@ -1221,10 +1221,59 @@ async def test_terugreis_uit(hass: HomeAssistant, basis, hass_ws_client):
     _met_eindtijd(hass, basis["start"])
     await _installeer(hass, {**OPTIES, "terugreis": False})
     a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
-    assert "terug" not in a
+    assert "terug" not in a and "eind" not in a
     assert hass.states.get("sensor.reistijd_vertrek").attributes["thuis"] is None
     ws = await hass_ws_client(hass)
     await ws.send_json(
         {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "richting": "terug"}
     )
     assert not (await ws.receive_json())["success"]
+
+
+async def test_terugreis_op_verzoek(hass: HomeAssistant, basis, hass_ws_client):
+    """Een afspraak verder weg krijgt geen terugreis in de lijst, maar wel als de kaart erom vraagt."""
+    start = basis["start"]
+    later = start + timedelta(days=1)
+
+    async def get_events(call) -> ServiceResponse:
+        return {
+            "calendar.prive": {
+                "events": [
+                    {
+                        "summary": titel,
+                        "start": s.isoformat(),
+                        "end": (s + timedelta(hours=1)).isoformat(),
+                        "location": "Tellegenlaan 3, 6814 BT Arnhem, Nederland",
+                    }
+                    for titel, s in (("Kerstdiner", start), ("Tweede kerstdag", later))
+                ]
+            },
+        }
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    entry, _, _ = await _installeer(hass)
+    lijst = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"]
+    assert lijst[0].get("terug") and "terug" not in lijst[1]
+    assert lijst[1]["eind"] == (later + timedelta(hours=1)).isoformat()
+    ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())) as tt:
+        for i in (1, 2):
+            await ws.send_json(
+                {
+                    "id": i,
+                    "type": f"{DOMAIN}/route",
+                    "titel": lijst[1]["titel"],
+                    "start": lijst[1]["start"],
+                    "richting": "terug",
+                }
+            )
+            res = await ws.receive_json()
+            assert res["success"], res
+            assert res["result"]["afspraak"]["vertrek"] == (later + timedelta(hours=1, minutes=5)).isoformat()
+            assert len(res["result"]["punten"]) == 37
+    # Eén terugreis (vanaf het adres) en één nachtroute voor de drukte; de tweede keer uit het geheugen.
+    terugvragen = [
+        c for c in tt.call_args_list if c.args[2] == (NAAR["lat"], NAAR["lon"]) and c.kwargs.get("aankomst") is None
+    ]
+    assert len([c for c in terugvragen if c.kwargs.get("vertrek") and c.kwargs["vertrek"].hour != 3]) == 1
+    assert tt.call_count == 2

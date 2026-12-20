@@ -68,7 +68,7 @@
       spits_extra: 0, ndw_extra: 0, ndw_km: 0, minuten_rustig: 29, berekend: iso(nu - 3 * min), bron: "TomTom", voorspeld: true, vanaf_huis: true,
       km: 28.7, route: "A28", marge: 10, van: { lat: 52.0907, lon: 5.1214 }, naar: { lat: 52.1561, lon: 5.3878 }, adres,
       straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"],
-      aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), ...x });
+      aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), eind: iso(start + 90 * min), ...x });
     const tennis = rond(s1 + (27 * 60 - 30) * min);
     const opDag = (dagen, uur) => { const d = new Date(nu + dagen * 864e5); d.setHours(uur, 0, 0, 0); return d.getTime(); };
     return {
@@ -91,7 +91,7 @@
     return { ...a, eind: iso(eind), terug: { eind: iso(eind), vertrek: iso(vertrek), thuis: iso(vertrek + minuten * min), minuten,
       minuten_tomtom: 33, minuten_rustig: 29, spits_extra: 3, ndw_extra: 0, ndw_km: 0, meetbron: null, regen_extra: 0, km: 28.9,
       straten: ["Flierbeeksingel", "Hogeweg", "A28", "Waterlinieweg", "Biltstraat", "Domplein"], route: "A28", bron: "TomTom",
-      vervoer: "auto", live: false, voorspeld: true, berekend: iso(Date.now() - 3 * min),
+      vervoer: a.vervoer || "auto", live: false, voorspeld: true, berekend: iso(Date.now() - 3 * min),
       van: { ...a.naar }, naar: { ...a.van } } };
   }
   // Dezelfde afspraak met de fiets: zonder verkeer, spits of NDW.
@@ -175,7 +175,8 @@
       if (!m.type.endsWith("/route")) return null;
       let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
       if (m.richting === "terug") {
-        if (!a.terug) throw { message: "geen terugreis" };
+        // Afspraken verder weg: de integratie rekent de terugreis op verzoek (hier: nagebootst).
+        if (!a.terug) a = metTerug(a, Math.round((new Date(a.eind) - new Date(a.start)) / min));
         const r = structuredClone(route);
         // Dezelfde weg andersom (in dit voorbeeld zonder meldingen).
         const n = r.punten.length;

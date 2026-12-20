@@ -350,13 +350,14 @@ class ReistijdAfsprakenCard extends HTMLElement {
 
   // Heen of terug: de wissel op de kaart, anders terug zodra de afspraak begonnen is.
   _richtingVan(a) {
-    if (!a || !a.terug) return "heen";
+    if (!a || !(a.terug || a.eind)) return "heen";
     if (this._richting) return this._richting;
     return new Date(a.start) <= Date.now() ? "terug" : "heen";
   }
 
   async _haalTerug(a) {
-    const k = a.titel + "|" + a.start + "|terug|" + a.terug.berekend;
+    // Zonder terugreis in de lijst (een afspraak verder weg) rekent de integratie hem op verzoek.
+    const k = a.titel + "|" + a.start + "|terug|" + (a.terug ? a.terug.berekend : a.berekend + a.eind);
     if (this._details[k] || !this._hass || k in this._detailFout) return this._details[k] || null;
     try {
       const d = await this._hass.callWS({ type: `${DOMEIN}/route`, titel: a.titel, start: a.start, richting: "terug", ...this._entryId() });
@@ -579,7 +580,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     }
     const richting = this._richtingVan(a);
     const modus = richting === "terug" ? (a.vervoer || "auto") : this._modus(a);
-    const sleutel = a.titel + "|" + a.start + "|" + a.berekend + "|" + modus + (richting === "terug" ? "|terug|" + a.terug.berekend : "");
+    const sleutel = a.titel + "|" + a.start + "|" + a.berekend + "|" + modus + (richting === "terug" ? "|terug|" + (a.terug ? a.terug.berekend : a.eind) : "");
     if (!this.shadowRoot.getElementById("kaart") || this._huidig !== a.titel + a.start) {
       inhoud.innerHTML = `<div class="hoofd"><div class="kaart"><div id="kaart"></div></div><div class="info" id="info"></div></div>`;
       this._huidig = a.titel + a.start;
@@ -590,7 +591,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const vingerafdruk = sleutel + "|" + a.minuten + "|" + a.vertrek + "|" + (a.terug ? a.terug.minuten + a.terug.vertrek : "");
     if (!klok && this._vingerafdruk === vingerafdruk) return;
     this._vingerafdruk = vingerafdruk;
+    let fout = "";
     if (richting === "terug") {
+      // Terugreis wordt uitgerekend: zeg dat (dat kan een paar seconden duren).
+      if (!a.terug) {
+        const r = this.shadowRoot.querySelector(".kaart > .richtingknop button[data-richting='terug']");
+        if (r) r.classList.add("aan");
+      }
       const dt = await this._haalTerug(a);
       if (dt && dt.afspraak) {
         this._live = null;
@@ -600,12 +607,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
         this._richtingKnop(a, "terug");
         return;
       }
+      const reden = this._detailFout[a.titel + "|" + a.start + "|terug|" + (a.terug ? a.terug.berekend : a.berekend + a.eind)];
+      fout = "Geen terugreis" + (reden ? ": " + reden : "");
     }
     await this._haalLive(a, modus);
     let d = await this._haalDetails(a, modus);
     // Ander vervoer lukte niet (bijv. een fietsroute die te lang is): zeg dat, en toon de route
     // van de afspraak zelf in plaats van een rechte lijn.
-    let fout = "";
     if (!d && modus !== (a.vervoer || "auto")) {
       const reden = this._detailFout[a.titel + "|" + a.start + "|" + a.berekend + "|" + modus];
       fout = `Geen ${VERVOER[modus].t.toLowerCase()}route${reden ? ": " + reden : ""}`;
@@ -616,7 +624,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     this._modusNu = (toon.vervoer || "auto");
     this._tekenInfo(toon, d, this._modusNu, fout, a);
     this._tekenKaart(toon, d, sleutel);
-    this._richtingKnop(a, "heen");
+    this._richtingKnop(a, richting === "terug" && !fout ? "terug" : "heen");
   }
 
   _zetRichting(r) {
@@ -631,7 +639,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const ouder = doos && doos.parentElement;
     if (!ouder) return;
     let groep = ouder.querySelector(".richtingknop");
-    if (!a || !a.terug) { if (groep) groep.remove(); return; }
+    if (!a || !(a.terug || a.eind)) { if (groep) groep.remove(); return; }
     if (!groep) {
       groep = document.createElement("div");
       groep.className = "richtingknop";
@@ -932,7 +940,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="ritlijn"><span class="stip" style="background:${kv}"></span>${this._balk(a, d, modus)}<span class="stip doel"></span></div>
         <div class="ritonder">${this._pil(tot, kv)}<span class="rsub">${aankomstSub}</span></div>
         <div class="ritnoot">${noot.filter(Boolean).join(" · ")}</div>
-        ${!terug && origineel && origineel.terug ? `<button class="ritterug" title="Terugreis tonen"><ha-icon icon="mdi:home-import-outline"></ha-icon><span>Terug: vertrek <b>${hm(origineel.terug.vertrek)}</b> · thuis <b>${hm(origineel.terug.thuis)}</b> · ${duur(origineel.terug.minuten)}</span></button>` : ""}
+        ${terug || !origineel ? "" : origineel.terug
+          ? `<button class="ritterug" title="Terugreis tonen"><ha-icon icon="mdi:home-import-outline"></ha-icon><span>Terug: vertrek <b>${hm(origineel.terug.vertrek)}</b> · thuis <b>${hm(origineel.terug.thuis)}</b> · ${duur(origineel.terug.minuten)}</span></button>`
+          : origineel.eind && !fout
+            ? `<button class="ritterug" title="Terugreis berekenen"><ha-icon icon="mdi:home-import-outline"></ha-icon><span>Afspraak tot <b>${hm(origineel.eind)}</b> · terugreis berekenen</span></button>` : ""}
       </div>`;
 
     // ---- Secties eronder ----

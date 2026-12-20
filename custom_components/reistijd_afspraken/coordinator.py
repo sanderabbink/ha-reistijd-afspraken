@@ -488,6 +488,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._nacht: dict[str, dict[str, Any]] = {}
         self._tt_meldingen: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._alt: dict[str, tuple[float, tomtom.Route]] = {}
+        # Terugreizen die de kaart los opvroeg (afspraken verder weg): per afspraak bewaard.
+        self._terug_los: dict[str, dict[str, Any]] = {}
         self._valhalla: dict[str, tuple[float, tomtom.Route]] = {}
         self._radar: dict[str, tuple[float, list[tuple[datetime, float]]]] = {}
         self._vorige: list[dict[str, Any]] = []
@@ -814,6 +816,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             for a in resultaten:
                 a.pop("terug", None)
+                a.pop("eind", None)  # dan ook geen Heen/Terug op de kaart
 
         self._vorige = resultaten
         self._store.async_delay_save(self._opslag, 5)
@@ -938,11 +941,35 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return terug
 
     async def async_terug_kaart(self, afspraak: dict[str, Any]) -> dict[str, Any] | None:
-        """De terugreis voor de kaart (de wissel Heen/Terug): als afspraak met route en meldingen."""
+        """De terugreis voor de kaart (de wissel Heen/Terug): als afspraak met route en meldingen.
+        Voor een afspraak verder weg (zonder terugreis in de lijst) rekent hij hem nu uit."""
+        k = sleutel(afspraak["titel"], afspraak["start"]) + TERUG
         terug = afspraak.get("terug")
         if not terug:
-            return None
-        k = sleutel(afspraak["titel"], afspraak["start"]) + TERUG
+            if not afspraak.get("eind") or not afspraak.get("naar") or not self._opt(CONF_TERUGREIS, True):
+                return None
+            thuis = self.thuis()
+            if thuis is None:
+                return None
+            nu = dt_util.now()
+            eind = datetime.fromisoformat(afspraak["eind"])
+            vertrek = rekenen.terug_vertrek(eind, nu)
+            terug = self._terug_los.get(k)
+            if terug is None or rekenen.terug_nodig(terug, vertrek, nu) or k not in self.details:
+                terug = await self._bereken_terug(
+                    afspraak,
+                    eind,
+                    vertrek,
+                    nu,
+                    thuis,
+                    self.vensters(),
+                    self.ritten.spitsfactor if hasattr(self, "ritten") else None,
+                    await self._weer() if afspraak.get("vervoer") == FIETS else [],
+                )
+                # Alleen de afspraken die nu in de lijst staan bewaren.
+                bekend = {sleutel(a["titel"], a["start"]) + TERUG for a in (self.data or {}).get("afspraken", [])}
+                self._terug_los = {x: v for x, v in self._terug_los.items() if x in bekend}
+                self._terug_los[k] = terug
         details = self.details.get(k) or {}
         reis = {
             **{x: afspraak.get(x) for x in ("titel", "start", "eind", "locatie", "adres", "marge")},
