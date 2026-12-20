@@ -226,8 +226,9 @@ agenda, met een adres en een eindtijd):
 
 - Ben je tussendoor minder dan een half uur thuis, dan rijd je door: de rit begint bij de vorige
   afspraak, en de kaart zegt *vanaf Klant A*. Ga je wel naar huis, dan rekent hij gewoon vanaf huis.
-- Je kunt pas weg als de vorige afspraak afgelopen is. Is de rit daarvoor te krap, dan staat er
-  *Te krap: 12 min te laat*, en is de vertrektijd het einde van de vorige afspraak.
+- Je kunt pas weg als de vorige afspraak afgelopen is. Is de rit daarvoor te krap, dan staat in het ritblok
+  *2 min krap* (minder marge, aankomst in oranje) of *te laat* (in rood), en is de vertrektijd het
+  einde van de vorige afspraak (*Vertrek, na Klant A*).
 - De vorige afspraak krijgt geen terugreis maar *Daarna door naar Klant B*, en op de kaart wordt
   **Terug** dan **Door**. Tik op een van beide en de kaart springt naar Klant B, met de rit daarheen
   vanaf Klant A. De terugreis naar huis komt na de laatste afspraak van de reeks.
