@@ -353,7 +353,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
 
   // Heen of terug: de wissel op de kaart, anders terug zodra de afspraak begonnen is.
   _richtingVan(a) {
-    if (!a || !(a.terug || a.eind)) return "heen";
+    if (!a || !(a.terug || a.eind) || a.door_naar) return "heen";
     if (this._richting) return this._richting;
     return new Date(a.start) <= Date.now() ? "terug" : "heen";
   }
@@ -639,6 +639,15 @@ class ReistijdAfsprakenCard extends HTMLElement {
   }
 
   _zetRichting(r) {
+    // Rijd je na deze afspraak door: naar de volgende afspraak springen, met de heenreis daarheen.
+    const a = this._gekozen();
+    if (r === "terug" && a && a.door_naar) {
+      this._keuze = { titel: a.door_naar, start: a.door_naar_start };
+      this._richting = null;
+      this._vingerafdruk = null;
+      this._bijwerken();
+      return;
+    }
     this._richting = r;
     this._vingerafdruk = null;
     this._bijwerken();
@@ -670,6 +679,15 @@ class ReistijdAfsprakenCard extends HTMLElement {
       }
       ouder.appendChild(groep);
     }
+    // Rijd je na deze afspraak door, dan is de tweede knop de rit naar de volgende afspraak.
+    const tweede = groep.querySelector("button[data-richting='terug']");
+    const door = !!a.door_naar;
+    if (tweede.dataset.door !== String(door)) {
+      tweede.dataset.door = String(door);
+      tweede.innerHTML = door ? `<ha-icon icon="mdi:arrow-right-bold-outline"></ha-icon>Door` : `<ha-icon icon="mdi:home-import-outline"></ha-icon>Terug`;
+      tweede.title = door ? `Door naar ${a.door_naar} (de rit daarheen)` : "Terug naar huis";
+    }
+    groep.setAttribute("aria-label", door ? "Heen of door" : "Heen of terug");
     for (const knop of groep.querySelectorAll("button")) {
       const aan = knop.dataset.richting === nu;
       knop.classList.toggle("aan", aan);
@@ -1037,13 +1055,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (naarTerug) naarTerug.addEventListener("click", (ev) => { ev.stopPropagation(); this._zetRichting("terug"); });
     // Doorrijden: naar de volgende afspraak van de reeks.
     const door = info.querySelector(".ritdoor");
-    if (door && origineel) door.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      this._keuze = { titel: origineel.door_naar, start: origineel.door_naar_start };
-      this._richting = null;
-      this._vingerafdruk = null;
-      this._bijwerken();
-    });
+    if (door && origineel) door.addEventListener("click", (ev) => { ev.stopPropagation(); this._zetRichting("terug"); });
     info.querySelectorAll(".wissel button").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.v === this._modusNu) return;
       this._vervoer = b.dataset.v;
