@@ -510,12 +510,12 @@ def test_keten_toepassen_te_krap():
         "vanaf_eind": "2026-12-14T12:00:00+01:00",
     }
     rekenen.keten_toepassen(a)
-    assert a["te_laat"] == 20
+    assert a["krap"] == 20
     assert a["vertrek"] == "2026-12-14T12:00:00+01:00" and a["aankomst"] == "2026-12-14T13:10:00+01:00"
     # Nog een keer (hergebruikt in de volgende ronde): zelfde uitkomst.
     rekenen.keten_toepassen(a)
-    assert a["te_laat"] == 20 and a["vertrek"] == "2026-12-14T12:00:00+01:00"
+    assert a["krap"] == 20 and a["vertrek"] == "2026-12-14T12:00:00+01:00"
     # De vorige afspraak eindigt eerder: niet meer te krap.
     a["vanaf_eind"] = "2026-12-14T11:30:00+01:00"
     rekenen.keten_toepassen(a)
-    assert "te_laat" not in a and a["vertrek"] == "2026-12-14T11:40:00+01:00"
+    assert "krap" not in a and a["vertrek"] == "2026-12-14T11:40:00+01:00"

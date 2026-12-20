@@ -121,7 +121,7 @@ class VertrekSensor(_Basis, SensorEntity):
             **{k: v.get(k) for k in ("titel", "start", "adres", "minuten", "route", "vervoer")},
             # Doorrijden vanaf de vorige afspraak (Afspraken achter elkaar): welke, en hoeveel te laat.
             "vanaf": v.get("vanaf"),
-            "te_laat": v.get("te_laat"),
+            "krap": v.get("krap"),
             # De terugreis na deze afspraak (als de agenda een eindtijd heeft).
             "terug_vertrek": terug.get("vertrek"),
             "thuis": terug.get("thuis"),

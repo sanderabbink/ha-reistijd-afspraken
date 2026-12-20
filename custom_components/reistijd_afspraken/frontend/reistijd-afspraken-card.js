@@ -952,11 +952,11 @@ class ReistijdAfsprakenCard extends HTMLElement {
     // Doorrijden en te krap: je kunt pas weg als de vorige afspraak afgelopen is. Dat staat in het
     // ritblok zelf: de aankomst in oranje (minder marge) of rood (te laat), met een pil erbij.
     let krapPil = "";
-    if (!terug && !this._live && a.te_laat) {
+    if (!terug && !this._live && a.krap) {
       const laat = voor < 0;
       aankomstKl = laat ? KLEUR[3] : KLEUR[2];
       aankomstSub = laat ? `${-voor} min te laat` : `${voor} min voor de afspraak`;
-      krapPil = this._pil(laat ? "te laat" : `${a.te_laat} min krap`, aankomstKl);
+      krapPil = this._pil(laat ? "te laat" : `${a.krap} min krap`, aankomstKl);
     }
     const midden = ov
       ? `${duur(a.minuten)} · ${ritten.length ? (overstap ? overstap + "× overstappen" : "direct") : "lopen"}`
@@ -972,7 +972,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
           pauzeTekst(a).replace(/^ · /, ""), vanafTekst(a)];
     const rit = `<div class="rit">
         <div class="ritkop">
-          <div><div class="rlabel">${terug ? "Vertrek terug" : a.te_laat && a.vanaf_eind ? "Vertrek, na " + esc(a.vanaf || "vorige") : "Vertrek"}</div><div class="rtijd">${hm(a.vertrek)}</div></div>
+          <div><div class="rlabel">${terug ? "Vertrek terug" : a.krap && a.vanaf_eind ? "Vertrek, na " + esc(a.vanaf || "vorige") : "Vertrek"}</div><div class="rtijd">${hm(a.vertrek)}</div></div>
           <span class="rduur"><ha-icon icon="${(VERVOER[modus] || VERVOER.auto).ic}"></ha-icon>${midden}</span>
           <div class="rechts"><div class="rlabel">${aankomstLabel}</div><div class="rtijd klein"${aankomstKl ? ` style="color:${aankomstKl}"` : ""}>${aankomst}</div></div>
         </div>

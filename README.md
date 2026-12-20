@@ -232,7 +232,7 @@ agenda, met een adres en een eindtijd):
 - De vorige afspraak krijgt geen terugreis maar *Daarna door naar Klant B*, en op de kaart wordt
   **Terug** dan **Door**. Tik op een van beide en de kaart springt naar Klant B, met de rit daarheen
   vanaf Klant A. De terugreis naar huis komt na de laatste afspraak van de reeks.
-- `sensor.reistijd_vertrek` heeft de attributen `vanaf` en `te_laat` voor je eigen automations.
+- `sensor.reistijd_vertrek` heeft de attributen `vanaf` en `krap` (hoeveel minuten marge je kwijt bent) voor je eigen automations.
 
 ### Agenda-items zonder route
 
@@ -342,7 +342,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | Entiteit | Inhoud |
 |---|---|
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
-| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`, en bij afspraken achter elkaar `vanaf` en `te_laat`. |
+| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`, en bij afspraken achter elkaar `vanaf` en `krap`. |
 | `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
@@ -366,7 +366,7 @@ van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, ex
 en `regen` (bron, mm, droog, droog_vanaf). `bron` is TomTom, Valhalla (fiets, of auto zonder
 TomTom) of Transitous (OV). Met een eindtijd in de agenda ook `eind` en `terug` (vertrek, thuis,
 minuten, km, route, bron, live en dezelfde verkeersvelden). Bij afspraken achter elkaar ook `vanaf`,
-`vanaf_start`, `vanaf_eind`, `te_laat` en (bij de vorige afspraak) `door_naar`. Daarnaast heeft de sensor de attributen
+`vanaf_start`, `vanaf_eind`, `krap` en (bij de vorige afspraak) `door_naar`. Daarnaast heeft de sensor de attributen
 `zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
 </details>
 

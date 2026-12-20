@@ -514,10 +514,11 @@ def doorrijden(vorige: Mapping[str, Any], start: datetime, marge: int, naar_huis
 
 def keten_toepassen(afspraak: dict[str, Any]) -> None:
     """Rijd je door vanaf een vorige afspraak, dan kun je pas weg als die afgelopen is. Is de rit
-    daarvoor te krap, dan wordt het vertrek het einde van de vorige afspraak en zegt `te_laat` hoeveel
-    minuten je te laat komt."""
+    daarvoor te krap, dan wordt het vertrek het einde van de vorige afspraak en zegt `krap` hoeveel
+    minuten marge je kwijt bent (of je dan echt te laat komt, staat in `aankomst`)."""
+    afspraak.pop("te_laat", None)  # oude naam (beta.4–8)
     if not afspraak.get("vanaf_eind"):
-        afspraak.pop("te_laat", None)
+        afspraak.pop("krap", None)
         return
     afspraak.setdefault("vertrek_nodig", afspraak["vertrek"])
     afspraak.setdefault("aankomst_gepland", afspraak["aankomst"])
@@ -525,10 +526,10 @@ def keten_toepassen(afspraak: dict[str, Any]) -> None:
     eind = _als_datetime(afspraak["vanaf_eind"])
     if nodig is None or eind is None or nodig >= eind:
         afspraak["vertrek"], afspraak["aankomst"] = afspraak["vertrek_nodig"], afspraak["aankomst_gepland"]
-        afspraak.pop("te_laat", None)
+        afspraak.pop("krap", None)
         return
     laat = round((eind - nodig).total_seconds() / 60)
-    afspraak["te_laat"] = laat
+    afspraak["krap"] = laat
     afspraak["vertrek"] = eind.isoformat()
     aankomst = _als_datetime(afspraak["aankomst_gepland"])
     if aankomst is not None:
