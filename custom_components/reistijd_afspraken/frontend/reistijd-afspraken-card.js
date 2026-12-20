@@ -38,6 +38,8 @@ const wanneer = (m) => {
   if (m.eind) return "tot " + dagtijd(m.eind);
   return "nu";
 };
+// Wie de reistijd meet: NDW, het Verkeerscentrum (Vlaanderen) of allebei (attribuut meetbron).
+const meetbron = (a) => a.meetbron || "NDW";
 const nl = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Niveau van een NDW-stuk: hoeveel langzamer NDW nu meet dan TomTom verwacht (zelfde grenzen als
@@ -670,7 +672,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const dr = fiets ? null : drukte(a);
     const extra = [];
     if (a.spits_extra && a.spits_extra >= (a.ndw_extra || 0)) extra.push(`spits +${a.spits_extra}`);
-    if (a.ndw_extra && a.ndw_extra > (a.spits_extra || 0)) extra.push(`NDW +${a.ndw_extra} (${a.ndw_km} km gemeten)`);
+    if (a.ndw_extra && a.ndw_extra > (a.spits_extra || 0)) extra.push(`${meetbron(a)} +${a.ndw_extra} (${a.ndw_km} km gemeten)`);
     if (a.regen_extra) extra.push(`regen +${a.regen_extra}`);
     const wegen = [...new Set((a.straten || []).map((x) => x.split(" - ")[0].trim()).filter(Boolean))];
     // Europese nummers (E35) lopen over dezelfde weg als een A-weg: alleen tonen als er geen A- of N-weg is.
@@ -711,7 +713,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       : this._rij("mdi:car", KLEUR[0], "Rijden", `${duur(a.minuten)} · ${nl(a.km)} km`, tweeRegels(
         (a.bron || "TomTom") !== "TomTom" ? "route zonder verkeersdata (OpenStreetMap)" + (a.verkeer_geschat ? " · spits geschat" : "")
           : a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "nu, met het huidige verkeer",
-        (a.ndw_extra > 0 && a.ndw_extra >= (a.spits_extra || 0) ? ` · incl. ${a.ndw_extra} min extra volgens NDW`
+        (a.ndw_extra > 0 && a.ndw_extra >= (a.spits_extra || 0) ? ` · incl. ${a.ndw_extra} min extra volgens ${meetbron(a)}`
           : a.spits_extra > 0 ? ` · incl. ${a.spits_extra} min spitsmarge` : "")
         + pauzeTekst(a) + (a.vanaf_huis ? " · vanaf thuis" : "")));
     // Fiets: wind langs de route en regen rond de rit.
@@ -743,11 +745,11 @@ class ReistijdAfsprakenCard extends HTMLElement {
       const tt = a.minuten_tomtom != null ? a.minuten_tomtom - a.minuten_rustig : 0, rg = a.regen_extra || 0;
       const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg - (a.pauze_extra || 0) : 0, delen = [];
       if (tt > 0) delen.push(tt + (a.verkeer_geschat ? " min spits (schatting)" : " min verkeer"));
-      if (marge > 0) delen.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens NDW" : "spitsmarge"));
+      if (marge > 0) delen.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens " + meetbron(a) : "spitsmarge"));
       if (rg > 0) delen.push(rg + " min regenmarge");
       verkeer = this._rij("mdi:traffic-light", dr.k, "Verkeer", dr.t + (dr.x >= 3 ? ` · +${duur(dr.x)}` : ""),
         `normaal ${duur(a.minuten_rustig)}` + (delen.length ? " · " + delen.join(" + ") : ", als het rustig is op de weg")
-        + (a.ndw_km ? ` · NDW meet ${a.ndw_km} km` : ""));
+        + (a.ndw_km ? ` · ${meetbron(a)} ${meetbron(a).includes(" en ") ? "meten" : "meet"} ${a.ndw_km} km` : ""));
     }
     const chips = (groot.length ? groot : wegen.slice(0, 5));
     info.innerHTML = `
@@ -877,7 +879,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   // Open bronnen van de meldingen onder de kaart: " · NDW · Verkeerscentrum".
   _bronnen(a, meld) {
     const namen = new Set(meld.map((m) => m.bron === "Melvin" ? "NDW" : m.bron).filter((b) => b && b !== "TomTom"));
-    if (a.ndw_km) namen.add("NDW");
+    if (a.ndw_km) for (const b of meetbron(a).split(" en ")) namen.add(b);
     return [...namen].map((n) => " · " + esc(n)).join("");
   }
 

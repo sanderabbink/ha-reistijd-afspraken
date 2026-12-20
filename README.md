@@ -529,6 +529,11 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
 - **Vlaanderen en Brussel**: files (met lengte), ongevallen, wegwerkzaamheden en afsluitingen van
   het [Verkeerscentrum Vlaanderen](https://www.verkeerscentrum.be) (open data, zonder sleutel)
   staan op dezelfde manier op de kaart, op snelwegen en een deel van de gewestwegen.
+  Op de Vlaamse snelwegen meet de integratie ook de **drukte**, net als met NDW in Nederland: uit
+  de snelheden die de meetlussen van het Verkeerscentrum elke minuut geven (open data, zonder
+  sleutel) rekent ze de reistijd per stuk uit. Is dat langzamer dan de route verwacht, dan kleurt
+  het stuk op de kaart en telt het verschil mee in de rijtijd (*extra volgens Verkeerscentrum*).
+  Dat gebeurt, net als bij NDW, alleen voor een rit die binnenkort begint, en ook zonder TomTom.
 - **Wallonië**: rijstroken die nu dicht zijn, afsluitingen, files, ongevallen, gladheid en slecht
   wegdek op de snelwegen en N-wegen, van [Trafiroutes](https://trafiroutes.wallonie.be), het
   verkeerscentrum van de Waalse overheid (zonder sleutel). Die meldingen hebben geen begin- of
@@ -542,8 +547,8 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   zonder sleutel), op de N-wegen en de snelwegen zonder tol (zoals de A31, A20, A75 en rond
   Parijs). De tolsnelwegen delen hun meldingen niet openlijk, en files staan er niet in; de lijst
   wordt eens per uur bijgewerkt. Voor files in Frankrijk heb je TomTom nodig.
-- **Zonder TomTom-sleutel** weet de integratie buiten Nederland niets over het verkeer; de kaart
-  zegt dan *Verkeer: onbekend* in plaats van *Rustig*.
+- **Zonder TomTom-sleutel** weet de integratie buiten Nederland en de Vlaamse snelwegen niets over
+  het verkeer; de kaart zegt dan *Verkeer: onbekend* in plaats van *Rustig*.
 - **Pauzes**: met de auto en de fiets telt de integratie na elke volle 2 uur onderweg een kwartier
   pauze mee (niet als je daarna al aankomt); de kaart zegt hoeveel. Wil je dat niet, zet dan onder
   *Meer instellingen* **Pauzes meetellen** uit. Lange tijden staan in uren en
@@ -558,8 +563,9 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
 - Naar TomTom (alleen met sleutel) of anders Valhalla gaan begin- en eindpunt van je ritten; naar PDOK alleen het adres uit je agenda.
 - Loopt een autoroute over een Duitse snelweg, dan vraagt de kaart de meldingen van die snelweg op
   bij de Autobahn-dienst: alleen het wegnummer, geen punten van je route.
-- Loopt een route door Vlaanderen, dan haalt de kaart de hele Vlaamse meldingenlijst op bij het
-  Verkeerscentrum en kiest er zelf uit. Er gaat niets van je route of afspraken naartoe.
+- Loopt een route door Vlaanderen, dan haalt de kaart de hele Vlaamse meldingenlijst (en voor een
+  rit die binnenkort begint de snelheden van alle meetpunten) op bij het Verkeerscentrum en kiest
+  er zelf uit. Er gaat niets van je route of afspraken naartoe.
   Door Wallonië, Brussel en Frankrijk gaat dat net zo bij Trafiroutes, Brussel Mobiliteit en
   Bison Futé.
 - Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
@@ -603,7 +609,9 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 place are looked up with Nominatim (OpenStreetMap) and, with a key, TomTom Search, and the card
 shows which place was found. Incidents on the route also come from the German Autobahn service,
 the Flemish Verkeerscentrum, Trafiroutes (Wallonia), Brussels Mobility and Bison Futé (France), all open data without a key, filtered to
-your route and driving direction. Long drives get a 15-minute break per 2 hours (can be turned
+your route and driving direction. On Flemish motorways the measured speeds of the Verkeerscentrum
+loop detectors add congestion and extra minutes, like NDW does in the Netherlands, also without
+TomTom. Long drives get a 15-minute break per 2 hours (can be turned
 off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
 
 1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or

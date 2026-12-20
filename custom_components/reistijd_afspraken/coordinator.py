@@ -39,6 +39,7 @@ from .bronnen import (
     transitous,
     valhalla,
     vlaanderen,
+    vlaanderen_miv,
     wallonie,
 )
 from .bronnen.adres import taalcode
@@ -93,6 +94,7 @@ OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
 AUTOBAHN_MAX_LEEFTIJD = 300  # s
 FRANKRIJK_MAX_LEEFTIJD = 900  # s; de feed zelf is hooguit een uur oud
+MIV_CONFIG_MAX_LEEFTIJD = 86400  # s; de meetpunten zelf veranderen zelden
 BRUSSEL_MAX_LEEFTIJD = 900  # s; alleen geplande werken, die veranderen zelden
 GEO_VERSIE = 5  # 2: buitenland (beta.1); 3: gestructureerd (beta.2); 4: naam (beta.9); 5: plaats (beta.14)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
@@ -140,6 +142,9 @@ class OpenData:
         self._wallonie_slot = asyncio.Lock()
         self._brussel: tuple[float, list[dict[str, Any]]] = (-1e9, [])
         self._brussel_slot = asyncio.Lock()
+        self._miv_config: tuple[float, dict[str, vlaanderen_miv.Meetpunt]] = (-1e9, {})
+        self._miv: tuple[float, dict[str, tuple[float, int]]] = (-1e9, {})
+        self._miv_slot = asyncio.Lock()
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -364,6 +369,29 @@ class OpenData:
         return self._reistijden
 
     async def async_vergelijk(self, route: tomtom.Route) -> dict[str, Any] | None:
+        """Gemeten reistijden naast de route: NDW (Nederland) en het meetnet van het Verkeerscentrum
+        (Vlaamse snelwegen) samen; None als geen van beide iets heeft."""
+        uitkomsten = [
+            (bron, u)
+            for bron, u in (
+                ("NDW", await self._vergelijk_ndw(route)),
+                ("Verkeerscentrum", await self._vergelijk_miv(route)),
+            )
+            if u and u.get("ok")
+        ]
+        if not uitkomsten:
+            return None
+        if len(uitkomsten) == 1:
+            return {**uitkomsten[0][1], "bronnen": [uitkomsten[0][0]]}
+        return {
+            "ok": True,
+            "extra": min(sum(u["extra"] for _, u in uitkomsten), 45),
+            "km": sum(u["km"] for _, u in uitkomsten),
+            "stukken": sorted((s for _, u in uitkomsten for s in u["stukken"]), key=lambda s: s["van"]),
+            "bronnen": [b for b, _ in uitkomsten],
+        }
+
+    async def _vergelijk_ndw(self, route: tomtom.Route) -> dict[str, Any] | None:
         """NDW naast TomTom; None als NDW (nog) niet beschikbaar is."""
         if not self.trajecten:
             return None
@@ -373,6 +401,39 @@ class OpenData:
             _LOGGER.debug("NDW-reistijden niet beschikbaar: %s", err)
             return None
         return await self.hass.async_add_executor_job(ndw.vergelijk, route, self.trajecten, tijden)
+
+    async def _vergelijk_miv(self, route: tomtom.Route) -> dict[str, Any] | None:
+        """De gemeten snelheden op de Vlaamse snelwegen naast de route, als die door Vlaanderen gaat.
+
+        De meetpunten eens per dag, de snelheden hooguit eens per 4,5 minuut (± 1 MB ingepakt).
+        """
+        if not vlaanderen.route_door_vlaanderen(route.punten):
+            return None
+        sessie = async_get_clientsession(self.hass)
+        try:
+            async with self._miv_slot:
+                if time.monotonic() - self._miv_config[0] > MIV_CONFIG_MAX_LEEFTIJD or not self._miv_config[1]:
+                    ruw = await vlaanderen_miv.haal(sessie, vlaanderen_miv.CONFIG_URL)
+                    if ruw is not None:
+                        config = await self.hass.async_add_executor_job(vlaanderen_miv.lees_config, ruw)
+                        if config:
+                            self._miv_config = (time.monotonic(), config)
+                if time.monotonic() - self._miv[0] > NDW_LIVE_MAX_LEEFTIJD:
+                    ruw = await vlaanderen_miv.haal(sessie, vlaanderen_miv.DATA_URL)
+                    if ruw is not None:
+                        self._miv = (
+                            time.monotonic(),
+                            await self.hass.async_add_executor_job(vlaanderen_miv.lees_snelheden, ruw),
+                        )
+                        _LOGGER.debug("Verkeerscentrum: snelheden van %d meetpunten", len(self._miv[1]))
+            if not self._miv_config[1] or not self._miv[1]:
+                return None
+            return await self.hass.async_add_executor_job(
+                vlaanderen_miv.vergelijk, route, self._miv_config[1], self._miv[1]
+            )
+        except Exception:
+            _LOGGER.warning("Gemeten snelheden van het Verkeerscentrum mislukt", exc_info=True)
+            return None
 
 
 def _agendasleutel(k: dict[str, Any]) -> tuple[str, str, str, str]:

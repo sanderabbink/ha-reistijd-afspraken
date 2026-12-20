@@ -71,6 +71,7 @@ def test_kerstdiner_gelijk_aan_huidige_sensor():
         "spits_extra",
         "ndw_extra",
         "ndw_km",
+        "meetbron",
         "minuten_rustig",
         "berekend",
         "bron",
@@ -105,6 +106,7 @@ def test_ndw_wint_van_spits_als_groter():
         tijdzone=TZ,
     )
     assert a["spits_extra"] == 5 and a["ndw_extra"] == 12 and a["ndw_km"] == 8
+    assert a["meetbron"] == "NDW"  # zonder bronnen: NDW, zoals voorheen
     assert a["minuten"] == 52
     assert a["vanaf_huis"] is False  # binnen 2 uur en niets meegegeven: zoals het oude script
     b = rekenen.bouw_afspraak(
@@ -120,6 +122,20 @@ def test_ndw_wint_van_spits_als_groter():
         vanaf_huis=True,
     )
     assert b["vanaf_huis"] is True
+    assert b["meetbron"] is None
+    c = rekenen.bouw_afspraak(
+        k,
+        Route(40, 30, 50.0, ["A12"]),
+        nu=nu,
+        marge=10,
+        van=(52, 6),
+        naar={"lat": 52.1, "lon": 5.9},
+        vensters=VENSTERS,
+        spitsfactor=1.5,
+        ndw={"ok": True, "extra": 9, "km": 20, "bronnen": ["NDW", "Verkeerscentrum"]},
+        tijdzone=TZ,
+    )
+    assert c["meetbron"] == "NDW en Verkeerscentrum"
 
 
 def test_regenmarge():

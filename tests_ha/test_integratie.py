@@ -1048,6 +1048,42 @@ async def test_belgische_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_
     fr.assert_not_called()  # niet door Frankrijk
 
 
+async def test_gemeten_snelheden_vlaanderen(hass: HomeAssistant, basis):
+    """Door Vlaanderen: de meetpunten van het Verkeerscentrum tellen mee, samen met NDW; één keer opgehaald."""
+    entry, _, _ = await _installeer(hass)
+    od = entry.runtime_data.opendata
+    route = Route(
+        30, 25, 40.0, ["A12"], [(51.20 - i * 0.01, 4.40) for i in range(30)], [(i, i * 60) for i in range(30)]
+    )
+    miv_uit = {"ok": True, "extra": 4, "km": 12, "stukken": [{"van": 5, "tot": 9, "ndw": 400, "tomtom": 240}]}
+    ndw_uit = {"ok": True, "extra": 3, "km": 8, "stukken": [{"van": 1, "tot": 3, "ndw": 300, "tomtom": 120}]}
+    with (
+        patch(f"{CC}.coordinator.vlaanderen_miv.haal", AsyncMock(return_value=b"<x/>")) as haal,
+        patch(f"{CC}.coordinator.vlaanderen_miv.lees_config", return_value={"1": ("A0120002", 1.0, 51.1, 4.4)}),
+        patch(f"{CC}.coordinator.vlaanderen_miv.lees_snelheden", return_value={"1": (50.0, 3)}),
+        patch(f"{CC}.coordinator.vlaanderen_miv.vergelijk", return_value=miv_uit),
+        patch.object(od, "_vergelijk_ndw", AsyncMock(return_value=None)),
+    ):
+        uit = await od.async_vergelijk(route)
+        assert uit["bronnen"] == ["Verkeerscentrum"] and uit["extra"] == 4
+        with patch.object(od, "_vergelijk_ndw", AsyncMock(return_value=ndw_uit)):
+            uit = await od.async_vergelijk(route)
+    assert uit["bronnen"] == ["NDW", "Verkeerscentrum"]
+    assert (uit["extra"], uit["km"], [s["van"] for s in uit["stukken"]]) == (7, 20, [1, 5])
+    assert haal.call_count == 2  # meetpunten en snelheden, de tweede keer uit het geheugen
+
+    # Niet door Vlaanderen: niets opgehaald.
+    utrecht = Route(
+        30, 25, 40.0, ["A12"], [(52.09 - i * 0.01, 5.12) for i in range(30)], [(i, i * 60) for i in range(30)]
+    )
+    with (
+        patch(f"{CC}.coordinator.vlaanderen_miv.haal", AsyncMock()) as haal,
+        patch.object(od, "_vergelijk_ndw", AsyncMock(return_value=None)),
+    ):
+        assert await od.async_vergelijk(utrecht) is None
+    haal.assert_not_called()
+
+
 async def test_pauzes_instelbaar(hass: HomeAssistant, basis):
     """Pauzes uitgezet: een lange rit wordt meteen zonder kwartier pauze gerekend; weer aan: met."""
     entry, _, _ = await _installeer(hass)

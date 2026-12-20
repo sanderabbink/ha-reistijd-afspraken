@@ -335,6 +335,8 @@ def bouw_afspraak(
         "spits_extra": spits,
         "ndw_extra": ndw_extra,
         "ndw_km": ndw_km,
+        # Wie meet: NDW (Nederland), het Verkeerscentrum (Vlaanderen) of allebei.
+        "meetbron": " en ".join((ndw or {}).get("bronnen") or ["NDW"]) if ndw_km or ndw_extra else None,
         "minuten_rustig": route.rustig if route.rustig > 0 and not fiets else None,
         "berekend": nu.isoformat(),
         "bron": route.bron,
