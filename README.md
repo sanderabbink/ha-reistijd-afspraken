@@ -228,8 +228,9 @@ agenda, met een adres en een eindtijd):
   afspraak, en de kaart zegt *vanaf Klant A*. Ga je wel naar huis, dan rekent hij gewoon vanaf huis.
 - Je kunt pas weg als de vorige afspraak afgelopen is. Is de rit daarvoor te krap, dan staat er
   *Te krap: 12 min te laat*, en is de vertrektijd het einde van de vorige afspraak.
-- De vorige afspraak krijgt geen terugreis maar *Daarna door naar Klant B*; de terugreis naar huis
-  komt na de laatste afspraak van de reeks.
+- De vorige afspraak krijgt geen automatische terugreis maar *Daarna door naar Klant B* (tik erop
+  voor die rit); de terugreis naar huis komt na de laatste afspraak van de reeks. Ga je toch naar
+  huis, dan kun je bij de vorige afspraak nog steeds **Terug** kiezen.
 - `sensor.reistijd_vertrek` heeft de attributen `vanaf` en `te_laat` voor je eigen automations.
 
 ### Agenda-items zonder route

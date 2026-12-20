@@ -1306,7 +1306,7 @@ async def test_terugreis_met_ander_vervoer(hass: HomeAssistant, basis, hass_ws_c
     assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]["terug"]["vervoer"] == "auto"
 
 
-async def test_afspraken_achter_elkaar(hass: HomeAssistant, basis):
+async def test_afspraken_achter_elkaar(hass: HomeAssistant, basis, hass_ws_client):
     """Twee klanten op een dag: de tweede rekent vanaf de eerste, met een waarschuwing als het te krap is."""
     dag = basis["start"].replace(hour=10)
     klant_b = {"lat": 52.2215, "lon": 6.8937, "naam": "Hengelosestraat 1, Enschede"}
@@ -1361,8 +1361,17 @@ async def test_afspraken_achter_elkaar(hass: HomeAssistant, basis):
     assert b["minuten"] == 32 and b["te_laat"] == 12
     assert b["vertrek"] == (dag + timedelta(hours=2)).isoformat()
     # Klant A: geen terugreis naar huis, wel door naar Klant B; de terugreis komt na Klant B.
-    assert a["door_naar"] == "Klant B" and "terug" not in a
+    assert a["door_naar"] == "Klant B" and a["door_naar_start"] == b["start"] and "terug" not in a
     assert b["terug"]["van"] == {"lat": klant_b["lat"], "lon": klant_b["lon"]}
+    # Toch naar huis na Klant A? Op de kaart blijft Terug te kiezen: dan rekent hij hem op verzoek.
+    ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())):
+        await ws.send_json(
+            {"id": 1, "type": f"{DOMAIN}/route", "titel": "Klant A", "start": a["start"], "richting": "terug"}
+        )
+        res = await ws.receive_json()
+    assert res["success"], res
+    assert res["result"]["afspraak"]["naar"] == {"lat": THUIS[0], "lon": THUIS[1]}
 
 
 async def test_achter_elkaar_uit_zonder_agenda(hass: HomeAssistant, basis):

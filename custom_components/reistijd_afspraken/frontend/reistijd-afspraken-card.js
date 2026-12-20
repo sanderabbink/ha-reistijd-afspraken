@@ -353,7 +353,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
 
   // Heen of terug: de wissel op de kaart, anders terug zodra de afspraak begonnen is.
   _richtingVan(a) {
-    if (!a || !(a.terug || a.eind) || a.door_naar) return "heen";
+    if (!a || !(a.terug || a.eind)) return "heen";
     if (this._richting) return this._richting;
     return new Date(a.start) <= Date.now() ? "terug" : "heen";
   }
@@ -455,8 +455,6 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .ritterug b { color: var(--primary-text-color); font-weight: 600; }
         .ritterug ha-icon { --mdc-icon-size: 16px; flex: none; }
         .ritterug:hover b { text-decoration: underline; }
-        .ritterug.ritdoor { cursor: default; }
-        .ritterug.ritdoor:hover b { text-decoration: none; }
         .kaart > .legenda span { display: flex; align-items: center; gap: 5px; }
         .kaart > .legenda i { display: inline-block; }
         .info { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-variant-numeric: tabular-nums; }
@@ -652,7 +650,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const ouder = doos && doos.parentElement;
     if (!ouder) return;
     let groep = ouder.querySelector(".richtingknop");
-    if (!a || !(a.terug || a.eind) || a.door_naar) { if (groep) groep.remove(); return; }
+    if (!a || !(a.terug || a.eind)) { if (groep) groep.remove(); return; }
     if (!groep) {
       groep = document.createElement("div");
       groep.className = "richtingknop";
@@ -954,7 +952,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <div class="ritlijn"><span class="stip" style="background:${kv}"></span>${this._balk(a, d, modus)}<span class="stip doel"></span></div>
         <div class="ritonder">${this._pil(tot, kv)}<span class="rsub">${aankomstSub}</span></div>
         <div class="ritnoot">${noot.filter(Boolean).join(" · ")}</div>
-        ${!terug && origineel && origineel.door_naar ? `<div class="ritterug ritdoor"><ha-icon icon="mdi:arrow-right-bold-outline"></ha-icon><span>Daarna door naar <b>${esc(origineel.door_naar)}</b></span></div>`
+        ${!terug && origineel && origineel.door_naar ? `<button class="ritterug ritdoor" title="Rit naar ${esc(origineel.door_naar)} tonen"><ha-icon icon="mdi:arrow-right-bold-outline"></ha-icon><span>Daarna door naar <b>${esc(origineel.door_naar)}</b></span></button>`
           : terug || !origineel ? "" : origineel.terug && modus === (origineel.vervoer || "auto")
           ? `<button class="ritterug" title="Terugreis tonen"><ha-icon icon="mdi:home-import-outline"></ha-icon><span>Terug: vertrek <b>${hm(origineel.terug.vertrek)}</b> · thuis <b>${hm(origineel.terug.thuis)}</b> · ${duur(origineel.terug.minuten)}</span></button>`
           : origineel.eind && !fout
@@ -1037,6 +1035,15 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (meer) meer.addEventListener("click", (ev) => { ev.stopPropagation(); this._alleMeld = !this._alleMeld; this._tekenInfo(a, d, modus, fout, origineel); });
     const naarTerug = info.querySelector(".ritterug:not(.ritdoor)");
     if (naarTerug) naarTerug.addEventListener("click", (ev) => { ev.stopPropagation(); this._zetRichting("terug"); });
+    // Doorrijden: naar de volgende afspraak van de reeks.
+    const door = info.querySelector(".ritdoor");
+    if (door && origineel) door.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this._keuze = { titel: origineel.door_naar, start: origineel.door_naar_start };
+      this._richting = null;
+      this._vingerafdruk = null;
+      this._bijwerken();
+    });
     info.querySelectorAll(".wissel button").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.v === this._modusNu) return;
       this._vervoer = b.dataset.v;

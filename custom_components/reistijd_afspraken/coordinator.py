@@ -846,13 +846,14 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Doorrijden: niet eerder weg dan de vorige afspraak afgelopen is; die vorige zegt waar je heen gaat.
         resultaten = lopende + resultaten
-        door = {sleutel(a["vanaf"], a["vanaf_start"]): a["titel"] for a in resultaten if a.get("vanaf")}
+        door = {sleutel(a["vanaf"], a["vanaf_start"]): a for a in resultaten if a.get("vanaf")}
         for a in resultaten:
             rekenen.keten_toepassen(a)
             if (naar := door.get(sleutel(a["titel"], a["start"]))) is not None:
-                a["door_naar"] = naar
+                a["door_naar"], a["door_naar_start"] = naar["titel"], naar["start"]
             else:
                 a.pop("door_naar", None)
+                a.pop("door_naar_start", None)
 
         if self._opt(CONF_TERUGREIS, True):
             await self._terugreizen(resultaten, nu, thuis, vensters, factor, verwachting, forceer=forceer)
