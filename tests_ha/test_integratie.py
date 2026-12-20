@@ -1378,10 +1378,32 @@ async def test_afspraken_achter_elkaar(hass: HomeAssistant, basis, hass_ws_clien
     assert fiets.call_args.args[1] == (NAAR["lat"], NAAR["lon"])
     assert alt["vanaf"] == "Klant A" and alt["te_laat"] == 60  # 20 min tijd, 80 min fietsen
     assert alt["vertrek"] == (dag + timedelta(hours=2)).isoformat()
+    # Met het OV: ook vanaf Klant A; de reis kan pas na het einde van Klant A beginnen.
+    t0 = dag + timedelta(hours=1, minutes=45)
+    ovreis = Route(
+        50,
+        50,
+        60.0,
+        ["Trein"],
+        [(NAAR["lat"], NAAR["lon"]), (klant_b["lat"], klant_b["lon"])],
+        bron="Transitous",
+        vertrek=t0,
+        aankomst=t0 + timedelta(minutes=50),
+    )
+    with patch(f"{CC}.coordinator.transitous.bereken_ov", AsyncMock(return_value=ovreis)) as ov:
+        await ws.send_json(
+            {"id": 11, "type": f"{DOMAIN}/route", "titel": "Klant B", "start": b["start"], "vervoer": "ov"}
+        )
+        res = await ws.receive_json()
+    assert res["success"], res
+    alt = res["result"]["afspraak"]
+    assert ov.call_args.args[1] == (NAAR["lat"], NAAR["lon"])
+    assert alt["vervoer"] == "ov" and alt["vanaf"] == "Klant A"
+    assert alt["te_laat"] == 15 and alt["vertrek"] == (dag + timedelta(hours=2)).isoformat()
     # Toch naar huis na Klant A? Op de kaart blijft Terug te kiezen: dan rekent hij hem op verzoek.
     with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())):
         await ws.send_json(
-            {"id": 10, "type": f"{DOMAIN}/route", "titel": "Klant A", "start": a["start"], "richting": "terug"}
+            {"id": 12, "type": f"{DOMAIN}/route", "titel": "Klant A", "start": a["start"], "richting": "terug"}
         )
         res = await ws.receive_json()
     assert res["success"], res
