@@ -206,6 +206,10 @@ def kandidaten(
             else:
                 vervoer = standaard
             k: dict[str, Any] = {"titel": titel, "start": start, "locatie": loc, "vervoer": vervoer}
+            # Eindtijd (voor de terugreis): alleen bij een afspraak met een tijd, en na het begin.
+            eind = str(e.get("end") or "")
+            if not is_hele_dag and "T" in eind and (einde := _als_datetime(eind)) is not None and einde > begin:
+                k["eind"] = eind
             if uitgesloten:
                 k["uitgesloten"] = True
             if is_hele_dag:
@@ -359,6 +363,107 @@ def bouw_afspraak(
         **({"verkeer_geschat": True} if geschat else {}),
         **({"pauze_extra": pauze} if pauze else {}),
     }
+
+
+TERUG_WEGKOMEN_MIN = 5  # na het einde van de afspraak: zo lang om weg te komen
+TERUG_LIVE_MIN = 90  # binnen zoveel minuten voor het terugrijden: verkeer van nu en metingen
+
+
+def terug_vertrek(eind: datetime, nu: datetime) -> datetime:
+    """Wanneer je terug gaat: een paar minuten na het einde, of nu als dat al voorbij is."""
+    return max(eind + timedelta(minutes=TERUG_WEGKOMEN_MIN), nu)
+
+
+def terug_live(vertrek: datetime, nu: datetime) -> bool:
+    return vertrek - nu <= timedelta(minutes=TERUG_LIVE_MIN)
+
+
+def terug_nodig(terug: Mapping[str, Any] | None, vertrek: datetime, nu: datetime) -> bool:
+    """De terugreis opnieuw rekenen? Live elke ronde (4 min), ver vooruit eens per uur, en altijd
+    als de afspraak een andere eindtijd kreeg."""
+    if not terug or terug.get("bron") not in BRONNEN:
+        return True
+    berekend, oud = _als_datetime(terug.get("berekend")), _als_datetime(terug.get("eind"))
+    if berekend is None or oud is None:
+        return True
+    if abs((oud + timedelta(minutes=TERUG_WEGKOMEN_MIN) - vertrek).total_seconds()) > 60 and vertrek > nu:
+        return True
+    leeftijd = nu - berekend
+    if terug_live(vertrek, nu):
+        return leeftijd >= timedelta(minutes=4)
+    return leeftijd >= timedelta(minutes=55)
+
+
+def bouw_terug(
+    route: Route,
+    *,
+    eind: datetime,
+    vertrek: datetime,
+    nu: datetime,
+    vensters: Iterable[Venster],
+    spitsfactor: float | None,
+    vervoer: str = "auto",
+    ndw: Mapping[str, Any] | None = None,
+    tijdzone: Any = None,
+    pauzes: bool = True,
+) -> dict[str, Any]:
+    """De terugreis na een afspraak: vooruit gerekend vanaf de vertrektijd, in dezelfde velden als
+    een afspraak (minuten, minuten_rustig, spits_extra, …) zodat de kaart hem net zo kan tonen."""
+    fiets = vervoer != "auto"
+    # OV: de echte reis (de eerste die na het einde vertrekt).
+    if vervoer == "ov" and route.vertrek is not None:
+        vertrek = route.vertrek
+    minuten = route.minuten
+    lokaal = vertrek.astimezone(tijdzone) if tijdzone else vertrek
+    geschat = False
+    if not fiets and route.bron != BRON and route.rustig > 0 and is_spits(lokaal, vensters):
+        minuten = route.rustig + max(1, round(route.rustig * SPITS_SCHATTING))
+        geschat = True
+    spits = 0 if fiets else spits_extra(minuten, route.rustig, lokaal, vensters, spitsfactor)
+    if fiets:
+        ndw = None
+    ndw_extra = int((ndw or {}).get("extra", 0)) if (ndw or {}).get("ok") else 0
+    ndw_km = int((ndw or {}).get("km", 0)) if (ndw or {}).get("ok") else 0
+    extra = max(spits, ndw_extra)
+    pauze = pauze_extra(minuten + extra) if vervoer != "ov" and pauzes else 0
+    totaal = minuten + extra + pauze
+    thuis = route.aankomst if vervoer == "ov" and route.aankomst is not None else vertrek + timedelta(minutes=totaal)
+    return {
+        "eind": eind.isoformat(),
+        "vertrek": vertrek.isoformat(),
+        "thuis": thuis.isoformat(),
+        "minuten": totaal,
+        "minuten_tomtom": minuten,
+        "minuten_rustig": route.rustig if route.rustig > 0 and not fiets else None,
+        "spits_extra": spits,
+        "ndw_extra": ndw_extra,
+        "ndw_km": ndw_km,
+        "meetbron": " en ".join((ndw or {}).get("bronnen") or ["NDW"]) if ndw_km or ndw_extra else None,
+        "regen_extra": 0,
+        "km": route.km,
+        "straten": list(route.wegen),
+        "route": " · ".join(route.wegen) if vervoer == "ov" else grote_wegen(route.wegen),
+        "bron": route.bron,
+        "vervoer": vervoer,
+        "live": terug_live(vertrek, nu),
+        "voorspeld": not terug_live(vertrek, nu),
+        "berekend": nu.isoformat(),
+        **({"delen": route.delen} if vervoer == "ov" else {}),
+        **({"verkeer_geschat": True} if geschat else {}),
+        **({"pauze_extra": pauze} if pauze else {}),
+    }
+
+
+def lopend(afspraak: Mapping[str, Any] | None, nu: datetime) -> bool:
+    """Is de afspraak bezig, of ben je nog op weg naar huis? (Tot een kwartier na thuiskomst.)"""
+    if not afspraak:
+        return False
+    start, eind = _als_datetime(afspraak.get("start")), _als_datetime(afspraak.get("eind"))
+    if start is None or eind is None or start > nu:
+        return False
+    thuis = _als_datetime((afspraak.get("terug") or {}).get("thuis"))
+    grens = (thuis or eind + timedelta(hours=1)) + timedelta(minutes=15)
+    return nu < max(grens, eind + timedelta(minutes=TERUG_WEGKOMEN_MIN))
 
 
 def nu_vertrekken(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> list[dict[str, Any]]:

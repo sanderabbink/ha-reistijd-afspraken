@@ -73,7 +73,7 @@
     const opDag = (dagen, uur) => { const d = new Date(nu + dagen * 864e5); d.setHours(uur, 0, 0, 0); return d.getTime(); };
     return {
       afspraken: [
-        maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5, vervoer: "auto" }),
+        metTerug(maak("Tandarts", s1, "Hof 1, 3811CJ Amersfoort", 41, { minuten_tomtom: 34, ndw_extra: 2, ndw_km: 6, regen_extra: 5, vervoer: "auto" }), 45),
         fiets(maak("Tennistraining 🚲", tennis, "Sportlaan 10, Amersfoort", 31)),
         ov(maak("Verjaardag 🚆", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30)),
         parijs(maak("Weekend Parijs", opDag(5, 15), "Louvre, Parijs", 0)),
@@ -84,6 +84,15 @@
       ],
       maak,
     };
+  }
+  // De terugreis naar huis: vertrek 5 min na het einde van de afspraak, in de middagspits iets drukker.
+  function metTerug(a, duurMin) {
+    const eind = new Date(a.start).getTime() + duurMin * min, vertrek = eind + 5 * min, minuten = 36;
+    return { ...a, eind: iso(eind), terug: { eind: iso(eind), vertrek: iso(vertrek), thuis: iso(vertrek + minuten * min), minuten,
+      minuten_tomtom: 33, minuten_rustig: 29, spits_extra: 3, ndw_extra: 0, ndw_km: 0, meetbron: null, regen_extra: 0, km: 28.9,
+      straten: ["Flierbeeksingel", "Hogeweg", "A28", "Waterlinieweg", "Biltstraat", "Domplein"], route: "A28", bron: "TomTom",
+      vervoer: "auto", live: false, voorspeld: true, berekend: iso(Date.now() - 3 * min),
+      van: { ...a.naar }, naar: { ...a.van } } };
   }
   // Dezelfde afspraak met de fiets: zonder verkeer, spits of NDW.
   function fiets(a) {
@@ -165,6 +174,15 @@
       }
       if (!m.type.endsWith("/route")) return null;
       let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];
+      if (m.richting === "terug") {
+        if (!a.terug) throw { message: "geen terugreis" };
+        const r = structuredClone(route);
+        // Dezelfde weg andersom (in dit voorbeeld zonder meldingen).
+        const n = r.punten.length;
+        return { ...r, punten: [...r.punten].reverse(), secties: [], ndw: [], meldingen: [], drukte: { stukken: [], wegen: {}, nacht: false },
+          afspraak: { titel: a.titel, start: a.start, eind: a.eind, locatie: a.locatie, adres: a.adres, marge: a.marge, ...a.terug,
+            aankomst: a.terug.thuis, richting: "terug", vanaf_huis: true }, n };
+      }
       if (a.titel === "Weekend Parijs") {
         // Te ver om te fietsen of (in dit voorbeeld) met het OV: de kaart zegt dat en toont de autoroute.
         if (m.vervoer && m.vervoer !== "auto") throw { message: m.vervoer === "fiets" ? "te ver om te fietsen" : "geen reis gevonden" };

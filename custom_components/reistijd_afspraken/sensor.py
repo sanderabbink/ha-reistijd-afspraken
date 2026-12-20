@@ -116,7 +116,14 @@ class VertrekSensor(_Basis, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         v = self._volgende() or {}
-        return {k: v.get(k) for k in ("titel", "start", "adres", "minuten", "route", "vervoer")}
+        terug = v.get("terug") or {}
+        return {
+            **{k: v.get(k) for k in ("titel", "start", "adres", "minuten", "route", "vervoer")},
+            # De terugreis na deze afspraak (als de agenda een eindtijd heeft).
+            "terug_vertrek": terug.get("vertrek"),
+            "thuis": terug.get("thuis"),
+            "terug_minuten": terug.get("minuten"),
+        }
 
 
 class RitErvaringSensor(_Basis, SensorEntity):

@@ -50,6 +50,7 @@ def _zoek(
         vol.Required("start"): str,
         vol.Optional("entry_id"): str,
         vol.Optional("vervoer"): vol.In(VERVOER),
+        vol.Optional("richting"): vol.In(["heen", "terug"]),
     }
 )
 @websocket_api.async_response
@@ -60,6 +61,13 @@ async def ws_route(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_error(msg["id"], "niet_gevonden", "Afspraak niet gevonden")
         return
     c, afspraak = gevonden
+    if msg.get("richting") == "terug":
+        terug = await c.async_terug_kaart(afspraak)
+        if terug is None:
+            connection.send_error(msg["id"], "geen_terugreis", "Geen terugreis voor deze afspraak")
+        else:
+            connection.send_result(msg["id"], terug)
+        return
     vervoer = msg.get("vervoer")
     if vervoer and vervoer != afspraak.get("vervoer", AUTO):
         try:

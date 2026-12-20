@@ -30,6 +30,7 @@ OPTIES = {
     "spitstijden": "07:00-09:00, 16:00-18:30",
     "tomtom": True,
     "pauzes": True,
+    "terugreis": True,
     "ndw": True,
     "flitsers": True,
     "uitgesloten_titels": "thuis werken, thuiswerken",
@@ -163,6 +164,7 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
         "persoon": "person.sander",
         "tomtom": True,
         "pauzes": True,
+        "terugreis": True,
         "agendas": ["calendar.prive"],
         "thuis_zone": "zone.home",
         "marge": 10,
@@ -1150,3 +1152,79 @@ async def test_herladen_na_opstarten_zonder_listenerfout(hass: HomeAssistant, ba
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
     assert "Unable to remove unknown job listener" not in caplog.text
+
+
+def _met_eindtijd(hass, start, uur=2):
+    async def get_events(call) -> ServiceResponse:
+        return {
+            "calendar.prive": {
+                "events": [
+                    {
+                        "summary": "Kerstdiner",
+                        "start": start.isoformat(),
+                        "end": (start + timedelta(hours=uur)).isoformat(),
+                        "location": "Tellegenlaan 3, 6814 BT Arnhem, Nederland",
+                    }
+                ]
+            },
+        }
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+
+
+async def test_terugreis(hass: HomeAssistant, basis, hass_ws_client, freezer):
+    start = basis["start"]
+    _met_eindtijd(hass, start)
+    entry, tt, _ = await _installeer(hass)
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    terug = a["terug"]
+    # Vertrek 5 minuten na het einde (19:00), vooruit gerekend vanaf dat moment, naar huis.
+    assert terug["vertrek"] == (start + timedelta(hours=2, minutes=5)).isoformat()
+    assert terug["naar"] == {"lat": THUIS[0], "lon": THUIS[1]}
+    aanroep = [c for c in tt.call_args_list if c.kwargs.get("vertrek")]
+    assert aanroep and aanroep[0].args[2] == (NAAR["lat"], NAAR["lon"])
+    vertrek = hass.states.get("sensor.reistijd_vertrek").attributes
+    assert vertrek["thuis"] == terug["thuis"] and vertrek["terug_minuten"] == terug["minuten"]
+
+    ws = await hass_ws_client(hass)
+    await ws.send_json(
+        {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "richting": "terug"}
+    )
+    res = await ws.receive_json()
+    assert res["success"], res
+    assert res["result"]["afspraak"]["richting"] == "terug"
+    assert res["result"]["afspraak"]["aankomst"] == terug["thuis"]
+    assert len(res["result"]["punten"]) == 37
+
+    # Tijdens de afspraak: hij blijft in de lijst (nu met de terugreis als hoofdzaak).
+    freezer.move_to(start + timedelta(minutes=30))
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    lijst = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"]
+    assert lijst and lijst[0]["titel"] == "Kerstdiner" and lijst[0]["terug"]
+    # Ruim na thuiskomst: weg.
+    freezer.move_to(start + timedelta(hours=5))
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"] == []
+
+
+async def test_terugreis_uit(hass: HomeAssistant, basis, hass_ws_client):
+    _met_eindtijd(hass, basis["start"])
+    await _installeer(hass, {**OPTIES, "terugreis": False})
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    assert "terug" not in a
+    assert hass.states.get("sensor.reistijd_vertrek").attributes["thuis"] is None
+    ws = await hass_ws_client(hass)
+    await ws.send_json(
+        {"id": 1, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"], "richting": "terug"}
+    )
+    assert not (await ws.receive_json())["success"]

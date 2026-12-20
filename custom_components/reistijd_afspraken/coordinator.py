@@ -67,6 +67,7 @@ from .const import (
     CONF_PAUZES,
     CONF_PERSOON,
     CONF_SPITSTIJDEN,
+    CONF_TERUGREIS,
     CONF_THUIS,
     CONF_TOMTOM,
     CONF_UITSLUITEN,
@@ -112,6 +113,9 @@ def _begrens(cache: dict[str, tuple[float, Any]], maximum: int = 100) -> None:
     if len(cache) >= maximum:
         for k, _ in sorted(cache.items(), key=lambda x: x[1][0])[: maximum // 2]:
             cache.pop(k, None)
+
+
+TERUG = "|terug"  # achter de sleutel: de route-details van de terugreis
 
 
 def sleutel(titel: str, start: str) -> str:
@@ -513,7 +517,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         nacht_grens = (dt_util.now() - timedelta(days=NACHT_BEWAREN_DAGEN)).isoformat()
         return {
             "afspraken": afspraken,
-            "details": {k: v for k, v in self.details.items() if k in bewaar},
+            "details": {k: v for k, v in self.details.items() if k.removesuffix(TERUG) in bewaar},
             "geo": {k: v for k, v in self._geo.items() if v.get("t", "") >= grens},
             "nacht": {k: v for k, v in self._nacht.items() if v.get("t", "") >= nacht_grens},
             "handmatig": sorted(self._handmatig),
@@ -585,6 +589,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         naar: tuple[float, float],
         vervoer: str,
         aankomst: datetime | None = None,
+        vertrek: datetime | None = None,
     ) -> tomtom.Route:
         """Route per vervoer: auto via TomTom (met verkeer) of, zonder sleutel, via Valhalla (zonder
         verkeer); fiets via Valhalla op OpenStreetMap (te ver: OSRM; terugval: TomTom), OV via Transitous.
@@ -593,7 +598,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         sleutel_tt = self.tomtom_sleutel()
         if vervoer == OV:
             try:
-                return await transitous.bereken_ov(sessie, van, naar, aankomst=aankomst)
+                return await transitous.bereken_ov(sessie, van, naar, aankomst=aankomst, vertrek=vertrek)
             except transitous.TransitousFout as err:
                 raise tomtom.TomTomFout(str(err)) from None
         if vervoer == FIETS or not sleutel_tt:
@@ -626,7 +631,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._valhalla[k] = (time.monotonic(), route)
                 return route
         return await tomtom.bereken_route(
-            sessie, sleutel_tt, van, naar, aankomst=aankomst, vervoer=vervoer, taal=self.taal()
+            sessie, sleutel_tt, van, naar, aankomst=aankomst, vertrek=vertrek, vervoer=vervoer, taal=self.taal()
         )
 
     def taal(self) -> str:
@@ -682,7 +687,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if sleutels == self._handtekening:
             return
         self._handtekening = sleutels
-        afspraken = [a for a in self.data.get("afspraken", []) if _agendasleutel(a) in sleutels]
+        afspraken = [
+            a
+            for a in self.data.get("afspraken", [])
+            if _agendasleutel(a) in sleutels or (a.get("terug") and rekenen.lopend(a, nu))
+        ]
         zonder = [z for z in self.data.get("zonder_route", []) if _agendasleutel(z) in sleutels]
         bekend = {_agendasleutel(a) for a in afspraken + zonder}
         for k in kandidaten:
@@ -783,10 +792,175 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 resultaten.append(vorig)
             else:
                 zonder_route(k, self._reden or "geen_route")
+        # De eindtijd kan veranderen zonder dat de route anders wordt.
+        eindtijden = {sleutel(k["titel"], k["start"]): k.get("eind") for k in kandidaten}
+        for a in resultaten:
+            if (eind := eindtijden.get(sleutel(a["titel"], a["start"]))) is not None:
+                a["eind"] = eind
+            else:
+                a.pop("eind", None)
+
+        if self._opt(CONF_TERUGREIS, True):
+            # Een afspraak die bezig is staat niet meer in de agenda-lijst (die begint bij nu):
+            # houden tot je thuis bent, met de terugreis.
+            gezien = {sleutel(a["titel"], a["start"]) for a in resultaten}
+            lopende = [
+                dict(a)
+                for a in vorige
+                if a.get("terug") and rekenen.lopend(a, nu) and sleutel(a["titel"], a["start"]) not in gezien
+            ]
+            resultaten = lopende + resultaten
+            await self._terugreizen(resultaten, nu, thuis, vensters, factor, verwachting, forceer=forceer)
+        else:
+            for a in resultaten:
+                a.pop("terug", None)
 
         self._vorige = resultaten
         self._store.async_delay_save(self._opslag, 5)
         return {"afspraken": resultaten, "zonder_route": zonder[:MAX_ZONDER_ROUTE], "bijgewerkt": nu.isoformat()}
+
+    async def _terugreizen(
+        self,
+        afspraken: list[dict[str, Any]],
+        nu: datetime,
+        thuis: tuple[float, float],
+        vensters: list[rekenen.Venster],
+        factor: float | None,
+        verwachting: list[dict[str, Any]],
+        *,
+        forceer: bool = False,
+    ) -> None:
+        """De terugreis naar huis, alleen voor de afspraak die bezig is en de eerstvolgende (zuinig
+        met TomTom). Ver vooruit eens per uur met de voorspelling; vanaf anderhalf uur voor het
+        terugrijden elke ronde met het verkeer van nu, en het laatste uur ook met de metingen."""
+        volgende = rekenen.volgende(afspraken, nu)
+        doelen = {
+            sleutel(a["titel"], a["start"])
+            for a in afspraken
+            if a.get("eind") and (rekenen.lopend(a, nu) or (volgende and a["start"] == volgende["start"]))
+        }
+        for a in afspraken:
+            k = sleutel(a["titel"], a["start"])
+            if k not in doelen or not a.get("naar"):
+                a.pop("terug", None)
+                continue
+            eind = datetime.fromisoformat(a["eind"])
+            vertrek = rekenen.terug_vertrek(eind, nu)
+            if not forceer and not rekenen.terug_nodig(a.get("terug"), vertrek, nu):
+                continue
+            try:
+                terug = await self._bereken_terug(a, eind, vertrek, nu, thuis, vensters, factor, verwachting)
+            except tomtom.TomTomFout as err:
+                _LOGGER.debug("Geen terugreis voor %s: %s", a["titel"], err)
+                continue  # de vorige terugreis (als die er is) blijft staan
+            a["terug"] = terug
+
+    async def _bereken_terug(
+        self,
+        a: dict[str, Any],
+        eind: datetime,
+        vertrek: datetime,
+        nu: datetime,
+        thuis: tuple[float, float],
+        vensters: list[rekenen.Venster],
+        factor: float | None,
+        verwachting: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        vervoer = a.get("vervoer", AUTO)
+        van = (a["naar"]["lat"], a["naar"]["lon"])
+        # TomTom rekent vooruit vanaf de vertrektijd; is die al (bijna) nu, dan het verkeer van nu.
+        route = await self._vraag_route(
+            van,
+            thuis,
+            vervoer,
+            vertrek=vertrek if vervoer == OV or vertrek - nu > timedelta(minutes=2) else None,
+        )
+        vergelijking = None
+        if vervoer == AUTO and vertrek - nu <= timedelta(hours=1) and self._opt(CONF_NDW, True):
+            vergelijking = await self.opendata.async_vergelijk(route)
+        terug = rekenen.bouw_terug(
+            route,
+            eind=eind,
+            vertrek=vertrek,
+            nu=nu,
+            vensters=vensters,
+            spitsfactor=factor,
+            vervoer=vervoer,
+            ndw=vergelijking,
+            tijdzone=dt_util.get_default_time_zone(),
+            pauzes=bool(self._opt(CONF_PAUZES, True)),
+        )
+        terug["van"] = {"lat": round(van[0], 5), "lon": round(van[1], 5)}
+        terug["naar"] = {"lat": round(thuis[0], 5), "lon": round(thuis[1], 5)}
+        if vervoer == FIETS:
+            terug = await self._fietsweer_terug(terug, route, verwachting, nu)
+        fiets = vervoer != AUTO
+        self.details[sleutel(a["titel"], a["start"]) + TERUG] = {
+            "punten": [[round(x, 5), round(y, 5)] for x, y in route.punten],
+            "secties": route.secties,
+            "voortgang": route.voortgang,
+            "wegnummers": route.wegnummers,
+            "ndw": (vergelijking or {}).get("stukken", []),
+            "flitsers": osm.langs_route(self.opendata.flitsers, route.punten)
+            if self._opt(CONF_FLITSERS, True) and not fiets
+            else [],
+        }
+        return terug
+
+    async def _fietsweer_terug(
+        self, terug: dict[str, Any], route: tomtom.Route, verwachting: list[dict[str, Any]], nu: datetime
+    ) -> dict[str, Any]:
+        """Wind en regen op de fiets terug: tegenwind maakt de reis langer (je bent later thuis)."""
+        vertrek = datetime.fromisoformat(terug["vertrek"])
+        weer = self._opt(CONF_WEER)
+        staat = self.hass.states.get(weer) if weer else None
+        wind = fietsweer.wind_op(
+            vertrek + timedelta(minutes=route.minuten / 2),
+            verwachting,
+            staat.attributes if staat else None,
+            staat.attributes.get("wind_speed_unit") if staat else None,
+            nu,
+        )
+        if wind and (
+            w := fietsweer.wind_langs_route(route.punten, *wind, str(self._opt(CONF_FIETSTYPE, STANDAARD_FIETSTYPE)))
+        ):
+            w["extra"] = round(route.minuten * (w["factor"] - 1))
+            terug["wind"] = w
+            if w["extra"] > 0:
+                terug["wind_extra"] = w["extra"]
+                terug["minuten"] += w["extra"]
+                terug["thuis"] = (vertrek + timedelta(minutes=terug["minuten"])).isoformat()
+        radar: list[tuple[datetime, float]] = []
+        if vertrek - nu < timedelta(hours=2):
+            radar = await self._buienradar((terug["van"]["lat"], terug["van"]["lon"]), nu)
+        if regen := fietsweer.regen_tijdens(vertrek, datetime.fromisoformat(terug["thuis"]), radar, verwachting):
+            terug["regen"] = regen
+        return terug
+
+    async def async_terug_kaart(self, afspraak: dict[str, Any]) -> dict[str, Any] | None:
+        """De terugreis voor de kaart (de wissel Heen/Terug): als afspraak met route en meldingen."""
+        terug = afspraak.get("terug")
+        if not terug:
+            return None
+        k = sleutel(afspraak["titel"], afspraak["start"]) + TERUG
+        details = self.details.get(k) or {}
+        reis = {
+            **{x: afspraak.get(x) for x in ("titel", "start", "eind", "locatie", "adres", "marge")},
+            **terug,
+            "aankomst": terug["thuis"],
+            "richting": "terug",
+            "vanaf_huis": True,  # niet "vanaf je huidige plek" zeggen
+        }
+        try:
+            extra = await self.async_kaart(reis, details, k)
+        except Exception:
+            _LOGGER.exception("Drukte en meldingen voor de terugreis mislukt")
+            extra = {}
+        return {
+            "afspraak": reis,
+            **{x: v for x, v in details.items() if x not in ("voortgang", "wegnummers")},
+            **extra,
+        }
 
     async def async_bereken_handmatig(self, titel: str, start: str) -> dict[str, Any] | None:
         """'Route berekenen' op de kaart: deze afspraak voortaan meenemen en meteen rekenen."""

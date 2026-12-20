@@ -25,6 +25,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   - [Alleen een lijst, kaart in een popup](#alleen-een-lijst-kaart-in-een-popup)
   - [Met de fiets of het OV](#met-de-fiets-of-het-ov)
   - [Agenda-items zonder route](#agenda-items-zonder-route)
+  - [Terugreis](#terugreis)
   - [Hoogte en opties](#hoogte-en-opties)
   - [Op een telefoon](#op-een-telefoon)
 - [Entiteiten en acties](#entiteiten-en-acties)
@@ -45,6 +46,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - 🚲🚆 **Ook met de fiets of het OV**: zet "fiets"/🚲 of "trein"/🚆 in een afspraak, of wissel op de kaart
   tussen auto, fiets en OV. Fietsroutes over echte fietspaden (OpenStreetMap), OV met bus, tram en trein
   volgens de dienstregeling.
+- 🏠 **Ook de terugreis**: na een afspraak met een eindtijd zie je wanneer je terug vertrekt en hoe
+  laat je thuis bent. Op de kaart wissel je tussen heen en terug.
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
   Per agenda kies je of afspraken standaard met de auto, fiets of het OV gaan, en of hele-dagitems meetellen.
 - 🌍 **Ook over de grens**: adressen in heel Europa, meldingen van de Duitse snelwegen, het
@@ -192,6 +195,23 @@ Fiets en OV hangen niet van het verkeer af: ze worden hoogstens elk half uur opn
 startplek, de wind en de regen kunnen veranderen). Een fietsroute via de knop onthoudt de
 integratie een week; wind en regen rekent hij dan wel steeds opnieuw.
 
+### Terugreis
+
+Heeft een afspraak in de agenda een eindtijd, dan rekent de integratie ook de reis terug naar huis:
+vertrek een paar minuten na het einde, en hoe laat je thuis bent. Onder de vertrektijd staat dan
+*Terug: vertrek 11:30 · thuis 12:05 · 35 min*; tik erop, of op **Terug** bovenaan de kaart, voor de
+route naar huis met drukte, meldingen en flitsers.
+
+- Ver vooruit met het verwachte verkeer van TomTom (zonder sleutel: de spitsschatting), eens per uur.
+- Vanaf anderhalf uur voor het terugrijden elke ronde met het verkeer van nu, en het laatste uur
+  ook met de metingen van NDW en het Verkeerscentrum.
+- Is de afspraak begonnen, dan blijft hij op de kaart staan tot je thuis bent, en toont de kaart
+  meteen de terugreis.
+- Met de fiets tellen wind en regen mee; met het OV de eerste reis na het einde van de afspraak.
+- Alleen voor de eerstvolgende afspraak en een afspraak die bezig is (zuinig met TomTom). Afspraken
+  zonder eindtijd en hele-dagafspraken krijgen geen terugreis.
+- Niet nodig? Zet onder *Meer instellingen* **Terugreis** uit.
+
 ### Agenda-items zonder route
 
 Elk agenda-item met een adres staat in de kaart, ook als er (nog) geen route voor is:
@@ -300,7 +320,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | Entiteit | Inhoud |
 |---|---|
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
-| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer. |
+| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, en voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`. |
 | `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
@@ -322,7 +342,8 @@ berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`), `verkeer_geschat` (allee
 de spits geschat is); met het OV ook `delen` (soort, lijn, richting,
 van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
 en `regen` (bron, mm, droog, droog_vanaf). `bron` is TomTom, Valhalla (fiets, of auto zonder
-TomTom) of Transitous (OV). Daarnaast heeft de sensor de attributen
+TomTom) of Transitous (OV). Met een eindtijd in de agenda ook `eind` en `terug` (vertrek, thuis,
+minuten, km, route, bron, live en dezelfde verkeersvelden). Daarnaast heeft de sensor de attributen
 `zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
 </details>
 
@@ -628,6 +649,9 @@ your route and driving direction. On Flemish motorways the measured speeds of th
 loop detectors add congestion and extra minutes, like NDW does in the Netherlands, also without
 TomTom. Long drives get a 15-minute break per 2 hours (can be turned
 off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
+For appointments with an end time it also calculates the trip back home (when to leave, when you
+are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map. Turn it
+off with *Terugreis*.
 
 1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or
    use the *Toevoegen aan Home Assistant* button above, and download it. Restart Home Assistant.

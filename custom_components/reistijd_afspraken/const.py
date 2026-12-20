@@ -30,6 +30,7 @@ CONF_RITTEN_IMPORT = "ritten_importeren_van"
 CONF_FIETS = "fiets_woorden"
 CONF_OV = "ov_woorden"
 CONF_FIETSTYPE = "fiets_type"
+CONF_TERUGREIS = "terugreis"  # na de afspraak: de reis terug naar huis
 
 STANDAARD_MARGE = 10
 STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"

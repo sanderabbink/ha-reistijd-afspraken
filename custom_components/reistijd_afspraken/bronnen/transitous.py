@@ -143,13 +143,15 @@ async def bereken_ov(
     naar: tuple[float, float],
     *,
     aankomst: datetime | None = None,
+    vertrek: datetime | None = None,
     timeout: float = 30,
 ) -> Route:
-    """Met `aankomst`: aankomen vóór dat tijdstip; zonder: zo snel mogelijk vanaf nu."""
+    """Met `aankomst`: aankomen vóór dat tijdstip; met `vertrek`: vertrekken vanaf dat tijdstip;
+    zonder allebei: zo snel mogelijk vanaf nu."""
     params = {
         "fromPlace": f"{van[0]:.6f},{van[1]:.6f}",
         "toPlace": f"{naar[0]:.6f},{naar[1]:.6f}",
-        "time": (aankomst or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "time": (aankomst or vertrek or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "arriveBy": "true" if aankomst is not None else "false",
         # Wat verder lopen mag (tot 30 min naar en van de halte), en helemaal lopen telt ook mee:
         # zo komt de kortste reis er ook uit als een stuk lopen sneller is dan een bus.

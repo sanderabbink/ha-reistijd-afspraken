@@ -361,3 +361,113 @@ def test_vervoer_per_agenda():
         "Tandarts": "auto",
         "Lunch 🚲": "fiets",  # emoji in de titel
     }
+
+
+# ---------- terugreis ----------
+
+TZ = ZoneInfo("Europe/Amsterdam")
+
+
+def _agenda(start, eind):
+    return {
+        "calendar.a": {
+            "events": [{"summary": "Tandarts", "start": start, "end": eind, "location": "Hof 1, Amersfoort"}]
+        }
+    }
+
+
+def test_kandidaten_eindtijd():
+    nu = datetime(2026, 12, 14, 9, 0, tzinfo=TZ)
+    k = rekenen.kandidaten(_agenda("2026-12-14T10:00:00+01:00", "2026-12-14T11:00:00+01:00"), nu, [])
+    assert k[0]["eind"] == "2026-12-14T11:00:00+01:00"
+    # Geen eindtijd, of een eind gelijk aan het begin: geen terugreis.
+    for eind in ("", "2026-12-14T10:00:00+01:00", "2026-12-14"):
+        assert "eind" not in rekenen.kandidaten(_agenda("2026-12-14T10:00:00+01:00", eind), nu, [])[0]
+
+
+def test_terug_vertrek_en_lopend():
+    nu = datetime(2026, 12, 14, 9, 0, tzinfo=TZ)
+    eind = datetime(2026, 12, 14, 11, 0, tzinfo=TZ)
+    assert rekenen.terug_vertrek(eind, nu) == eind + timedelta(minutes=5)
+    assert rekenen.terug_vertrek(eind, eind + timedelta(minutes=20)) == eind + timedelta(minutes=20)
+    a = {
+        "start": "2026-12-14T10:00:00+01:00",
+        "eind": eind.isoformat(),
+        "terug": {"thuis": "2026-12-14T11:40:00+01:00"},
+    }
+    assert not rekenen.lopend(a, nu)  # nog niet begonnen
+    assert rekenen.lopend(a, datetime(2026, 12, 14, 10, 30, tzinfo=TZ))
+    assert rekenen.lopend(a, datetime(2026, 12, 14, 11, 50, tzinfo=TZ))  # nog een kwartier na thuiskomst
+    assert not rekenen.lopend(a, datetime(2026, 12, 14, 12, 0, tzinfo=TZ))
+    assert not rekenen.lopend({"start": a["start"]}, datetime(2026, 12, 14, 10, 30, tzinfo=TZ))  # zonder eindtijd
+
+
+def test_bouw_terug_spits_en_thuis():
+    nu = datetime(2026, 12, 14, 9, 0, tzinfo=TZ)
+    eind = datetime(2026, 12, 14, 16, 25, tzinfo=TZ)
+    vertrek = rekenen.terug_vertrek(eind, nu)
+    route = Route(40, 30, 50.0, ["Hof", "A28", "Domplein"])
+    t = rekenen.bouw_terug(
+        route,
+        eind=eind,
+        vertrek=vertrek,
+        nu=nu,
+        vensters=rekenen.parse_spitstijden("16:00-18:30"),
+        spitsfactor=2.0,
+        tijdzone=TZ,
+    )
+    assert t["vertrek"] == "2026-12-14T16:30:00+01:00"
+    assert t["spits_extra"] == 10  # (40 - 30) × (2 − 1)
+    assert t["minuten"] == 50
+    assert t["thuis"] == "2026-12-14T17:20:00+01:00"
+    assert t["voorspeld"] and not t["live"]
+    assert t["route"] == "A28"
+
+
+def test_bouw_terug_zonder_tomtom_en_ov():
+    nu = datetime(2026, 12, 14, 16, 0, tzinfo=TZ)
+    eind = datetime(2026, 12, 14, 16, 25, tzinfo=TZ)
+    vensters = rekenen.parse_spitstijden("16:00-18:30")
+    v = rekenen.bouw_terug(
+        Route(30, 30, 40.0, ["A28"], bron="Valhalla"),
+        eind=eind,
+        vertrek=eind,
+        nu=nu,
+        vensters=vensters,
+        spitsfactor=None,
+        tijdzone=TZ,
+    )
+    assert v["verkeer_geschat"] and v["minuten_tomtom"] == 36 and v["live"]
+    ov_vertrek = datetime(2026, 12, 14, 16, 41, tzinfo=TZ)
+    ov = rekenen.bouw_terug(
+        Route(
+            50, 50, 40.0, ["Trein"], bron="Transitous", vertrek=ov_vertrek, aankomst=ov_vertrek + timedelta(minutes=50)
+        ),
+        eind=eind,
+        vertrek=eind,
+        nu=nu,
+        vensters=vensters,
+        spitsfactor=2.0,
+        vervoer="ov",
+        tijdzone=TZ,
+    )
+    assert ov["vertrek"] == ov_vertrek.isoformat() and ov["thuis"] == "2026-12-14T17:31:00+01:00"
+    assert ov["spits_extra"] == 0 and ov["minuten_rustig"] is None
+
+
+def test_terug_nodig():
+    nu = datetime(2026, 12, 14, 9, 0, tzinfo=TZ)
+    eind = datetime(2026, 12, 14, 16, 0, tzinfo=TZ)
+    vertrek = rekenen.terug_vertrek(eind, nu)
+    oud = {"bron": "TomTom", "eind": eind.isoformat(), "berekend": (nu - timedelta(minutes=20)).isoformat()}
+    assert rekenen.terug_nodig(None, vertrek, nu)
+    assert not rekenen.terug_nodig(oud, vertrek, nu)  # ver vooruit: eens per uur
+    assert rekenen.terug_nodig({**oud, "berekend": (nu - timedelta(hours=1)).isoformat()}, vertrek, nu)
+    # Eindtijd verschoven: meteen opnieuw.
+    assert rekenen.terug_nodig(oud, vertrek + timedelta(minutes=30), nu)
+    # Binnen anderhalf uur voor vertrek: elke ronde (na 4 minuten).
+    dichtbij = vertrek - timedelta(minutes=30)
+    assert rekenen.terug_nodig({**oud, "berekend": (dichtbij - timedelta(minutes=5)).isoformat()}, vertrek, dichtbij)
+    assert not rekenen.terug_nodig(
+        {**oud, "berekend": (dichtbij - timedelta(minutes=2)).isoformat()}, vertrek, dichtbij
+    )
