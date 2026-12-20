@@ -14,11 +14,12 @@
  *   map_height:        with 'fixed': height of the map in px (default 340)
  *   map_aspect_ratio:  with 'ratio': width:height, e.g. 16:9 (default)
  *   map_screen_height: with 'screen': height in % of the screen height (default 50)
+ *   map_theme:         auto (default: follows the dark mode of Home Assistant) | light | dark
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup); the map then
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.1.0";
+const VERSIE = "1.1.1";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -92,7 +93,7 @@ function laadMaplibre() {
   return maplibreBelofte;
 }
 
-const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, show_list: true, hs_route: false,
+const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, map_theme: "auto", show_list: true, hs_route: false,
   mobile_display: "same", mobile_popup: "fullscreen", mobile_popup_map_height: 50 };
 // Telefoon: tot 600 px breed (of liggend tot 500 px hoog).
 const MOBIEL = "(max-width: 600px), (max-height: 500px) and (max-width: 950px)";
@@ -199,6 +200,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (!config) throw new Error("Geen configuratie voor de kaart.");
     this._ruweConfig = config;
     this._config = { ...STANDAARD, ...normaliseer(config) };
+    // Andere instellingen (bijvoorbeeld een andere kaartstijl): de kaart opnieuw opbouwen.
+    if (this._kaart) this._verwijderKaart();
+    this._vingerafdruk = null;
     // In een browser_mod-popup (hs_route): zelfde indeling als de eigen popup, kaart zo groot als het venster.
     if (this._config.hs_route) { this.setAttribute("popup", ""); this.setAttribute("hs", ""); }
     this._tekenBasis();
@@ -220,6 +224,11 @@ class ReistijdAfsprakenCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this._popup) this._popup.kaart.hass = hass;
+    // Donkere modus van HA omgezet (bij map_theme: auto): de kaart in de nieuwe stijl opbouwen.
+    if (this._kaart && this._kaartDonker !== undefined && this._donker() !== this._kaartDonker) {
+      this._verwijderKaart();
+      this._vingerafdruk = null;
+    }
     this._bijwerken();
   }
 
@@ -846,9 +855,18 @@ class ReistijdAfsprakenCard extends HTMLElement {
       punten: { type: "FeatureCollection", features: pt } };
   }
 
+  // Licht of donker: zelf gekozen (map_theme), of anders zoals Home Assistant.
+  _donker() {
+    const keuze = this._config && this._config.map_theme;
+    if (keuze === "dark") return true;
+    if (keuze === "light") return false;
+    return !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
+  }
+
   async _stijl() {
     const H = this._hass, o = location.origin;
-    const donker = H.themes && H.themes.darkMode;
+    const donker = this._donker();
+    this._kaartDonker = donker;
     // Volledig adres maken, maar {z}/{x}/{y}/{fontstack}/{range} niet laten coderen door URL().
     const abs = (u) => (typeof u === "string"
       ? new URL(u, o + "/").href.replace(/%7B/gi, "{").replace(/%7D/gi, "}") : u);
@@ -1085,6 +1103,7 @@ const EDITOR_TEKST = {
     map_height: ["Hoogte", "In pixels."],
     map_aspect_ratio: ["Verhouding", "Breedte:hoogte, bijvoorbeeld 16:9 of 4:3."],
     map_screen_height: ["Deel van het scherm", "Percentage van de schermhoogte."],
+    map_theme: ["Kaartstijl", "Licht of donker, of automatisch zoals Home Assistant. Handig als je kaart via card-mod een andere achtergrond heeft dan je thema."],
     hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute. De kaart vult dan de popup."],
     mobile_display: ["Weergave op een telefoon", "Bijvoorbeeld op de computer de kaart en op je telefoon alleen de lijst."],
     mobile_map_height: ["Hoogte van de kaart op een telefoon", "In pixels; 0 = zelfde als hierboven."],
@@ -1100,6 +1119,7 @@ const EDITOR_TEKST = {
     map_height: ["Height", "In pixels."],
     map_aspect_ratio: ["Aspect ratio", "Width:height, for example 16:9 or 4:3."],
     map_screen_height: ["Share of screen", "Percentage of the screen height."],
+    map_theme: ["Map style", "Light or dark, or automatic like Home Assistant. Useful when card-mod gives your card a different background than your theme."],
     hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute. The map then fills the popup."],
     mobile_display: ["Display on a phone", "For example the map on a computer and only the list on your phone."],
     mobile_map_height: ["Map height on a phone", "In pixels; 0 = same as above."],
@@ -1118,6 +1138,10 @@ const WEERGAVE_OPTIES = {
 const FORMAAT_OPTIES = {
   nl: [["fixed", "Vaste hoogte"], ["ratio", "Verhouding"], ["screen", "Percentage van het scherm"]],
   en: [["fixed", "Fixed height"], ["ratio", "Aspect ratio"], ["screen", "Percentage of the screen"]],
+};
+const STIJL_OPTIES = {
+  nl: [["auto", "Automatisch (zoals Home Assistant)"], ["light", "Licht"], ["dark", "Donker"]],
+  en: [["auto", "Automatic (like Home Assistant)"], ["light", "Light"], ["dark", "Dark"]],
 };
 const MOBIEL_WEERGAVE = {
   nl: [["same", "Zelfde als hierboven"], ["map", "Kaart met informatie"], ["list", "Alleen een lijst (kaart in een popup)"]],
@@ -1139,6 +1163,7 @@ const editorSchema = (formaat, taal, weergave) => [
     : formaat === "screen"
       ? { name: "map_screen_height", selector: { number: { min: 10, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } }
       : { name: "map_height", selector: { number: { min: 150, max: 1200, step: 10, mode: "box", unit_of_measurement: "px" } } },
+  { name: "map_theme", selector: { select: { mode: "dropdown", options: STIJL_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   ...(weergave === "list" ? [] : [{ name: "hs_route", selector: { boolean: {} } }]),
   { type: "expandable", name: "", title: taal === "nl" ? "Telefoon" : "Phone", flatten: true, schema: [
     { name: "mobile_display", selector: { select: { mode: "dropdown", options: MOBIEL_WEERGAVE[taal].map(([value, label]) => ({ value, label })) } } },
