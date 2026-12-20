@@ -1,6 +1,6 @@
 # Reistijd naar afspraken
 
-![Reistijd naar afspraken: kaart met de route naar Parijs en meldingen uit Nederland, Vlaanderen en Frankrijk, en dezelfde kaart op een telefoon](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/hero.jpg)
+![Reistijd naar afspraken: kaart met de route naar Parijs, de knop heen/terug en meldingen uit Nederland, België en Frankrijk, en dezelfde kaart op een telefoon](https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/hero.jpg)
 
 **Hoe lang rijd je naar je volgende afspraak, en wanneer moet je weg?** Deze Home Assistant-integratie
 rekent het uit voor elke afspraak met een adres in je agenda's, met het verwachte verkeer, en toont
@@ -49,6 +49,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   volgens de dienstregeling.
 - 🏠 **Ook de terugreis**: na een afspraak met een eindtijd zie je wanneer je terug vertrekt en hoe
   laat je thuis bent. Op de kaart wissel je tussen heen en terug.
+- 🔁 **Afspraken achter elkaar**: per agenda in te stellen. Rijd je van de ene afspraak door naar de
+  volgende, dan rekent de integratie vanaf de vorige afspraak en zie je meteen of het krap wordt.
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
   Per agenda kies je of afspraken standaard met de auto, fiets of het OV gaan, en of hele-dagitems meetellen.
 - 🌍 **Ook over de grens**: adressen in heel Europa, meldingen van de Duitse snelwegen, het
@@ -102,8 +104,10 @@ Alles is later aan te passen via *Configureren* bij de integratie, de sleutel vi
 
 Rechts (of op een telefoon eronder) staan vertrek, rijtijd, verkeer, meldingen onderweg, aankomst
 (live als je onderweg bent), flitsers en de wegen (met de fiets ook wind en regen, met het OV alle
-delen van de reis). Boven *Vertrek* staat de knop **Auto / Fiets / OV**. Met meer dan één
-afspraak staan ze bovenaan als knoppen. Bij meldingen onderweg staat de ergste bovenaan, met de
+delen van de reis). Boven *Vertrek* staat de knop **Auto / Fiets / OV**, bovenaan de kaart
+**Heen / Terug** (zie [Terugreis](#terugreis)). Met meer dan één afspraak staan ze bovenaan als
+knoppen. Kies je een andere afspraak, heen of terug of ander vervoer, dan blijft de kaart staan: de
+route wordt vervangen en de kaart schuift vloeiend naar de hele nieuwe route. Bij meldingen onderweg staat de ergste bovenaan, met de
 weg, de vertraging en hoe lang hij nog geldt; met *en nog …* zie je ze allemaal.
 
 | Op de kaart | Betekenis |
@@ -676,7 +680,8 @@ For appointments with an end time it also calculates the trip back home (when to
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
 appointment with an end time (later ones are calculated when you open them). With *Afspraken achter
 elkaar* you pick calendars whose appointments are calculated from the previous appointment of the
-day when going home in between makes no sense, with a warning when that is too tight. Turn the return trip
+day when going home in between makes no sense; the card shows when that gets tight (attribute `krap`:
+minutes of margin lost). Turn the return trip
 off with *Terugreis*.
 
 1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or

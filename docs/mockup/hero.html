@@ -62,20 +62,23 @@
   <h1>Wanneer moet je <em>weg?</em></h1>
   <p class="sub">Reistijd en vertrektijd voor elke afspraak in je agenda, met het verwachte verkeer en de route op een kaart.</p>
   <div class="chips">
-    <span>🚗 Auto</span><span>🚲 Fiets</span><span>🚆 OV</span><span>🚦 Files en werkzaamheden</span><span>🔔 Tijd om te vertrekken</span><span>🔑 Open data, TomTom optioneel</span>
+    <span>🚗 Auto</span><span>🚲 Fiets</span><span>🚆 OV</span><span>🚦 Files en werkzaamheden</span><span>🏠 Heen en terug</span><span>🔔 Tijd om te vertrekken</span><span>🔑 Open data, TomTom optioneel</span>
   </div>
-  <div class="landen">Meldingen uit <b>Nederland</b>, <b>Vlaanderen</b>, <b>Duitsland</b> en <b>Frankrijk</b></div>
+  <div class="landen">Meldingen uit <b>Nederland</b>, <b>België</b>, <b>Duitsland</b> en <b>Frankrijk</b></div>
 </div>
 
 <div class="scherm"><div class="balk"><i></i><i></i><i></i><span>Home Assistant · Dashboard</span></div>
-  <iframe id="groot" src="dashboard.html" title=""></iframe></div>
-<div class="telefoon"><div class="glas"><iframe id="klein" src="dashboard.html?telefoon=1" title=""></iframe></div></div>
+  <iframe id="groot" src="dashboard.html?klok=07:30" title=""></iframe></div>
+<div class="telefoon"><div class="glas"><iframe id="klein" src="dashboard.html?telefoon=1&amp;klok=07:30" title=""></iframe></div></div>
 
 <script>
   // De dashboards van de playground melden zich; dan het donkere thema en de gewenste afspraak kiezen.
   const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
   window.dashboardKlaar = async (w) => {
     w.zet({ config: { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak" }, thema: "donker", taal: "nl", moment: "nu" });
+    // Zonder de kopbalk van het dashboard: meer ruimte voor de kaart.
+    const kop = w.document.querySelector(".kop");
+    if (kop) kop.style.display = "none";
     const afspraak = w.frameElement.id === "groot" ? "Weekend Parijs" : "Tandarts";
     for (let i = 0; i < 80; i++) {
       await wacht(150);

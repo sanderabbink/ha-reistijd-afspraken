@@ -26,6 +26,21 @@
   #voorbeeld { width: var(--breed, 100%); max-width: 100%; margin: 0 auto; padding: 16px; transition: width .15s; }
   body.telefoon #voorbeeld { padding: 8px; }
 </style>
+<script>
+  // ?klok=07:30 laat de klok vandaag op dat tijdstip staan (en doorlopen): voor schermafbeeldingen met
+  // gewone tijden, ongeacht wanneer ze gemaakt worden.
+  (() => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(new URLSearchParams(location.search).get("klok") || "");
+    if (!m) return;
+    const Echt = Date, doel = new Echt();
+    doel.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    const verschil = doel.getTime() - Echt.now();
+    window.Date = class extends Echt {
+      constructor(...a) { if (a.length) super(...a); else super(Echt.now() + verschil); }
+      static now() { return Echt.now() + verschil; }
+    };
+  })();
+</script>
 </head>
 <body>
 <div class="kop"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg><span id="titel">Overzicht</span></div>

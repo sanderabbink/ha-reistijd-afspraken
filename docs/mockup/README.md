@@ -8,5 +8,8 @@
    `dashboard.html` van de playground.
 2. Serveer die map (bijv. `python3 -m http.server`) en open `hero.html` op 1280 × 640 met
    apparaatschaal 2. Wacht tot de kaarten geladen zijn (± 15 s) en maak een schermafbeelding.
-3. Zet de klok van de browser op een ochtend, anders rekent de playground vanaf het moment van
-   maken en staan er nachtelijke tijden in de voorbeelden.
+3. `hero.html` zet de klok van de playground op 07:30 (`dashboard.html?klok=07:30`), zodat er
+   gewone ochtendtijden in de voorbeelden staan, ongeacht wanneer je de afbeelding maakt.
+4. Met headless Chrome: wacht echt (± 20 s) en maak dan de schermafbeelding, bijvoorbeeld via de
+   DevTools (`Page.captureScreenshot`). Met `--virtual-time-budget` of `--timeout` zijn de kaarten
+   vaak nog leeg.

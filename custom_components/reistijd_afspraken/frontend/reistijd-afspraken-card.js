@@ -454,6 +454,11 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .kaart > .richtingknop button:hover { color: #e3e6ea; }
         .kaart > .richtingknop button.aan { background: rgba(255,255,255,.16); color: #fff; }
         .kaart > .richtingknop ha-icon { --mdc-icon-size: 16px; }
+        /* Smalle kaart (telefoon): alleen icoontjes, anders botst de wissel met de kaartstijlknop. */
+        @container (max-width: 520px) {
+          .kaart > .richtingknop button { padding: 0 9px; }
+          .kaart > .richtingknop button span { display: none; }
+        }
         .ritterug { display: flex; align-items: center; gap: 6px; margin-top: 2px; padding: 8px 0 0; border: 0; border-top: 1px solid var(--divider-color);
                 background: none; font: inherit; font-size: 13px; color: var(--secondary-text-color); text-align: left; cursor: pointer; width: 100%; }
         .ritterug b { color: var(--primary-text-color); font-weight: 600; }
@@ -679,7 +684,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
         const knop = document.createElement("button");
         knop.dataset.richting = waarde;
         knop.setAttribute("role", "radio");
-        knop.innerHTML = `<ha-icon icon="${icoon}"></ha-icon>${tekst}`;
+        knop.title = tekst;
+        knop.setAttribute("aria-label", tekst);
+        knop.innerHTML = `<ha-icon icon="${icoon}"></ha-icon><span>${tekst}</span>`;
         knop.addEventListener("click", (e) => {
           e.stopPropagation();
           if (knop.classList.contains("aan")) return;
@@ -694,8 +701,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const door = !!a.door_naar;
     if (tweede.dataset.door !== String(door)) {
       tweede.dataset.door = String(door);
-      tweede.innerHTML = door ? `<ha-icon icon="mdi:arrow-right-bold-outline"></ha-icon>Door` : `<ha-icon icon="mdi:home-import-outline"></ha-icon>Terug`;
+      tweede.innerHTML = door ? `<ha-icon icon="mdi:arrow-right-bold-outline"></ha-icon><span>Door</span>` : `<ha-icon icon="mdi:home-import-outline"></ha-icon><span>Terug</span>`;
       tweede.title = door ? `Door naar ${a.door_naar} (de rit daarheen)` : "Terug naar huis";
+      tweede.setAttribute("aria-label", door ? "Door" : "Terug");
     }
     groep.setAttribute("aria-label", door ? "Heen of door" : "Heen of terug");
     for (const knop of groep.querySelectorAll("button")) {
@@ -1439,7 +1447,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
     let [w, s, e, n] = [180, 90, -180, -90];
     for (const [lo, la] of ll) { w = Math.min(w, lo); e = Math.max(e, lo); s = Math.min(s, la); n = Math.max(n, la); }
     const zacht = vloeiend && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-    m.fitBounds([[w, s], [e, n]], { padding: 36, duration: zacht ? 600 : 0, maxZoom: 15 });
+    // Bovenin meer ruimte: daar staan de knoppen (heen/terug, kaartstijl).
+    m.fitBounds([[w, s], [e, n]], { padding: { top: 64, bottom: 40, left: 40, right: 40 }, duration: zacht ? 600 : 0, maxZoom: 15 });
   }
 
   _svg(doos, g) {
