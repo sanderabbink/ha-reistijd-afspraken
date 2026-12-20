@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from .bronnen import (
     autobahn,
+    brussel,
     drukte,
     fietsweer,
     frankrijk,
@@ -38,6 +39,7 @@ from .bronnen import (
     transitous,
     valhalla,
     vlaanderen,
+    wallonie,
 )
 from .bronnen.adres import taalcode
 from .bronnen.adres import zoek_adres as adres_zoeken
@@ -91,6 +93,7 @@ OPSLAG_VERSIE = 1
 GEO_CACHE_DAGEN = 30
 AUTOBAHN_MAX_LEEFTIJD = 300  # s
 FRANKRIJK_MAX_LEEFTIJD = 900  # s; de feed zelf is hooguit een uur oud
+BRUSSEL_MAX_LEEFTIJD = 900  # s; alleen geplande werken, die veranderen zelden
 GEO_VERSIE = 5  # 2: buitenland (beta.1); 3: gestructureerd (beta.2); 4: naam (beta.9); 5: plaats (beta.14)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
 NACHT_BEWAREN_DAGEN = 7  # de nachtroute (rustig) verandert zelden
@@ -133,6 +136,10 @@ class OpenData:
         self._vlaanderen_slot = asyncio.Lock()
         self._frankrijk: tuple[float, list[dict[str, Any]]] = (-1e9, [])
         self._frankrijk_slot = asyncio.Lock()
+        self._wallonie: tuple[float, list[dict[str, Any]]] = (-1e9, [])
+        self._wallonie_slot = asyncio.Lock()
+        self._brussel: tuple[float, list[dict[str, Any]]] = (-1e9, [])
+        self._brussel_slot = asyncio.Lock()
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -189,6 +196,31 @@ class OpenData:
                     self._frankrijk = (time.monotonic(), lijst)
                     _LOGGER.debug("Bison Futé: %d meldingen opgehaald", len(lijst))
         return self._frankrijk[1]
+
+    async def waalse_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Meldingen van nu van Trafiroutes (Waalse snelwegen en N-wegen), als de route door Wallonië
+        gaat (hooguit eens per 5 min)."""
+        if not wallonie.route_door_wallonie(route.punten):
+            return []
+        async with self._wallonie_slot:
+            if time.monotonic() - self._wallonie[0] > AUTOBAHN_MAX_LEEFTIJD:
+                ruw = await wallonie.haal(async_get_clientsession(self.hass))
+                if ruw is not None:
+                    self._wallonie = (time.monotonic(), wallonie.lees(ruw))
+                    _LOGGER.debug("Trafiroutes: %d meldingen opgehaald", len(self._wallonie[1]))
+        return self._wallonie[1]
+
+    async def brusselse_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:
+        """Wegenwerken van Brussel Mobiliteit, als de route door Brussel gaat (hooguit eens per kwartier)."""
+        if not brussel.route_door_brussel(route.punten):
+            return []
+        async with self._brussel_slot:
+            if time.monotonic() - self._brussel[0] > BRUSSEL_MAX_LEEFTIJD:
+                ruw = await brussel.haal(async_get_clientsession(self.hass))
+                if ruw is not None:
+                    self._brussel = (time.monotonic(), brussel.lees(ruw))
+                    _LOGGER.debug("Brussel Mobiliteit: %d meldingen opgehaald", len(self._brussel[1]))
+        return self._brussel[1]
 
     @property
     def ndw_nodig(self) -> bool:
@@ -971,6 +1003,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ("Autobahn", lambda: self.opendata.autobahn_meldingen(route)),
             ("Verkeerscentrum", lambda: self.opendata.vlaamse_meldingen(route)),
             ("Bison Futé", lambda: self.opendata.franse_meldingen(route)),
+            ("Trafiroutes", lambda: self.opendata.waalse_meldingen(route)),
+            ("Brussel Mobiliteit", lambda: self.opendata.brusselse_meldingen(route)),
         ):
             try:
                 alle += await haal()

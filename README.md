@@ -5,7 +5,7 @@
 **Hoe lang rijd je naar je volgende afspraak, en wanneer moet je weg?** Deze Home Assistant-integratie
 rekent het uit voor elke afspraak met een adres in je agenda's, met het verwachte verkeer, en toont
 de route op een kaart met drukte, wegwerkzaamheden en flitsers. Gemaakt in Nederland, en werkt ook
-over de grens: met meldingen uit Vlaanderen, Duitsland en Frankrijk (zie [Buiten Nederland](#buiten-nederland)).
+over de grens: met meldingen uit België, Duitsland en Frankrijk (zie [Buiten Nederland](#buiten-nederland)).
 
 [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
 [![Integratie instellen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=reistijd_afspraken)
@@ -48,7 +48,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
   Per agenda kies je of afspraken standaard met de auto, fiets of het OV gaan, en of hele-dagitems meetellen.
 - 🌍 **Ook over de grens**: adressen in heel Europa, meldingen van de Duitse snelwegen, het
-  Verkeerscentrum Vlaanderen en Bison Futé, en op lange ritten een kwartier pauze per 2 uur (uit te zetten).
+  Verkeerscentrum Vlaanderen, Trafiroutes (Wallonië), Brussel Mobiliteit en Bison Futé, en op lange ritten een kwartier pauze per 2 uur (uit te zetten).
 - 📈 **Leert van je eigen ritten** hoe druk het in de spits echt is.
 - 🔑 **Geen sleutel nodig**: alles werkt met open data (PDOK, NDW, OpenStreetMap, Transitous). Met een
   gratis TomTom-sleutel komt er verwacht verkeer bij (zie [Met of zonder TomTom](#met-of-zonder-tomtom)).
@@ -528,8 +528,15 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   binnen 2 uur. Een file noemt zijn vertraging, maar telt niet mee in de rijtijd.
 - **Vlaanderen en Brussel**: files (met lengte), ongevallen, wegwerkzaamheden en afsluitingen van
   het [Verkeerscentrum Vlaanderen](https://www.verkeerscentrum.be) (open data, zonder sleutel)
-  staan op dezelfde manier op de kaart, op snelwegen en een deel van de gewestwegen. Wallonië deelt
-  zijn meldingen alleen met een account; daar zie je alleen die van TomTom.
+  staan op dezelfde manier op de kaart, op snelwegen en een deel van de gewestwegen.
+- **Wallonië**: rijstroken die nu dicht zijn, afsluitingen, files, ongevallen, gladheid en slecht
+  wegdek op de snelwegen en N-wegen, van [Trafiroutes](https://trafiroutes.wallonie.be), het
+  verkeerscentrum van de Waalse overheid (zonder sleutel). Die meldingen hebben geen begin- of
+  eindtijd: ze gelden nu, en staan dus alleen op de kaart bij een rit binnen 2 uur. Ze hebben ook
+  geen rijrichting; op een snelweg kan er een van de andere kant tussen zitten.
+- **Brussel**: wegenwerken in de straten van het Brussels Gewest (rijstrook dicht, één rijrichting
+  of de hele straat afgesloten), met begin- en eindtijd, van
+  [Brussel Mobiliteit](https://data.mobility.brussels) (open data, zonder sleutel).
 - **Frankrijk**: wegwerkzaamheden, afsluitingen (ook bergpassen die 's winters dicht zijn),
   ongevallen, obstakels en sneeuw van [Bison Futé](https://www.bison-fute.gouv.fr) (open data,
   zonder sleutel), op de N-wegen en de snelwegen zonder tol (zoals de A31, A20, A75 en rond
@@ -553,7 +560,8 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   bij de Autobahn-dienst: alleen het wegnummer, geen punten van je route.
 - Loopt een route door Vlaanderen, dan haalt de kaart de hele Vlaamse meldingenlijst op bij het
   Verkeerscentrum en kiest er zelf uit. Er gaat niets van je route of afspraken naartoe.
-  Door Frankrijk gaat dat net zo bij Bison Futé.
+  Door Wallonië, Brussel en Frankrijk gaat dat net zo bij Trafiroutes, Brussel Mobiliteit en
+  Bison Futé.
 - Een adres dat PDOK niet (zeker) vindt, gaat ook naar Nominatim (OpenStreetMap) en, met sleutel,
   naar TomTom Search. Alleen het adres, geen titel.
 - Met de fiets gaan begin- en eindpunt naar Valhalla (FOSSGIS), bij ritten langer dan 150 km naar
@@ -594,7 +602,7 @@ shows the route on a map with congestion, roadworks and speed cameras. Built for
 (Valhalla) or public transport (Transitous). Appointments abroad work too: addresses PDOK cannot
 place are looked up with Nominatim (OpenStreetMap) and, with a key, TomTom Search, and the card
 shows which place was found. Incidents on the route also come from the German Autobahn service,
-the Flemish Verkeerscentrum and Bison Futé (France), all open data without a key, filtered to
+the Flemish Verkeerscentrum, Trafiroutes (Wallonia), Brussels Mobility and Bison Futé (France), all open data without a key, filtered to
 your route and driving direction. Long drives get a 15-minute break per 2 hours (can be turned
 off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
 

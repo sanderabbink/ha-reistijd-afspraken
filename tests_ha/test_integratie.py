@@ -988,6 +988,66 @@ async def test_franse_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_
     vl.assert_not_called()  # niet door Vlaanderen
 
 
+async def test_belgische_meldingen_op_de_kaart(hass: HomeAssistant, basis, hass_ws_client):
+    """Een route door Brussel en Wallonië krijgt de meldingen van Brussel Mobiliteit en Trafiroutes."""
+    entry, _, _ = await _installeer(hass)
+    c = entry.runtime_data
+    a = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+    from custom_components.reistijd_afspraken.coordinator import sleutel
+
+    k = sleutel(a["titel"], a["start"])
+    # Van Brussel naar het zuiden, Wallonië in (richting Charleroi).
+    lijn = [(50.85 - i * 0.02, 4.36) for i in range(20)]
+    c.details[k] = {
+        **c.details[k],
+        "punten": [list(p) for p in lijn],
+        "wegnummers": [],
+        "voortgang": [[0, 0], [19, 600]],
+    }
+    basis_m = {"vertraging": 0, "eind": 4102444800, "begin": 0}
+    bru = {
+        **basis_m,
+        "id": "bru-1",
+        "bron": "Brussel Mobiliteit",
+        "tekst": "Afgesloten · Louizalaan",
+        "niveau": 3,
+        "icoon": "mdi:cancel",
+        "werk": True,
+        "lijn": [lijn[1]],
+        "voorkeur": True,
+    }
+    wa = {
+        **basis_m,
+        "id": "wa-1",
+        "bron": "Trafiroutes",
+        "tekst": "Rijstrook dicht · R0 Waterloo",
+        "niveau": 1,
+        "icoon": "mdi:cone",
+        "werk": True,
+        "lijn": [lijn[12]],
+        "voorkeur": False,
+    }
+    with (
+        patch(f"{CC}.coordinator.brussel.haal", AsyncMock(return_value={"features": []})) as haal_bru,
+        patch(f"{CC}.coordinator.brussel.lees", return_value=[bru]),
+        patch(f"{CC}.coordinator.wallonie.haal", AsyncMock(return_value={})) as haal_wa,
+        patch(f"{CC}.coordinator.wallonie.lees", return_value=[wa]),
+        patch(f"{CC}.coordinator.vlaanderen.haal", AsyncMock(return_value=None)),
+        patch(f"{CC}.coordinator.frankrijk.haal", AsyncMock(return_value=None)) as fr,
+        patch(f"{CC}.coordinator.meldingen.haal_tomtom", AsyncMock(return_value=[])),
+        patch(f"{CC}.coordinator.autobahn.haal_weg", AsyncMock(return_value=[])),
+    ):
+        ws = await hass_ws_client(hass)
+        for i in (1, 2):
+            await ws.send_json({"id": i, "type": f"{DOMAIN}/route", "titel": a["titel"], "start": a["start"]})
+            res = await ws.receive_json()
+            assert res["success"], res
+            assert sorted(m["bron"] for m in res["result"]["meldingen"]) == ["Brussel Mobiliteit", "Trafiroutes"]
+    haal_bru.assert_called_once()  # binnen een kwartier niet opnieuw
+    haal_wa.assert_called_once()
+    fr.assert_not_called()  # niet door Frankrijk
+
+
 async def test_pauzes_instelbaar(hass: HomeAssistant, basis):
     """Pauzes uitgezet: een lange rit wordt meteen zonder kwartier pauze gerekend; weer aan: met."""
     entry, _, _ = await _installeer(hass)
