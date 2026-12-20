@@ -83,6 +83,10 @@ const adresDelen = (t) => {
   const woorden = new Set(rest.split(/[\s-]+/).filter((w) => w && !/\d/.test(w) && w.length > 1));
   return { postcode, nummer, woorden };
 };
+// Herkenning van een route: begin, eind en aantal punten (een nieuwe berekening van dezelfde rit
+// geeft hetzelfde; heen of terug, of ander vervoer, iets anders).
+const routeId = (ll) => (ll && ll.length ? [ll[0], ll[ll.length - 1], ll.length].map(String).join("|") : "");
+
 // Waar de rit begint, als dat niet thuis is: de vorige afspraak (achter elkaar) of je huidige plek.
 const vanafTekst = (a) => (a.vanaf ? "vanaf " + esc(a.vanaf) : a.vanaf_huis ? "" : "vanaf je huidige plek");
 
@@ -1268,6 +1272,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
         m.getSource("punten").setData(g.punten);
         this._meldMarkers(m, g);
         this._kaartSleutel = sleutel;
+        // Andere route (heen/terug, ander vervoer): de hele nieuwe route in beeld. Bij een gewone
+        // update van dezelfde route (elke paar minuten) blijft je eigen zoom staan.
+        const id = routeId(g.ll);
+        if (id !== this._routeId) { this._routeId = id; this._pas(m, g.ll, true); }
         return;
       }
       this._verwijderKaart(); // nog aan het laden: opnieuw beginnen
@@ -1317,6 +1325,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         "circle-radius": ["match", ["get", "soort"], "flitser", 4, 7],
         "circle-color": ["match", ["get", "soort"], "start", "#7fb38f", "doel", "#c96b6b", "#d8b45a"],
         "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+      this._routeId = routeId(g.ll);
       this._pas(m, g.ll);
       this._meldMarkers(m, g);
       // Bronvermelding ingeklapt (het ⓘ-knopje blijft); anders bedekt hij op een kleine kaart de route.
@@ -1419,10 +1428,12 @@ class ReistijdAfsprakenCard extends HTMLElement {
     }
   }
 
-  _pas(m, ll) {
+  _pas(m, ll, vloeiend = false) {
+    if (!ll || !ll.length) return;
     let [w, s, e, n] = [180, 90, -180, -90];
     for (const [lo, la] of ll) { w = Math.min(w, lo); e = Math.max(e, lo); s = Math.min(s, la); n = Math.max(n, la); }
-    m.fitBounds([[w, s], [e, n]], { padding: 36, duration: 0, maxZoom: 15 });
+    const zacht = vloeiend && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    m.fitBounds([[w, s], [e, n]], { padding: 36, duration: zacht ? 600 : 0, maxZoom: 15 });
   }
 
   _svg(doos, g) {
