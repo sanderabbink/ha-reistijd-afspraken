@@ -233,7 +233,10 @@ In de [playground](https://sanderabbink.github.io/ha-reistijd-afspraken/) zie je
 
 **Lichte of donkere kaart.** De kaart volgt standaard de donkere modus van Home Assistant. Met
 `map_theme: light` of `map_theme: dark` (in de editor: **Kaartstijl**) kies je hem zelf, handig als
-je kaart via card-mod een andere achtergrond heeft dan je thema.
+je kaart via card-mod een andere achtergrond heeft dan je thema. Rechtsboven op de kaart wissel je
+met een zon/maan-knop tussen een lichte en een donkere kaart; je browser onthoudt die keuze, en die
+gaat voor `map_theme`. Wissel je terug naar de stijl uit de instellingen, dan volgt de kaart die
+weer. Wil je de knop niet, zet dan `map_theme_button: false`.
 
 **Groter op een muurscherm.** Met de CSS-variabele `--reistijd-schaal` (standaard 1) worden de
 tekst, iconen en knoppen groter of kleiner; de kaart zelf blijft scherp. Zet hem in je thema
@@ -276,6 +279,7 @@ map_height: 340           # with fixed: height in pixels
 map_aspect_ratio: "16:9"  # with ratio: width:height, scales with the width
 map_screen_height: 50     # with screen: height in % of the screen height
 map_theme: auto           # auto = follows the dark mode of Home Assistant | light | dark
+map_theme_button: true    # sun/moon button on the map to switch light/dark (remembered per browser)
 hs_route: false           # follow the appointment from window.__hsRoute (browser_mod popup; the map then fills the popup)
 mobile_display: same      # on a phone: same | map | list
 mobile_map_height: 260    # on a phone: map height in pixels (leave out = same as above)
@@ -651,7 +655,8 @@ leave now, traffic getting worse).
 
 Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`,
-`map_theme: auto | light | dark` (light or dark map, regardless of the Home Assistant theme).
+`map_theme: auto | light | dark` (light or dark map, regardless of the Home Assistant theme) and a
+sun/moon button on the map to switch, remembered per browser (`map_theme_button: false` hides it).
 Scale text, icons and buttons (not the map) with the CSS variable `--reistijd-schaal` (default 1),
 e.g. `reistijd-schaal: 1.3` in your theme for a wall display. On a phone (up to 600 px): `mobile_display: same | map | list`, `mobile_map_height` (px),
 `mobile_popup: fullscreen | dialog` and `mobile_popup_map_height` (%).
