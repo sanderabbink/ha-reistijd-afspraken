@@ -10,6 +10,7 @@
  *   display:           map (default) | list = only a list; tap an appointment for the map in a popup
  *   travel_mode:       appointment (default: bicycle/transit when the appointment has such a word) | car | bicycle | transit
  *   show_list:         false = no buttons to switch between appointments (display: map)
+ *   max_items:         show at most this many rows in the list (and the buttons above the map); 0 = all (default)
  *   map_size:          fixed (default) | ratio | screen
  *   map_height:        with 'fixed': height of the map in px (default 340)
  *   map_aspect_ratio:  with 'ratio': width:height, e.g. 16:9 (default)
@@ -21,7 +22,7 @@
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.3.0";
+const VERSIE = "1.6.0";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -150,7 +151,7 @@ function laadMaplibre() {
 
 const STIJL_OPSLAG = "reistijd-afspraken-kaartstijl";
 let stijlGeheugen = null; // zelfde keuze als in localStorage, voor als dat niet mag
-const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, map_theme: "auto", map_theme_button: true, show_list: true, hs_route: false,
+const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, map_theme: "auto", map_theme_button: true, show_list: true, hs_route: false, max_items: 0,
   mobile_display: "same", mobile_popup: "fullscreen", mobile_popup_map_height: 50 };
 // Telefoon: tot 600 px breed (of liggend tot 500 px hoog).
 const MOBIEL = "(max-width: 600px), (max-height: 500px) and (max-width: 950px)";
@@ -363,6 +364,12 @@ class ReistijdAfsprakenCard extends HTMLElement {
   _zonder() {
     const st = this._hass && this._hass.states[this._entity];
     return (st && st.attributes.zonder_route) || [];
+  }
+
+  // max_items: hoeveel regels de lijst (en de knoppen boven de kaart) hooguit toont; 0 = alles.
+  _maxRijen() {
+    const n = Math.floor(Number(this._config.max_items));
+    return n > 0 ? n : undefined;
   }
 
   // Agenda-items zonder adres (optie in de integratie): alleen als vermelding in de lijst.
@@ -800,7 +807,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (!lijst.length && !zonder.length && !vermeld.length) { inhoud.innerHTML = `<div class="leeg">Geen afspraken met een adres.</div>`; return; }
     const rijen = [...lijst.map((a, i) => ({ a, i, t: new Date(a.start).getTime() })),
       ...zonder.map((z, j) => ({ z, j, t: new Date(z.start).getTime() })),
-      ...vermeld.map((v) => ({ v, t: beginVan(v.start).getTime() }))].sort((x, y) => x.t - y.t);
+      ...vermeld.map((v) => ({ v, t: beginVan(v.start).getTime() }))].sort((x, y) => x.t - y.t).slice(0, this._maxRijen());
     inhoud.innerHTML = `<div class="rijen">${rijen.map((r) => {
       if (r.v) {
         return `<div class="item vermelding">
@@ -914,7 +921,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     el.style.display = "";
     const chips = [...lijst.map((a, i) => ({ a, i, t: new Date(a.start).getTime() })),
       ...zonder.map((z, j) => ({ z, j, t: new Date(z.start).getTime() })),
-      ...vermeld.map((v) => ({ v, t: beginVan(v.start).getTime() }))].sort((x, y) => x.t - y.t);
+      ...vermeld.map((v) => ({ v, t: beginVan(v.start).getTime() }))].sort((x, y) => x.t - y.t).slice(0, this._maxRijen());
     el.innerHTML = chips.map((c) => {
       if (c.v) return `<div class="chip vermelding">${esc(c.v.titel)}<small>${vermeldTijd(c.v)}</small></div>`;
       if (c.z) {
@@ -1553,6 +1560,7 @@ const EDITOR_TEKST = {
   nl: {
     entity: ["Sensor", "De sensor 'Volgende afspraak' van Reistijd naar afspraken."],
     show_list: ["Lijst met afspraken", "Knoppen bovenaan om tussen afspraken te wisselen."],
+    max_items: ["Hoogstens zoveel afspraken", "Aantal regels in de lijst (of knoppen boven de kaart), de eerstvolgende eerst. 0 = alles."],
     travel_mode: ["Vervoer", "Volgens de afspraak: fiets of OV als er zo'n woord (zoals 'fiets', 🚲, 'trein' of 🚆) in de afspraak staat. Met de knop in de kaart wissel je altijd tussen auto, fiets en OV."],
     display: ["Weergave", "Kaart met informatie, of alleen een lijst waarbij een tik op een afspraak de kaart in een popup opent."],
     map_size: ["Hoogte van de kaart", "Vast aantal pixels, een verhouding (schaalt mee met de breedte) of een deel van de schermhoogte."],
@@ -1570,6 +1578,7 @@ const EDITOR_TEKST = {
   en: {
     entity: ["Sensor", "The 'Next appointment' sensor of Reistijd naar afspraken."],
     show_list: ["List of appointments", "Buttons at the top to switch between appointments."],
+    max_items: ["At most this many appointments", "Number of rows in the list (or buttons above the map), the next ones first. 0 = all."],
     travel_mode: ["Travel mode", "Per appointment: bicycle or public transport when the appointment contains such a word (such as 'fiets', 🚲, 'trein' or 🚆). The button on the card always switches between car, bicycle and public transport."],
     display: ["Display", "Map with details, or just a list where tapping an appointment opens the map in a popup."],
     map_size: ["Map height", "Fixed pixels, an aspect ratio (scales with the width) or a share of the screen height."],
@@ -1614,6 +1623,7 @@ const editorSchema = (formaat, taal, weergave) => [
   { name: "travel_mode", selector: { select: { mode: "dropdown", options: VERVOER_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   { name: "display", selector: { select: { mode: "dropdown", options: WEERGAVE_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   ...(weergave === "list" ? [] : [{ name: "show_list", selector: { boolean: {} } }]),
+  { name: "max_items", selector: { number: { min: 0, max: 50, step: 1, mode: "box" } } },
   { name: "map_size", selector: { select: { mode: "dropdown", options: FORMAAT_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   formaat === "ratio"
     ? { name: "map_aspect_ratio", selector: { select: { custom_value: true, mode: "dropdown",

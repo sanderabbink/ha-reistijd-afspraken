@@ -281,6 +281,20 @@ op één dag meer keer in je agenda's (bijv. *Geen opkomst* bij twee groepen), d
 met alle tijden: *zaterdag 26 december 10:45–12:15 · 14:00–16:00*. Het attribuut `zonder_adres`
 houdt de losse items.
 
+### Korte lijst
+
+Met `max_items` toont de kaart hoogstens zoveel regels, de eerstvolgende eerst (in de editor:
+**Hoogstens zoveel afspraken**). Handig voor een popup of je telefoon:
+
+```yaml
+type: custom:reistijd-afspraken-card
+display: list
+max_items: 2
+```
+
+Bij `display: map` geldt het voor de knoppen boven de kaart. `0` (standaard) toont alles. De sensor
+en automatiseringen houden alle afspraken.
+
 ### Hoogte en opties
 
 De hoogte van de kaart kan op drie manieren:
@@ -337,6 +351,7 @@ entity: sensor.reistijd_volgende_afspraak  # optional: without it the card finds
 travel_mode: appointment  # appointment = bicycle/transit with such a word in the appointment | car | bicycle | transit
 display: map              # map = map with details; list = only a list, tap for the map in a large popup
 show_list: true           # buttons at the top to switch between appointments (display: map)
+max_items: 0              # at most this many rows in the list / buttons above the map; 0 = all
 map_size: fixed           # fixed | ratio | screen
 map_height: 340           # with fixed: height in pixels
 map_aspect_ratio: "16:9"  # with ratio: width:height, scales with the width
@@ -797,6 +812,7 @@ appointment (`titel`, `start`) and closing after `sluiten_na` seconds;
 `reistijd_afspraken.popup_sluiten` closes it again.
 
 Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,
+`max_items` (show at most this many rows, e.g. `max_items: 2` for a short list; 0 = all),
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`,
 `map_theme: auto | light | dark` (light or dark map, regardless of the Home Assistant theme) and an
 auto/light/dark switch on the map, remembered per browser (`map_theme_button: false` hides it).
