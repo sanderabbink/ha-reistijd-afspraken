@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 from pathlib import Path
 
+import voluptuous as vol
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN, KAART_URL, SERVICE_HERBEREKENEN
+from .const import DOMAIN, KAART_URL, SERVICE_HERBEREKENEN, SERVICE_POPUP_OPENEN, SIGNAAL_POPUP
 from .coordinator import OpenData, ReistijdCoordinator
 from .ritten_volger import RittenVolger
 from .websocket_api import registreer_websocket
@@ -44,6 +48,34 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await entry.runtime_data.async_herbereken_alles()
 
     hass.services.async_register(DOMAIN, SERVICE_HERBEREKENEN, herberekenen)
+
+    async def popup_openen(call: ServiceCall) -> None:
+        # Personen: de config entries achter de genoemde entiteiten (sensor van die persoon).
+        reg = er.async_get(hass)
+        entries = [e.config_entry_id for e in map(reg.async_get, call.data.get("entity_id", [])) if e]
+        async_dispatcher_send(
+            hass,
+            SIGNAAL_POPUP,
+            {
+                "id": uuid.uuid4().hex,
+                "browser_id": call.data.get("browser_id", []),
+                "entry_id": entries,
+                "sluiten_na": call.data.get("sluiten_na", 0),
+            },
+        )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_POPUP_OPENEN,
+        popup_openen,
+        schema=vol.Schema(
+            {
+                vol.Optional("browser_id"): vol.All(cv.ensure_list, [cv.string]),
+                vol.Optional("entity_id"): cv.entity_ids,
+                vol.Optional("sluiten_na", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+            }
+        ),
+    )
     return True
 
 

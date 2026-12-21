@@ -13,9 +13,10 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .bronnen import tomtom
-from .const import AUTO, DOMAIN, VERVOER
+from .const import AUTO, DOMAIN, SIGNAAL_POPUP, VERVOER
 from .coordinator import ReistijdCoordinator, sleutel
 
 _LOGGER = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ def registreer_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_route)
     websocket_api.async_register_command(hass, ws_live)
     websocket_api.async_register_command(hass, ws_bereken)
+    websocket_api.async_register_command(hass, ws_popup)
 
 
 def _coordinators(hass: HomeAssistant, entry_id: str | None) -> list[ReistijdCoordinator]:
@@ -143,3 +145,42 @@ async def ws_live(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
             _live_cache.clear()
         _live_cache[k] = (time.monotonic(), uitkomst)
     connection.send_result(msg["id"], uitkomst)
+
+
+def popup_voor(opdracht: dict[str, Any], browser_id: str | None, entry_id: str | None) -> bool:
+    """Is een popup-opdracht (uit de actie popup_openen) bedoeld voor deze kaart?
+
+    Zonder browser_id in de opdracht: elk scherm. Met: alleen de browsers (browser_mod) in de lijst.
+    Hetzelfde voor de personen (config entries) als de actie een entiteit noemt.
+    """
+    browsers = opdracht.get("browser_id")
+    if browsers and browser_id not in browsers:
+        return False
+    entries = opdracht.get("entry_id")
+    return not entries or entry_id in entries
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/popup",
+        vol.Optional("browser_id"): vol.Any(str, None),
+        vol.Optional("entry_id"): vol.Any(str, None),
+    }
+)
+@callback
+def ws_popup(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Abonnement van de kaart: een bericht zodra een automatisering de popup laat openen.
+
+    Een eigen commando in plaats van een event op de bus: gebruikers zonder beheerrechten (een
+    wandtablet) mogen zich niet op eigen events abonneren, wel op dit commando.
+    """
+
+    @callback
+    def doorgeven(opdracht: dict[str, Any]) -> None:
+        if popup_voor(opdracht, msg.get("browser_id"), msg.get("entry_id")):
+            connection.send_message(
+                websocket_api.event_message(msg["id"], {k: opdracht[k] for k in ("id", "sluiten_na")})
+            )
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAAL_POPUP, doorgeven)
+    connection.send_result(msg["id"])

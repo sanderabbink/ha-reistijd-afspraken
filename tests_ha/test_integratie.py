@@ -1433,3 +1433,48 @@ async def test_achter_elkaar_uit_zonder_agenda(hass: HomeAssistant, basis):
     await _installeer(hass)
     lijst = hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"]
     assert all("vanaf" not in a and "door_naar" not in a for a in lijst)
+
+
+async def test_popup_openen_vanuit_automatisering(
+    hass: HomeAssistant, basis, hass_ws_client, hass_read_only_access_token
+):
+    """De actie popup_openen bereikt alleen de genoemde browsers en personen, ook als gewone gebruiker."""
+    entry, _, _ = await _installeer(hass)
+    keuken = await hass_ws_client(hass, hass_read_only_access_token)  # wandtablet zonder beheerrechten
+    gang = await hass_ws_client(hass)  # zonder browser_mod
+    ander = await hass_ws_client(hass)  # kaart van een andere persoon
+    await keuken.send_json(
+        {"id": 1, "type": f"{DOMAIN}/popup", "browser_id": "keuken_tablet", "entry_id": entry.entry_id}
+    )
+    await gang.send_json({"id": 1, "type": f"{DOMAIN}/popup", "entry_id": entry.entry_id})
+    await ander.send_json({"id": 1, "type": f"{DOMAIN}/popup", "browser_id": "keuken_tablet", "entry_id": "x"})
+    for ws in (keuken, gang, ander):
+        assert (await ws.receive_json())["success"]
+
+    pings = iter(range(100, 200))
+
+    async def ontvangen(ws):
+        """Het eerstvolgende popup-bericht, of None. Een ping erachter: komt de pong eerst, dan kwam er niets."""
+        await ws.send_json({"id": next(pings), "type": "ping"})
+        bericht = await ws.receive_json()
+        if bericht["type"] == "pong":
+            return None
+        assert (await ws.receive_json())["type"] == "pong"
+        return bericht
+
+    # Alleen de keuken-tablet, en alleen de kaarten van deze persoon.
+    await hass.services.async_call(
+        DOMAIN,
+        "popup_openen",
+        {"browser_id": "keuken_tablet", "entity_id": "sensor.reistijd_vertrek", "sluiten_na": 600},
+        blocking=True,
+    )
+    bericht = await ontvangen(keuken)
+    assert bericht["type"] == "event" and bericht["event"]["sluiten_na"] == 600 and bericht["event"]["id"]
+    assert await ontvangen(gang) is None
+    assert await ontvangen(ander) is None
+
+    # Zonder browser_id en entiteit: elk scherm.
+    await hass.services.async_call(DOMAIN, "popup_openen", {}, blocking=True)
+    for ws in (keuken, gang, ander):
+        assert (await ontvangen(ws))["event"]["sluiten_na"] == 0

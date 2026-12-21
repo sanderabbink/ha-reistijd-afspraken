@@ -247,6 +247,24 @@
     "herberekenen": {
       "name": "Recalculate",
       "description": "Recalculate the travel time to all appointments now, including results that would otherwise be kept a while."
+    },
+    "popup_openen": {
+      "name": "Open popup",
+      "description": "Open the popup with the map of the next appointment on the Reistijd card, on every screen where the dashboard with the card is open, or only on the browsers you name.",
+      "fields": {
+        "browser_id": {
+          "name": "Browsers",
+          "description": "Browser ID's from browser_mod. Empty: every screen."
+        },
+        "entity_id": {
+          "name": "Person",
+          "description": "An entity of the person whose cards should open the popup (e.g. sensor.reistijd_vertrek). Empty: all."
+        },
+        "sluiten_na": {
+          "name": "Close after",
+          "description": "Close the popup again after this many seconds. 0: stays open."
+        }
+      }
     }
   },
   "selector": {

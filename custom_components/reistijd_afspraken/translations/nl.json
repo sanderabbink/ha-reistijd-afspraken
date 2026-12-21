@@ -247,6 +247,24 @@
     "herberekenen": {
       "name": "Herberekenen",
       "description": "Bereken de reistijd naar alle afspraken nu opnieuw, ook wat anders nog even bewaard zou blijven."
+    },
+    "popup_openen": {
+      "name": "Popup openen",
+      "description": "Open de popup met de kaart van de volgende afspraak op de Reistijd-kaart, op elk scherm waar het dashboard met de kaart openstaat, of alleen op de browsers die je noemt.",
+      "fields": {
+        "browser_id": {
+          "name": "Browsers",
+          "description": "Browser ID's uit browser_mod. Leeg: elk scherm."
+        },
+        "entity_id": {
+          "name": "Persoon",
+          "description": "Een entiteit van de persoon wiens kaarten de popup openen (bijv. sensor.reistijd_vertrek). Leeg: alle."
+        },
+        "sluiten_na": {
+          "name": "Sluiten na",
+          "description": "Sluit de popup weer na zoveel seconden. 0: blijft open."
+        }
+      }
     }
   },
   "selector": {

@@ -132,6 +132,10 @@ kleur voor de drukte. Tik op een afspraak en de kaart opent in een grote popup, 
 de datum, vertrek, rijden, verkeer, meldingen onderweg, aankomst en de wegen. Op een telefoon
 vult de popup het hele scherm en staan kaart en gegevens onder elkaar.
 
+De popup kan ook vanzelf opengaan vanuit een automatisering, bijvoorbeeld een kwartier voor je weg
+moet op de tablet in de keuken: zie de actie **`reistijd_afspraken.popup_openen`** onder
+[Voorbeelden van automations](#voorbeelden-van-automations).
+
 <img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/lijst.png" alt="Lijstweergave met afspraken met auto, fiets en OV, en agenda-items zonder route" width="460">
 
 <table><tr>
@@ -354,6 +358,13 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
   staat dan meteen in de kaart als *nieuw, route volgt zo*; een verwijderde verdwijnt meteen. De route
   zelf volgt bij de gewone ronde (standaard elke 10 minuten), of meteen met *Route berekenen*.
 - Actie **`reistijd_afspraken.herberekenen`**: alles meteen opnieuw uitrekenen.
+- Actie **`reistijd_afspraken.popup_openen`**: open de popup van de kaart met de volgende afspraak,
+  op elk scherm waar het dashboard met de kaart openstaat. Met `browser_id` (de Browser ID's uit
+  [browser_mod](https://github.com/thomasloven/hass-browser_mod)) alleen op die schermen, met
+  `entity_id` (bijv. `sensor.reistijd_vertrek`) alleen op kaarten van die persoon, en met
+  `sluiten_na` (seconden) gaat hij vanzelf weer dicht. Werkt in elke weergave, ook voor gebruikers
+  zonder beheerrechten. De kaart moet wel op het scherm staan: een kaart op een ander tabblad van
+  het dashboard hoort het niet.
 - Event **`reistijd_afspraken_vertrekken`** op de vertrektijd, eenmaal per afspraak (niet opnieuw na
   een herstart), met dezelfde velden als de binary sensor plus `persoon`.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
@@ -397,6 +408,29 @@ actions:
         {{ {'fiets': 'Fietsen', 'ov': 'Met het OV'}.get(state_attr('sensor.reistijd_vertrek', 'vervoer'), 'Rijden') }}:
         {{ state_attr('sensor.reistijd_vertrek', 'minuten') }} min naar
         {{ state_attr('sensor.reistijd_vertrek', 'adres') }}.
+```
+</details>
+
+<details>
+<summary>Popup met de route een kwartier voor je weg moet, op één scherm</summary>
+
+Opent de popup van de kaart zelf (zoals bij een tik in de lijst) op de tablet in de keuken, en sluit
+hem na 15 minuten weer. Zonder `browser_id` gaat hij open op elk scherm waar de kaart staat. Het
+Browser ID van een scherm vind je in het **Browser Mod**-paneel in de zijbalk op dat scherm.
+
+```yaml
+alias: Reistijd – route tonen op de keukentablet
+triggers:
+  - trigger: time
+    at:
+      entity_id: sensor.reistijd_vertrek
+      offset: "-00:15:00"
+actions:
+  - action: reistijd_afspraken.popup_openen
+    data:
+      browser_id:
+        - keuken_tablet
+      sluiten_na: 900
 ```
 </details>
 
@@ -706,7 +740,9 @@ and transfer is shown on the card, with boarding, transfer and alighting stops a
 on the map. Calendar items with an address but no route get a *Route berekenen* (calculate route)
 button. Calendars are read every minute, so new appointments show up right away; the route follows
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
-leave now, traffic getting worse).
+leave now, traffic getting worse). The action `reistijd_afspraken.popup_openen` opens the card's own
+popup from an automation, on every screen showing the card or only on the browser_mod browsers in
+`browser_id`, optionally only for one person (`entity_id`) and closing after `sluiten_na` seconds.
 
 Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`,

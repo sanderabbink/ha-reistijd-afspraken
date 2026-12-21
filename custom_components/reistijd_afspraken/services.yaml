@@ -1,1 +1,23 @@
 herberekenen:
+
+popup_openen:
+  fields:
+    browser_id:
+      example: "keuken_tablet"
+      selector:
+        text:
+          multiple: true
+    entity_id:
+      selector:
+        entity:
+          integration: reistijd_afspraken
+          multiple: true
+    sluiten_na:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          step: 1
+          unit_of_measurement: s
+          mode: box
