@@ -13,3 +13,9 @@
 4. Met headless Chrome: wacht echt (± 20 s) en maak dan de schermafbeelding, bijvoorbeeld via de
    DevTools (`Page.captureScreenshot`). Met `--virtual-time-budget` of `--timeout` zijn de kaarten
    vaak nog leeg.
+
+## Popup vanuit een automatisering
+
+`docs/popup-automatisering.jpg` (2560 × 1280) komt op dezelfde manier uit `popup.html`. Die zet de
+klok op 07:59 en de playground op het moment `vertrek` (vertrek over een kwartier), en opent de
+popup van de eerstvolgende afspraak zoals de actie `popup_openen` dat doet.

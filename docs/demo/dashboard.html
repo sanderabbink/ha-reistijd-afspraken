@@ -79,6 +79,7 @@
     let s1 = rond(nu + 95 * min);
     if (moment === "spits") { const d = new Date(); d.setHours(17, 30, 0, 0); if (d.getTime() < nu) d.setDate(d.getDate() + 1); s1 = d.getTime(); }
     if (moment === "laat") s1 = rond(nu + 35 * min);
+    if (moment === "vertrek") s1 = rond(nu + 66 * min);  // over een kwartier weg (afbeelding van de popup)
     const maak = (titel, start, adres, minuten, x) => ({ titel, start: iso(start), locatie: adres, minuten, regen_extra: 0, minuten_tomtom: minuten,
       spits_extra: 0, ndw_extra: 0, ndw_km: 0, minuten_rustig: 29, berekend: iso(nu - 3 * min), bron: "TomTom", voorspeld: true, vanaf_huis: true,
       km: 28.7, route: "A28", marge: 10, van: { lat: 52.0907, lon: 5.1214 }, naar: { lat: 52.1561, lon: 5.3878 }, adres,

@@ -417,6 +417,8 @@ actions:
 ```
 </details>
 
+<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/popup-automatisering.jpg" alt="Tablet in de keuken waarop de popup met de route vanzelf opent, een kwartier voor vertrek" width="640">
+
 <details>
 <summary>Popup met de route een kwartier voor je weg moet, op één scherm</summary>
 

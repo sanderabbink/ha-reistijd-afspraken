@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<!--
+  Afbeelding bij de acties popup_openen en popup_sluiten (docs/popup-automatisering.jpg), gemaakt van de
+  echte kaart in de playground. Maken zoals hero.html: naast de gebouwde playground zetten en een
+  schermafbeelding van 1280×640 op 2× maken (zie docs/mockup/README.md).
+-->
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Reistijd naar afspraken – popup vanuit een automatisering</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #fff;
+    background:
+      radial-gradient(900px 500px at 85% 10%, rgba(91,141,239,.35), transparent 60%),
+      radial-gradient(700px 500px at 0% 100%, rgba(91,141,239,.18), transparent 60%),
+      linear-gradient(135deg, #18233a 0%, #1f2c47 55%, #26324d 100%);
+    position: relative;
+  }
+  svg.weg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tekst { position: absolute; left: 64px; top: 58px; width: 420px; }
+  .merk { display: flex; align-items: center; gap: 16px; }
+  .merk img { width: 56px; height: 56px; border-radius: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .merk span { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #a9bde6; }
+  .nieuw { display: inline-block; margin-top: 24px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    padding: 5px 10px; border-radius: 999px; background: #5b8def; color: #fff; }
+  h1 { font-size: 42px; line-height: 1.08; font-weight: 700; margin-top: 14px; letter-spacing: -.01em; }
+  h1 em { font-style: normal; color: #8fb2ff; }
+  p.sub { font-size: 17px; line-height: 1.45; color: #d4dcee; margin-top: 16px; }
+  pre { margin-top: 22px; padding: 14px 16px; border-radius: 12px; background: rgba(8,12,22,.55);
+    border: 1px solid rgba(255,255,255,.12); font: 13px/1.5 "SF Mono", Menlo, Consolas, monospace; color: #d4dcee; }
+  pre .k { color: #8fb2ff; } pre .s { color: #9fe0b0; } pre .c { color: #7f8aa3; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .chips span { font-size: 13px; padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.14); color: #e7ecf7; white-space: nowrap; }
+
+  /* Een tablet aan de muur, liggend. */
+  .tablet { position: absolute; left: 530px; top: 104px; width: 700px; height: 452px; border-radius: 30px; padding: 16px;
+    background: #0b0f17; box-shadow: 0 30px 60px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.12); }
+  .tablet .glas { width: 100%; height: 100%; border-radius: 16px; overflow: hidden; background: #111; }
+  .tablet iframe { border: 0; width: 1176px; height: 735px; transform: scale(.5714); transform-origin: 0 0; }
+  .toast { position: absolute; left: 690px; top: 66px; display: flex; align-items: center; gap: 10px; padding: 10px 16px 10px 12px;
+    border-radius: 14px; background: rgba(255,255,255,.96); color: #1b2233; font-size: 14px; z-index: 3;
+    box-shadow: 0 14px 30px rgba(0,0,0,.35); }
+  .toast b { font-weight: 600; }
+  .toast .ico { width: 30px; height: 30px; border-radius: 9px; background: #5b8def; color: #fff; display: grid; place-items: center; font-size: 16px; }
+  .toast small { display: block; color: #5a6478; font-size: 12px; margin-top: 1px; }
+</style>
+</head>
+<body>
+<svg class="weg" viewBox="0 0 1280 640" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="54"/>
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2" stroke-dasharray="14 14"/>
+</svg>
+
+<div class="tekst">
+  <div class="merk"><img src="icon.png" alt=""><span>Reistijd naar afspraken</span></div>
+  <span class="nieuw">Nieuw in 1.4</span>
+  <h1>De route verschijnt <em>vanzelf</em></h1>
+  <p class="sub">Een kwartier voor je weg moet gaat de popup met de route open op de tablet in de keuken. Met een automatisering, op elke pagina.</p>
+<pre><span class="k">action:</span> reistijd_afspraken.popup_openen
+<span class="k">data:</span>
+  <span class="k">browser_id:</span> <span class="s">keuken_tablet</span>  <span class="c"># browser_mod</span>
+  <span class="k">sluiten_na:</span> <span class="s">900</span></pre>
+  <div class="chips">
+    <span>⏰ 15 min voor vertrek</span><span>📱 Op één scherm</span><span>🚗 Dicht als je vertrekt</span>
+  </div>
+</div>
+
+<div class="toast"><span class="ico">⏰</span><div><b id="toast-titel">Over 15 min weg</b><small id="toast-sub">Popup geopend door een automatisering</small></div></div>
+<div class="tablet"><div class="glas"><iframe id="groot" src="dashboard.html?klok=07:59" title=""></iframe></div></div>
+
+<script>
+  // De playground meldt zich: donker thema, lijstweergave, en dan de popup van de eerstvolgende afspraak
+  // open, zoals de actie popup_openen dat doet.
+  const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.dashboardKlaar = async (w) => {
+    w.zet({ config: { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak", display: "list" }, thema: "donker", taal: "nl", moment: "vertrek" });
+    const kop = w.document.querySelector(".kop");
+    if (kop) kop.style.display = "none";
+    for (let i = 0; i < 80; i++) {
+      await wacht(150);
+      const kaart = w.document.querySelector("reistijd-afspraken-card");
+      const lijst = kaart && kaart._afspraken && kaart._afspraken();
+      if (lijst && lijst.length && kaart._hass) {
+        const nu = w.Date.now();  // de klok van de playground (07:59), niet die van deze pagina
+        const a = lijst.find((x) => new w.Date(x.start).getTime() > nu) || lijst[0];
+        kaart._openPopup(a);
+        const tijd = (t) => new w.Date(t).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+        document.getElementById("toast-titel").textContent = `Over 15 min weg · ${a.titel}`;
+        document.getElementById("toast-sub").textContent = `${tijd(nu)} · popup geopend door een automatisering`;
+        break;
+      }
+    }
+  };
+</script>
+</body>
+</html>
