@@ -12,6 +12,14 @@ popup_openen:
         entity:
           integration: reistijd_afspraken
           multiple: true
+    titel:
+      example: "Tandarts"
+      selector:
+        text:
+    start:
+      example: "2026-12-21T13:00:00+01:00"
+      selector:
+        text:
     sluiten_na:
       default: 0
       selector:

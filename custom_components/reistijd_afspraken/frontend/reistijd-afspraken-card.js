@@ -133,6 +133,9 @@ const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed
   mobile_display: "same", mobile_popup: "fullscreen", mobile_popup_map_height: 50 };
 // Telefoon: tot 600 px breed (of liggend tot 500 px hoog).
 const MOBIEL = "(max-width: 600px), (max-height: 500px) and (max-width: 950px)";
+// Kaarten die op het scherm staan; een popup vanuit een automatisering neemt hun instellingen over.
+const geplaatst = new Set();
+
 // Browser ID van browser_mod (als dat geïnstalleerd is), om de popup op één apparaat te openen.
 function browserId() {
   try { return (window.browser_mod && window.browser_mod.browserID) || localStorage.getItem("browser_mod-browser-id") || null; }
@@ -241,7 +244,6 @@ class ReistijdAfsprakenCard extends HTMLElement {
   setConfig(config) {
     if (!config) throw new Error("Geen configuratie voor de kaart.");
     this._ruweConfig = config;
-    this._stopPopupAbo();  // misschien een andere sensor (persoon): opnieuw abonneren
     this._config = { ...STANDAARD, ...normaliseer(config) };
     // Andere instellingen (bijvoorbeeld een andere kaartstijl): de kaart opnieuw opbouwen.
     if (this._kaart) this._verwijderKaart();
@@ -273,11 +275,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
       this._vingerafdruk = null;
     }
     this._bijwerken();
-    this._abonneerPopup();
   }
 
   connectedCallback() {
-    this._abonneerPopup();
+    if (!this._inPopup) geplaatst.add(this);  // de popup vanuit een automatisering neemt deze instellingen over
     this._klok = setInterval(() => this._bijwerken(true), 30000);
     // Telefoon gedraaid of venster smaller/breder: opnieuw tekenen als de weergave daardoor verandert.
     this._mq = window.matchMedia(MOBIEL);
@@ -295,7 +296,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._klok);
-    this._stopPopupAbo();
+    geplaatst.delete(this);
     if (this._mq) this._mq.removeEventListener("change", this._opMq);
     this._sluitPopup();
     this._vingerafdruk = null;
@@ -828,39 +829,6 @@ class ReistijdAfsprakenCard extends HTMLElement {
     document.body.appendChild(laag);
     this._popup = { laag, kaart, toets };
     kaart.hass = this._hass;
-  }
-
-  // Popup openen of sluiten vanuit een automatisering (acties reistijd_afspraken.popup_openen/popup_sluiten). Alleen kaarten die
-  // op het scherm staan luisteren mee; de integratie stuurt het bericht alleen naar de browsers
-  // (browser_mod) en personen die de actie noemt.
-  _abonneerPopup() {
-    if (this._popupAbo || !this._hass || !this.isConnected || this._inPopup || !this._config || this._config.hs_route) return;
-    const st = this._hass.states[this._entity];
-    const verbinding = this._hass.connection;
-    if (!st || !verbinding || !verbinding.subscribeMessage) return;  // nog geen gegevens, of de playground
-    const bericht = { type: "reistijd_afspraken/popup" };
-    const browser = browserId();
-    if (browser) bericht.browser_id = browser;
-    if (st.attributes.entry_id) bericht.entry_id = st.attributes.entry_id;
-    this._popupAbo = verbinding.subscribeMessage((m) => this._popupOpdracht(m), bericht).catch(() => null);
-  }
-
-  _stopPopupAbo() {
-    const abo = this._popupAbo;
-    this._popupAbo = null;
-    if (abo) abo.then((stop) => stop && stop()).catch(() => {});
-  }
-
-  _popupOpdracht(m) {
-    // Twee Reistijd-kaarten op één scherm: maar één popup.
-    if (window.__reistijdPopup === m.id) return;
-    window.__reistijdPopup = m.id;
-    if (m.actie === "sluiten") { this._sluitPopup(); return; }
-    const lijst = this._afspraken();
-    const a = lijst.find((x) => new Date(x.start) > Date.now()) || lijst.find((x) => x.terug && new Date(x.start) <= Date.now());
-    if (!a) return;
-    this._openPopup(a);
-    if (m.sluiten_na > 0) this._popup.sluiten = setTimeout(() => this._sluitPopup(), m.sluiten_na * 1000);
   }
 
   _sluitPopup() {
@@ -1650,5 +1618,77 @@ if (!customElements.get("reistijd-afspraken-card")) {
     preview: false,
     documentationURL: "https://github.com/sanderabbink/ha-reistijd-afspraken",
   });
+  popupLuisteraar();
   console.info(`%c REISTIJD-AFSPRAKEN-CARD %c ${VERSIE} `, "background:#5b8def;color:#fff", "background:#333;color:#fff");
+}
+
+// ---------- Popup vanuit een automatisering ----------
+// Acties reistijd_afspraken.popup_openen en popup_sluiten. Eén luisteraar per pagina, los van de
+// kaart: de integratie laadt dit script op elke pagina van Home Assistant, dus de popup gaat ook
+// open op een pagina (of een scherm) zonder Reistijd-kaart, en blijft staan als je van pagina wisselt.
+// De integratie stuurt het bericht alleen naar de browsers (browser_mod) die de actie noemt.
+function popupLuisteraar() {
+  if (window.__reistijdPopupLuisteraar) return;
+  window.__reistijdPopupLuisteraar = true;
+  let abo = null, wachtTot = 0, drager = null, dragerSleutel = null, laatsteHass = null;
+  const haHass = () => { const ha = document.querySelector("home-assistant"); return ha && ha.hass; };
+
+  const opdracht = (m) => {
+    if (m.actie === "sluiten") { if (drager) drager._sluitPopup(); return; }
+    const hass = haHass();
+    if (!hass) return;
+    // De sensor van de goede persoon; staat er een Reistijd-kaart op het scherm, dan diens instellingen.
+    const entries = m.entry_id || [];
+    const past = (e) => {
+      const st = hass.states[e];
+      return !!(st && st.attributes.afspraken && (!entries.length || entries.includes(st.attributes.entry_id)));
+    };
+    const kaart = [...geplaatst].find((k) => k._config && k._hass && past(k._entity));
+    const gevonden = ReistijdAfsprakenCard.zoekSensor(hass);
+    const entity = kaart ? kaart._entity
+      : past(gevonden) ? gevonden : Object.keys(hass.states).find((e) => e.startsWith("sensor.") && past(e));
+    if (!entity) return;
+    const config = { ...(kaart ? kaart._ruweConfig : {}), entity, display: "list", mobile_display: "same", hs_route: false };
+    const sleutel = JSON.stringify(config);
+    if (!drager || dragerSleutel !== sleutel) {
+      if (drager) drager._sluitPopup();
+      drager = document.createElement("reistijd-afspraken-card");
+      drager.setConfig(config);
+      dragerSleutel = sleutel;
+    }
+    drager.hass = laatsteHass = hass;
+    if (kaart && kaart._vervoer) drager._vervoer = kaart._vervoer;
+
+    const lijst = hass.states[entity].attributes.afspraken;
+    let a;
+    if (m.titel) {
+      const t = String(m.titel).trim().toLowerCase();
+      const start = m.start ? new Date(m.start).getTime() : null;
+      a = lijst.find((x) => x.titel.trim().toLowerCase() === t && (start === null || new Date(x.start).getTime() === start));
+    } else {
+      a = lijst.find((x) => new Date(x.start) > Date.now()) || lijst.find((x) => x.terug && new Date(x.start) <= Date.now());
+    }
+    if (!a) return;
+    // Staat de popup al open (opnieuw openen om hem in beeld te houden): laten staan zoals hij is,
+    // met de afspraak die je er misschien zelf in gekozen hebt. Alleen een andere titel wisselt.
+    const open = drager._popup && drager._popup.kaart._keuze;
+    const zelfde = open && (!m.titel || (open.titel === a.titel && open.start === a.start));
+    if (!zelfde) drager._openPopup(a);
+    clearTimeout(drager._popup.sluiten);
+    if (m.sluiten_na > 0) drager._popup.sluiten = setTimeout(() => drager && drager._sluitPopup(), m.sluiten_na * 1000);
+  };
+
+  const tik = () => {
+    const hass = haHass();
+    if (!hass || !hass.connection || !hass.connection.subscribeMessage) return;
+    if (drager && hass !== laatsteHass) drager.hass = laatsteHass = hass;  // popup bijwerken
+    if (abo || Date.now() < wachtTot) return;
+    const bericht = { type: "reistijd_afspraken/popup" };
+    const browser = browserId();
+    if (browser) bericht.browser_id = browser;
+    // Lukt het niet (oudere integratie): over een minuut opnieuw.
+    abo = hass.connection.subscribeMessage(opdracht, bericht).catch(() => { abo = null; wachtTot = Date.now() + 60000; });
+  };
+  setInterval(tik, 1000);
+  tik();
 }

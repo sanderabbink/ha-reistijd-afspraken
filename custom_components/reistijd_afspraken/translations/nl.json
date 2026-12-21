@@ -250,7 +250,7 @@
     },
     "popup_openen": {
       "name": "Popup openen",
-      "description": "Open de popup met de kaart van de volgende afspraak op de Reistijd-kaart, op elk scherm waar het dashboard met de kaart openstaat, of alleen op de browsers die je noemt.",
+      "description": "Open de popup met de kaart van de volgende afspraak (of de afspraak die je noemt), op elk scherm met Home Assistant open, ook zonder Reistijd-kaart op de pagina, of alleen op de browsers die je noemt.",
       "fields": {
         "browser_id": {
           "name": "Browsers",
@@ -259,6 +259,14 @@
         "entity_id": {
           "name": "Persoon",
           "description": "Een entiteit van de persoon wiens kaarten de popup openen (bijv. sensor.reistijd_vertrek). Leeg: alle."
+        },
+        "titel": {
+          "name": "Afspraak",
+          "description": "Titel van de afspraak die je wilt zien. Leeg: de volgende afspraak."
+        },
+        "start": {
+          "name": "Begin",
+          "description": "Begintijd van die afspraak, als er meer met dezelfde titel zijn."
         },
         "sluiten_na": {
           "name": "Sluiten na",

@@ -1480,6 +1480,21 @@ async def test_popup_openen_vanuit_automatisering(
     for ws in (keuken, gang, ander):
         assert (await ontvangen(ws))["event"]["sluiten_na"] == 0
 
+    # Een pagina zonder kaart abonneert zonder persoon: krijgt het bericht met de entry_id en de gekozen afspraak.
+    pagina = await hass_ws_client(hass)
+    await pagina.send_json({"id": 1, "type": f"{DOMAIN}/popup", "browser_id": "keuken_tablet"})
+    assert (await pagina.receive_json())["success"]
+    await hass.services.async_call(
+        DOMAIN,
+        "popup_openen",
+        {"browser_id": "keuken_tablet", "entity_id": "sensor.reistijd_vertrek", "titel": "Kerstdiner"},
+        blocking=True,
+    )
+    bericht = (await ontvangen(pagina))["event"]
+    assert bericht["entry_id"] == [entry.entry_id] and bericht["titel"] == "Kerstdiner" and bericht["start"] is None
+    assert (await ontvangen(keuken))["event"]["titel"] == "Kerstdiner"
+    assert await ontvangen(ander) is None
+
     # Weer sluiten, alleen op de keuken-tablet.
     await hass.services.async_call(DOMAIN, "popup_sluiten", {"browser_id": ["keuken_tablet"]}, blocking=True)
     assert (await ontvangen(keuken))["event"]["actie"] == "sluiten"

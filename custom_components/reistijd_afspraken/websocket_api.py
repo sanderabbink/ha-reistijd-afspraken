@@ -151,13 +151,14 @@ def popup_voor(opdracht: dict[str, Any], browser_id: str | None, entry_id: str |
     """Is een popup-opdracht (uit popup_openen of popup_sluiten) bedoeld voor deze kaart?
 
     Zonder browser_id in de opdracht: elk scherm. Met: alleen de browsers (browser_mod) in de lijst.
-    Hetzelfde voor de personen (config entries) als de actie een entiteit noemt.
+    Hetzelfde voor de personen (config entries) als de actie een entiteit noemt; abonneert de pagina
+    zich zonder persoon, dan kiest de pagina zelf de goede sensor (entry_id gaat mee in het bericht).
     """
     browsers = opdracht.get("browser_id")
     if browsers and browser_id not in browsers:
         return False
     entries = opdracht.get("entry_id")
-    return not entries or entry_id in entries
+    return not entries or entry_id is None or entry_id in entries
 
 
 @websocket_api.websocket_command(
@@ -179,7 +180,9 @@ def ws_popup(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     def doorgeven(opdracht: dict[str, Any]) -> None:
         if popup_voor(opdracht, msg.get("browser_id"), msg.get("entry_id")):
             connection.send_message(
-                websocket_api.event_message(msg["id"], {k: opdracht[k] for k in ("id", "actie", "sluiten_na")})
+                websocket_api.event_message(
+                    msg["id"], {k: opdracht[k] for k in ("id", "actie", "sluiten_na", "entry_id", "titel", "start")}
+                )
             )
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAAL_POPUP, doorgeven)

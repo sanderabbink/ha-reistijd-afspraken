@@ -359,12 +359,15 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
   zelf volgt bij de gewone ronde (standaard elke 10 minuten), of meteen met *Route berekenen*.
 - Actie **`reistijd_afspraken.herberekenen`**: alles meteen opnieuw uitrekenen.
 - Actie **`reistijd_afspraken.popup_openen`**: open de popup van de kaart met de volgende afspraak,
-  op elk scherm waar het dashboard met de kaart openstaat. Met `browser_id` (de Browser ID's uit
+  op elk scherm waar Home Assistant openstaat, ook als er geen Reistijd-kaart op de pagina staat.
+  Wissel je van pagina, dan blijft hij staan. Met `browser_id` (de Browser ID's uit
   [browser_mod](https://github.com/thomasloven/hass-browser_mod)) alleen op die schermen, met
-  `entity_id` (bijv. `sensor.reistijd_vertrek`) alleen op kaarten van die persoon, en met
-  `sluiten_na` (seconden) gaat hij vanzelf weer dicht. Werkt in elke weergave, ook voor gebruikers
-  zonder beheerrechten. De kaart moet wel op het scherm staan: een kaart op een ander tabblad van
-  het dashboard hoort het niet.
+  `entity_id` (bijv. `sensor.reistijd_vertrek`) de afspraken van die persoon, met `titel` (en
+  eventueel `start`) een bepaalde afspraak in plaats van de volgende, en met `sluiten_na`
+  (seconden) gaat hij vanzelf weer dicht. Staat er een Reistijd-kaart op de pagina, dan neemt de
+  popup diens instellingen over. Roep je de actie opnieuw aan terwijl de popup openstaat, dan
+  blijft hij zoals hij is (handig om hem elke paar minuten in beeld te houden). Werkt ook voor
+  gebruikers zonder beheerrechten.
 - Actie **`reistijd_afspraken.popup_sluiten`**: sluit die popup weer, met dezelfde `browser_id` en
   `entity_id` om te kiezen welke schermen.
 - Event **`reistijd_afspraken_vertrekken`** op de vertrektijd, eenmaal per afspraak (niet opnieuw na
@@ -417,8 +420,9 @@ actions:
 <summary>Popup met de route een kwartier voor je weg moet, op één scherm</summary>
 
 Opent de popup van de kaart zelf (zoals bij een tik in de lijst) op de tablet in de keuken, en sluit
-hem na 15 minuten weer. Zonder `browser_id` gaat hij open op elk scherm waar de kaart staat. Het
-Browser ID van een scherm vind je in het **Browser Mod**-paneel in de zijbalk op dat scherm.
+hem na 15 minuten weer. Dat kan op elke pagina, ook zonder Reistijd-kaart. Zonder `browser_id` gaat
+hij open op elk scherm waar Home Assistant openstaat. Het Browser ID van een scherm vind je in het
+**Browser Mod**-paneel in de zijbalk op dat scherm.
 
 ```yaml
 alias: Reistijd – route tonen op de keukentablet
@@ -433,6 +437,18 @@ actions:
       browser_id:
         - keuken_tablet
       sluiten_na: 900
+```
+
+Een bepaalde afspraak, bijvoorbeeld bij een tik op een eigen kaart met de agenda:
+
+```yaml
+tap_action:
+  action: perform-action
+  perform_action: reistijd_afspraken.popup_openen
+  data:
+    browser_id: keuken_tablet
+    titel: Tandarts
+    start: "2026-12-21T13:00:00+01:00"   # alleen nodig bij meer afspraken met die titel
 ```
 
 Of laat hem dicht gaan zodra je echt vertrekt, met **`reistijd_afspraken.popup_sluiten`**:
@@ -758,8 +774,9 @@ on the map. Calendar items with an address but no route get a *Route berekenen* 
 button. Calendars are read every minute, so new appointments show up right away; the route follows
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
 leave now, traffic getting worse). The action `reistijd_afspraken.popup_openen` opens the card's own
-popup from an automation, on every screen showing the card or only on the browser_mod browsers in
-`browser_id`, optionally only for one person (`entity_id`) and closing after `sluiten_na` seconds;
+popup from an automation, on every screen with Home Assistant open (also without the card on the page)
+or only on the browser_mod browsers in `browser_id`, optionally for one person (`entity_id`), a given
+appointment (`titel`, `start`) and closing after `sluiten_na` seconds;
 `reistijd_afspraken.popup_sluiten` closes it again.
 
 Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,

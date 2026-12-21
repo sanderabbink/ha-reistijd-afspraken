@@ -62,6 +62,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 "browser_id": call.data.get("browser_id", []),
                 "entry_id": entries,
                 "sluiten_na": call.data.get("sluiten_na", 0),
+                "titel": call.data.get("titel"),
+                "start": call.data.get("start"),
             },
         )
 
@@ -81,7 +83,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         SERVICE_POPUP_OPENEN,
         popup_openen,
         schema=vol.Schema(
-            {**doel, vol.Optional("sluiten_na", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400))}
+            {
+                **doel,
+                vol.Optional("titel"): cv.string,
+                vol.Optional("start"): cv.string,
+                vol.Optional("sluiten_na", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+            }
         ),
     )
     hass.services.async_register(DOMAIN, SERVICE_POPUP_SLUITEN, popup_sluiten, schema=vol.Schema(doel))
