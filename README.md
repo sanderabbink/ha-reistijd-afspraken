@@ -276,7 +276,10 @@ Wil je je hele dag in de lijst zien, ook wat geen reis is (een belafspraak, een 
 onder *Configureren → Meer instellingen* **Agenda-items zonder adres tonen** aan. Agenda-items
 zonder adres staan dan als gewone vermelding tussen je afspraken: de titel en wanneer (met de
 eindtijd, of *hele dag*), zonder route of knop. Dat geldt voor de lijst en de rij boven de kaart.
-Uitgesloten titels (*Titels overslaan*) blijven weg. Standaard staat dit uit.
+Uitgesloten titels (*Titels overslaan*) blijven weg. Standaard staat dit uit. Staat dezelfde titel
+op één dag meer keer in je agenda's (bijv. *Geen opkomst* bij twee groepen), dan is dat één regel
+met alle tijden: *zaterdag 26 december 10:45–12:15 · 14:00–16:00*. Het attribuut `zonder_adres`
+houdt de losse items.
 
 ### Hoogte en opties
 

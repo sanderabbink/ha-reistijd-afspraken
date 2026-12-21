@@ -36,8 +36,25 @@ const dag = (d) => {
 };
 // Begin van een agenda-item: een hele dag ("2026-12-22") telt vanaf middernacht hier, niet in UTC.
 const beginVan = (s) => new Date(String(s).length === 10 ? s + "T00:00" : s);
-// Agenda-item zonder adres (vermelding): wanneer, zonder route.
-const vermeldTijd = (v) => `${dag(beginVan(v.start))} ${v.hele_dag ? "hele dag" : hm(v.start) + (v.eind ? "–" + hm(v.eind) : "")}`;
+// Agenda-item zonder adres (vermelding): wanneer, zonder route. Samengevoegd: alle tijden van die dag.
+const vermeldTijd = (v) => `${dag(beginVan(v.start))} ${v.hele_dag ? "hele dag"
+  : (v.tijden || [v]).map((t) => hm(t.start) + (t.eind ? "–" + hm(t.eind) : "")).join(" · ")}`;
+// Dezelfde titel op dezelfde dag (bijv. uit twee agenda's, op verschillende tijden): één vermelding.
+const voegSamen = (lijst) => {
+  const groepen = new Map();
+  for (const v of lijst) {
+    const k = v.titel.trim().toLowerCase() + "|" + beginVan(v.start).toDateString();
+    const g = groepen.get(k);
+    if (!g) { groepen.set(k, { ...v, tijden: v.hele_dag ? [] : [{ start: v.start, eind: v.eind }] }); continue; }
+    if (v.hele_dag) g.hele_dag = true;
+    else if (!g.tijden.some((t) => t.start === v.start && t.eind === v.eind)) g.tijden.push({ start: v.start, eind: v.eind });
+  }
+  return [...groepen.values()].map((g) => {
+    g.tijden.sort((a, b) => new Date(a.start) - new Date(b.start));
+    if (!g.hele_dag && g.tijden.length) g.start = g.tijden[0].start;
+    return g;
+  });
+};
 const dagtijd = (t) => new Date(t * 1000).toLocaleDateString("nl-NL", { weekday: "short" }) + " " + hm(t * 1000);
 const wanneer = (m) => {
   const nu = Date.now() / 1000;
@@ -351,7 +368,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   // Agenda-items zonder adres (optie in de integratie): alleen als vermelding in de lijst.
   _zonderAdres() {
     const st = this._hass && this._hass.states[this._entity];
-    return (st && st.attributes.zonder_adres) || [];
+    return voegSamen((st && st.attributes.zonder_adres) || []);
   }
 
   // Auto, fiets of OV: de wisselknop, anders de kaartinstelling, anders wat bij de afspraak hoort.
