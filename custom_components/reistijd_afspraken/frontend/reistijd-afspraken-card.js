@@ -22,7 +22,7 @@
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.5.2";
+const VERSIE = "1.5.3";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -828,11 +828,14 @@ class ReistijdAfsprakenCard extends HTMLElement {
       const dr = fiets ? null : drukte(toon);
       const kl = fiets ? VERVOER[m].k : dr ? dr.k : KLEUR[0];
       const over = (new Date(toon.vertrek).getTime() - Date.now()) / 60000;
-      const weg = !alt ? "…" : over < 0 ? "had al weg gemoeten" : over < 90 ? `weg over ${Math.round(over)} min` : `weg om ${hm(toon.vertrek)}`;
+      // Is de afspraak al begonnen, dan gaat het om de terugreis (of hij is gewoon bezig).
+      const begonnen = !a.hele_dag && new Date(a.start).getTime() <= Date.now();
+      const weg = !alt ? "…" : begonnen ? (a.terug ? `terug ${new Date(a.terug.vertrek) <= Date.now() ? "nu" : "om " + hm(a.terug.vertrek)}` : "bezig")
+        : over < 0 ? "had al weg gemoeten" : over < 90 ? `weg over ${Math.round(over)} min` : `weg om ${hm(toon.vertrek)}`;
       return `<button class="item" data-i="${r.i}">
         <div class="bol" style="background:${kl}26"><ha-icon icon="${VERVOER[m] ? VERVOER[m].klok : "mdi:car-clock"}" style="color:${kl}"></ha-icon></div>
         <div class="tekst"><div class="titel">${esc(a.titel)}</div><div class="sub">${dag(a.start)} ${a.hele_dag ? "hele dag" : hm(a.start)}${a.adres || a.locatie ? " · " + esc(a.adres || a.locatie) : ""}</div></div>
-        <div class="rechts"><div class="min">${alt ? duur(toon.minuten) : "…"}</div><div class="sub" style="color:${alt && over < 60 ? kl : ""}">${weg}</div></div>
+        <div class="rechts"><div class="min">${alt ? duur(toon.minuten) : "…"}</div><div class="sub" style="color:${alt && over < 60 && !begonnen ? kl : ""}">${weg}</div></div>
         <ha-icon class="pijl" icon="mdi:chevron-right"></ha-icon></button>`;
     }).join("")}</div>`;
     inhoud.querySelectorAll("button.item").forEach((b) => b.addEventListener("click", () => this._openPopup(lijst[Number(b.dataset.i)])));

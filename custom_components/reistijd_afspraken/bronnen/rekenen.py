@@ -514,7 +514,17 @@ def lopend(afspraak: Mapping[str, Any] | None, nu: datetime) -> bool:
     start, eind = _als_datetime(afspraak.get("start")), _als_datetime(afspraak.get("eind"))
     if start is None or eind is None or start > nu:
         return False
-    thuis = _als_datetime((afspraak.get("terug") or {}).get("thuis"))
+    terug = afspraak.get("terug") or {}
+    thuis = _als_datetime(terug.get("thuis"))
+    if thuis is not None:
+        # Na het einde wordt de terugreis steeds 'vanaf nu' gerekend, waardoor 'thuis' meeschuift:
+        # begrens op vertrekken kort na het einde, anders blijft de afspraak eeuwig staan.
+        try:
+            minuten = int(terug.get("minuten") or 0)
+        except (TypeError, ValueError):
+            minuten = 0
+        if minuten > 0:
+            thuis = min(thuis, eind + timedelta(minutes=TERUG_WEGKOMEN_MIN + minuten))
     grens = (thuis or eind + timedelta(hours=1)) + timedelta(minutes=15)
     return nu < max(grens, eind + timedelta(minutes=TERUG_WEGKOMEN_MIN))
 

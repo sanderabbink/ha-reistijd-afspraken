@@ -400,6 +400,12 @@ def test_terug_vertrek_en_lopend():
     assert rekenen.lopend(a, datetime(2026, 12, 14, 11, 50, tzinfo=TZ))  # nog een kwartier na thuiskomst
     assert not rekenen.lopend(a, datetime(2026, 12, 14, 12, 0, tzinfo=TZ))
     assert not rekenen.lopend({"start": a["start"]}, datetime(2026, 12, 14, 10, 30, tzinfo=TZ))  # zonder eindtijd
+    # Na het einde schuift 'thuis' mee met de terugreis vanaf nu: dan toch weg na einde + reis + kwartier.
+    later = datetime(2026, 12, 14, 18, 30, tzinfo=TZ)
+    schuift = dict(a, terug={"thuis": (later + timedelta(minutes=13)).isoformat(), "minuten": 13})
+    assert rekenen.lopend(schuift, datetime(2026, 12, 14, 11, 30, tzinfo=TZ))  # 11:05 weg, 11:18 thuis, +15
+    assert not rekenen.lopend(schuift, datetime(2026, 12, 14, 11, 35, tzinfo=TZ))
+    assert not rekenen.lopend(schuift, later)
 
 
 def test_bouw_terug_spits_en_thuis():
