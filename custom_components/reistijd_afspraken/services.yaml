@@ -21,3 +21,16 @@ popup_openen:
           step: 1
           unit_of_measurement: s
           mode: box
+
+popup_sluiten:
+  fields:
+    browser_id:
+      example: "keuken_tablet"
+      selector:
+        text:
+          multiple: true
+    entity_id:
+      selector:
+        entity:
+          integration: reistijd_afspraken
+          multiple: true

@@ -21,7 +21,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN, KAART_URL, SERVICE_HERBEREKENEN, SERVICE_POPUP_OPENEN, SIGNAAL_POPUP
+from .const import DOMAIN, KAART_URL, SERVICE_HERBEREKENEN, SERVICE_POPUP_OPENEN, SERVICE_POPUP_SLUITEN, SIGNAAL_POPUP
 from .coordinator import OpenData, ReistijdCoordinator
 from .ritten_volger import RittenVolger
 from .websocket_api import registreer_websocket
@@ -49,7 +49,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     hass.services.async_register(DOMAIN, SERVICE_HERBEREKENEN, herberekenen)
 
-    async def popup_openen(call: ServiceCall) -> None:
+    def popup_opdracht(call: ServiceCall, actie: str) -> None:
         # Personen: de config entries achter de genoemde entiteiten (sensor van die persoon).
         reg = er.async_get(hass)
         entries = [e.config_entry_id for e in map(reg.async_get, call.data.get("entity_id", [])) if e]
@@ -58,24 +58,33 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             SIGNAAL_POPUP,
             {
                 "id": uuid.uuid4().hex,
+                "actie": actie,
                 "browser_id": call.data.get("browser_id", []),
                 "entry_id": entries,
                 "sluiten_na": call.data.get("sluiten_na", 0),
             },
         )
 
+    async def popup_openen(call: ServiceCall) -> None:
+        popup_opdracht(call, "openen")
+
+    async def popup_sluiten(call: ServiceCall) -> None:
+        popup_opdracht(call, "sluiten")
+
+    doel = {
+        vol.Optional("browser_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("entity_id"): cv.entity_ids,
+    }
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_POPUP_OPENEN,
         popup_openen,
         schema=vol.Schema(
-            {
-                vol.Optional("browser_id"): vol.All(cv.ensure_list, [cv.string]),
-                vol.Optional("entity_id"): cv.entity_ids,
-                vol.Optional("sluiten_na", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
-            }
+            {**doel, vol.Optional("sluiten_na", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400))}
         ),
     )
+    hass.services.async_register(DOMAIN, SERVICE_POPUP_SLUITEN, popup_sluiten, schema=vol.Schema(doel))
     return True
 
 

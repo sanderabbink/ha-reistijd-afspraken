@@ -5,6 +5,9 @@
     },
     "popup_openen": {
       "service": "mdi:map-marker-path"
+    },
+    "popup_sluiten": {
+      "service": "mdi:close-box-outline"
     }
   }
 }

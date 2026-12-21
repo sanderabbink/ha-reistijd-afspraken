@@ -265,6 +265,20 @@
           "description": "Close the popup again after this many seconds. 0: stays open."
         }
       }
+    },
+    "popup_sluiten": {
+      "name": "Close popup",
+      "description": "Close the popup of the Reistijd card again, on every screen or only on the browsers you name.",
+      "fields": {
+        "browser_id": {
+          "name": "Browsers",
+          "description": "Browser ID's from browser_mod. Empty: every screen."
+        },
+        "entity_id": {
+          "name": "Person",
+          "description": "An entity of the person whose cards should close the popup (e.g. sensor.reistijd_vertrek). Empty: all."
+        }
+      }
     }
   },
   "selector": {

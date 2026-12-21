@@ -65,6 +65,7 @@ EVENT_RIT_GELOGD = f"{DOMAIN}_rit_gelogd"
 EVENT_VERTREKKEN = f"{DOMAIN}_vertrekken"  # op de vertrektijd, eenmaal per afspraak
 SERVICE_HERBEREKENEN = "herberekenen"
 SERVICE_POPUP_OPENEN = "popup_openen"
+SERVICE_POPUP_SLUITEN = "popup_sluiten"
 SIGNAAL_POPUP = f"{DOMAIN}_popup"  # dispatcher: kaarten die meeluisteren openen hun popup
 
 KAART_URL = f"/{DOMAIN}/reistijd-afspraken-card.js"

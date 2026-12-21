@@ -830,7 +830,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     kaart.hass = this._hass;
   }
 
-  // Popup openen vanuit een automatisering (actie reistijd_afspraken.popup_openen). Alleen kaarten die
+  // Popup openen of sluiten vanuit een automatisering (acties reistijd_afspraken.popup_openen/popup_sluiten). Alleen kaarten die
   // op het scherm staan luisteren mee; de integratie stuurt het bericht alleen naar de browsers
   // (browser_mod) en personen die de actie noemt.
   _abonneerPopup() {
@@ -855,6 +855,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     // Twee Reistijd-kaarten op één scherm: maar één popup.
     if (window.__reistijdPopup === m.id) return;
     window.__reistijdPopup = m.id;
+    if (m.actie === "sluiten") { this._sluitPopup(); return; }
     const lijst = this._afspraken();
     const a = lijst.find((x) => new Date(x.start) > Date.now()) || lijst.find((x) => x.terug && new Date(x.start) <= Date.now());
     if (!a) return;

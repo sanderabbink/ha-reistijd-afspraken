@@ -365,6 +365,8 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
   `sluiten_na` (seconden) gaat hij vanzelf weer dicht. Werkt in elke weergave, ook voor gebruikers
   zonder beheerrechten. De kaart moet wel op het scherm staan: een kaart op een ander tabblad van
   het dashboard hoort het niet.
+- Actie **`reistijd_afspraken.popup_sluiten`**: sluit die popup weer, met dezelfde `browser_id` en
+  `entity_id` om te kiezen welke schermen.
 - Event **`reistijd_afspraken_vertrekken`** op de vertrektijd, eenmaal per afspraak (niet opnieuw na
   een herstart), met dezelfde velden als de binary sensor plus `persoon`.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
@@ -431,6 +433,21 @@ actions:
       browser_id:
         - keuken_tablet
       sluiten_na: 900
+```
+
+Of laat hem dicht gaan zodra je echt vertrekt, met **`reistijd_afspraken.popup_sluiten`**:
+
+```yaml
+alias: Reistijd – route sluiten bij vertrek
+triggers:
+  - trigger: state
+    entity_id: person.jouw_naam
+    from: home
+actions:
+  - action: reistijd_afspraken.popup_sluiten
+    data:
+      browser_id:
+        - keuken_tablet
 ```
 </details>
 
@@ -742,7 +759,8 @@ button. Calendars are read every minute, so new appointments show up right away;
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
 leave now, traffic getting worse). The action `reistijd_afspraken.popup_openen` opens the card's own
 popup from an automation, on every screen showing the card or only on the browser_mod browsers in
-`browser_id`, optionally only for one person (`entity_id`) and closing after `sluiten_na` seconds.
+`browser_id`, optionally only for one person (`entity_id`) and closing after `sluiten_na` seconds;
+`reistijd_afspraken.popup_sluiten` closes it again.
 
 Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`,

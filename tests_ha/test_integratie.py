@@ -1438,7 +1438,7 @@ async def test_achter_elkaar_uit_zonder_agenda(hass: HomeAssistant, basis):
 async def test_popup_openen_vanuit_automatisering(
     hass: HomeAssistant, basis, hass_ws_client, hass_read_only_access_token
 ):
-    """De actie popup_openen bereikt alleen de genoemde browsers en personen, ook als gewone gebruiker."""
+    """De acties popup_openen en popup_sluiten bereiken alleen de genoemde browsers en personen, ook als gewone gebruiker."""
     entry, _, _ = await _installeer(hass)
     keuken = await hass_ws_client(hass, hass_read_only_access_token)  # wandtablet zonder beheerrechten
     gang = await hass_ws_client(hass)  # zonder browser_mod
@@ -1471,6 +1471,7 @@ async def test_popup_openen_vanuit_automatisering(
     )
     bericht = await ontvangen(keuken)
     assert bericht["type"] == "event" and bericht["event"]["sluiten_na"] == 600 and bericht["event"]["id"]
+    assert bericht["event"]["actie"] == "openen"
     assert await ontvangen(gang) is None
     assert await ontvangen(ander) is None
 
@@ -1478,3 +1479,9 @@ async def test_popup_openen_vanuit_automatisering(
     await hass.services.async_call(DOMAIN, "popup_openen", {}, blocking=True)
     for ws in (keuken, gang, ander):
         assert (await ontvangen(ws))["event"]["sluiten_na"] == 0
+
+    # Weer sluiten, alleen op de keuken-tablet.
+    await hass.services.async_call(DOMAIN, "popup_sluiten", {"browser_id": ["keuken_tablet"]}, blocking=True)
+    assert (await ontvangen(keuken))["event"]["actie"] == "sluiten"
+    assert await ontvangen(gang) is None
+    assert (await ontvangen(ander))["event"]["actie"] == "sluiten"  # zelfde browser, geen persoon genoemd

@@ -265,6 +265,20 @@
           "description": "Sluit de popup weer na zoveel seconden. 0: blijft open."
         }
       }
+    },
+    "popup_sluiten": {
+      "name": "Popup sluiten",
+      "description": "Sluit de popup van de Reistijd-kaart weer, op elk scherm of alleen op de browsers die je noemt.",
+      "fields": {
+        "browser_id": {
+          "name": "Browsers",
+          "description": "Browser ID's uit browser_mod. Leeg: elk scherm."
+        },
+        "entity_id": {
+          "name": "Persoon",
+          "description": "Een entiteit van de persoon wiens kaarten de popup sluiten (bijv. sensor.reistijd_vertrek). Leeg: alle."
+        }
+      }
     }
   },
   "selector": {
