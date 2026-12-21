@@ -270,6 +270,8 @@ dagen telt alleen op de eerste dag.
 
 ### Agenda-items zonder adres
 
+<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/zonder-adres.jpg" alt="Lijst met afspraken, met daartussen een belafspraak en een verjaardag zonder adres" width="640">
+
 Wil je je hele dag in de lijst zien, ook wat geen reis is (een belafspraak, een verjaardag)? Zet
 onder *Configureren → Meer instellingen* **Agenda-items zonder adres tonen** aan. Agenda-items
 zonder adres staan dan als gewone vermelding tussen je afspraken: de titel en wanneer (met de

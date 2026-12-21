@@ -19,3 +19,8 @@
 `docs/popup-automatisering.jpg` (2560 × 1280) komt op dezelfde manier uit `popup.html`. Die zet de
 klok op 07:59 en de playground op het moment `vertrek` (vertrek over een kwartier), en opent de
 popup van de eerstvolgende afspraak zoals de actie `popup_openen` dat doet.
+
+## Agenda-items zonder adres
+
+`docs/zonder-adres.jpg` (2560 × 1280) komt op dezelfde manier uit `zonder-adres.html`: de
+lijstweergave van de playground om 07:30, met de twee voorbeelditems zonder adres van de playground.

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!--
+  Afbeelding bij de optie 'Agenda-items zonder adres tonen' (docs/zonder-adres.jpg), gemaakt van de
+  echte kaart in de playground. Maken zoals hero.html: naast de gebouwde playground zetten en een
+  schermafbeelding van 1280×640 op 2× maken (zie docs/mockup/README.md).
+-->
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Reistijd naar afspraken – agenda-items zonder adres</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #fff;
+    background:
+      radial-gradient(900px 500px at 85% 10%, rgba(91,141,239,.35), transparent 60%),
+      radial-gradient(700px 500px at 0% 100%, rgba(91,141,239,.18), transparent 60%),
+      linear-gradient(135deg, #18233a 0%, #1f2c47 55%, #26324d 100%);
+    position: relative;
+  }
+  svg.weg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .tekst { position: absolute; left: 64px; top: 70px; width: 470px; }
+  .merk { display: flex; align-items: center; gap: 16px; }
+  .merk img { width: 56px; height: 56px; border-radius: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .merk span { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #a9bde6; }
+  .nieuw { display: inline-block; margin-top: 26px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    padding: 5px 10px; border-radius: 999px; background: #5b8def; color: #fff; }
+  h1 { font-size: 44px; line-height: 1.08; font-weight: 700; margin-top: 14px; letter-spacing: -.01em; }
+  h1 em { font-style: normal; color: #8fb2ff; }
+  p.sub { font-size: 18px; line-height: 1.45; color: #d4dcee; margin-top: 18px; }
+  .optie { display: flex; align-items: center; gap: 14px; margin-top: 28px; padding: 14px 18px; border-radius: 14px;
+    background: rgba(8,12,22,.55); border: 1px solid rgba(255,255,255,.12); width: max-content; }
+  .optie .schakel { width: 40px; height: 22px; border-radius: 999px; background: #5b8def; position: relative; flex: none; }
+  .optie .schakel::after { content: ""; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .optie b { font-weight: 500; font-size: 16px; }
+  .optie small { display: block; color: #a9bde6; font-size: 12px; margin-top: 2px; }
+
+  .scherm { position: absolute; left: 600px; top: 58px; width: 620px; height: 524px; border-radius: 14px; overflow: hidden;
+    background: #111; box-shadow: 0 30px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
+  .balk { height: 30px; background: #22262d; display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+  .balk i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .balk i:nth-child(2) { background: #febc2e; } .balk i:nth-child(3) { background: #28c840; }
+  .balk span { margin-left: 14px; font-size: 11px; color: #9aa3b2; }
+  .scherm iframe { border: 0; width: 620px; height: 494px; }
+</style>
+</head>
+<body>
+<svg class="weg" viewBox="0 0 1280 640" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="54"/>
+  <path d="M-40 610 C 220 560, 300 470, 470 500 S 760 640, 1320 470" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2" stroke-dasharray="14 14"/>
+</svg>
+
+<div class="tekst">
+  <div class="merk"><img src="icon.png" alt=""><span>Reistijd naar afspraken</span></div>
+  <span class="nieuw">Nieuw in 1.5</span>
+  <h1>Je hele dag in <em>één lijst</em></h1>
+  <p class="sub">Ook wat geen reis is, zoals een belafspraak of een verjaardag, staat tussen je afspraken. Zonder route, gewoon als vermelding.</p>
+  <div class="optie"><span class="schakel"></span><div><b>Agenda-items zonder adres tonen</b><small>Configureren → Meer instellingen</small></div></div>
+</div>
+
+<div class="scherm"><div class="balk"><i></i><i></i><i></i><span>Home Assistant · Dashboard</span></div>
+  <iframe id="groot" src="dashboard.html?klok=07:30" title=""></iframe></div>
+
+<script>
+  // De playground meldt zich: donker thema en de lijstweergave, zonder de kopbalk.
+  window.dashboardKlaar = async (w) => {
+    w.zet({ config: { type: "custom:reistijd-afspraken-card", entity: "sensor.reistijd_volgende_afspraak", display: "list" }, thema: "donker", taal: "nl", moment: "nu" });
+    const kop = w.document.querySelector(".kop");
+    if (kop) kop.style.display = "none";
+  };
+</script>
+</body>
+</html>
