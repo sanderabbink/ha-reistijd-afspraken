@@ -135,6 +135,26 @@ const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed
 const MOBIEL = "(max-width: 600px), (max-height: 500px) and (max-width: 950px)";
 // Kaarten die op het scherm staan; een popup vanuit een automatisering neemt hun instellingen over.
 const geplaatst = new Set();
+// Eén gedeelde popup per pagina, wie hem ook opent (een tik in de lijst of een automatisering). Een
+// losse kaart (drager, niet in de pagina) houdt hem vast, zodat hij blijft staan als je van pagina wisselt.
+let popupDrager = null, popupSleutel = null, popupBron = null;
+function toonPopup(bron, config, hass, a) {
+  const cfg = { ...config, display: "list", mobile_display: "same", hs_route: false };
+  const sleutel = JSON.stringify(cfg);
+  if (!popupDrager || popupSleutel !== sleutel) {
+    if (popupDrager) popupDrager._ruimPopup();
+    popupDrager = document.createElement("reistijd-afspraken-card");
+    popupDrager._drager = true;
+    popupDrager.setConfig(cfg);
+    popupSleutel = sleutel;
+  }
+  popupDrager._vervoer = bron ? bron._vervoer : undefined;
+  popupDrager.hass = hass;
+  popupDrager._maakPopup(a);
+  popupBron = bron;  // na _maakPopup: dat ruimt een vorige popup op (en zet de bron terug)
+}
+const popupOpen = () => popupDrager && popupDrager._popup;
+function sluitGedeeldePopup() { if (popupDrager) popupDrager._ruimPopup(); popupBron = null; }
 
 // Browser ID van browser_mod (als dat geïnstalleerd is), om de popup op één apparaat te openen.
 function browserId() {
@@ -269,6 +289,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this._popup) this._popup.kaart.hass = hass;
+    if (!this._drager && popupBron === this && popupDrager) popupDrager.hass = hass;  // gedeelde popup bijwerken
     // Donkere modus van HA omgezet (bij map_theme: auto): de kaart in de nieuwe stijl opbouwen.
     if (this._kaart && this._kaartDonker !== undefined && this._donker() !== this._kaartDonker) {
       this._verwijderKaart();
@@ -298,7 +319,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
     clearInterval(this._klok);
     geplaatst.delete(this);
     if (this._mq) this._mq.removeEventListener("change", this._opMq);
-    this._sluitPopup();
+    // De popup blijft staan (andere pagina); hij krijgt zijn gegevens dan van de pagina zelf.
+    if (popupBron === this) popupBron = null;
     this._vingerafdruk = null;
     this._verwijderKaart();
   }
@@ -777,7 +799,15 @@ class ReistijdAfsprakenCard extends HTMLElement {
   // Popup zoals een grote browser_mod-popup (large: true): 90% van de breedte, kop met sluitknop
   // en titel, en schermvullend op een telefoon.
   _openPopup(a) {
-    this._sluitPopup();
+    toonPopup(this, { ...this._ruweConfig, entity: this._entity }, this._hass, a);
+  }
+
+  _sluitPopup() {
+    if (popupBron === this) sluitGedeeldePopup();
+  }
+
+  _maakPopup(a) {
+    this._ruimPopup();
     const laag = document.createElement("div");
     laag.className = "reistijd-popup" + (this._config.mobile_popup === "dialog" ? " venster" : "");
     laag.innerHTML = `<style>
@@ -822,16 +852,17 @@ class ReistijdAfsprakenCard extends HTMLElement {
     kaart._vervoer = this._vervoer;
     kaart._inPopup = true;
     laag.querySelector(".inhoud").appendChild(kaart);
-    const toets = (e) => { if (e.key === "Escape") this._sluitPopup(); };
-    laag.addEventListener("click", (e) => { if (e.target === laag) this._sluitPopup(); });
-    laag.querySelector(".kop button").addEventListener("click", () => this._sluitPopup());
+    const toets = (e) => { if (e.key === "Escape") this._ruimPopup(); };
+    laag.addEventListener("click", (e) => { if (e.target === laag) this._ruimPopup(); });
+    laag.querySelector(".kop button").addEventListener("click", () => this._ruimPopup());
     document.addEventListener("keydown", toets);
     document.body.appendChild(laag);
     this._popup = { laag, kaart, toets };
     kaart.hass = this._hass;
   }
 
-  _sluitPopup() {
+  _ruimPopup() {
+    if (this._drager) popupBron = null;
     if (!this._popup) return;
     clearTimeout(this._popup.sluiten);
     document.removeEventListener("keydown", this._popup.toets);
@@ -1630,11 +1661,11 @@ if (!customElements.get("reistijd-afspraken-card")) {
 function popupLuisteraar() {
   if (window.__reistijdPopupLuisteraar) return;
   window.__reistijdPopupLuisteraar = true;
-  let abo = null, wachtTot = 0, drager = null, dragerSleutel = null, laatsteHass = null;
+  let abo = null, wachtTot = 0, laatsteHass = null;
   const haHass = () => { const ha = document.querySelector("home-assistant"); return ha && ha.hass; };
 
   const opdracht = (m) => {
-    if (m.actie === "sluiten") { if (drager) drager._sluitPopup(); return; }
+    if (m.actie === "sluiten") { sluitGedeeldePopup(); return; }
     const hass = haHass();
     if (!hass) return;
     // De sensor van de goede persoon; staat er een Reistijd-kaart op het scherm, dan diens instellingen.
@@ -1648,16 +1679,6 @@ function popupLuisteraar() {
     const entity = kaart ? kaart._entity
       : past(gevonden) ? gevonden : Object.keys(hass.states).find((e) => e.startsWith("sensor.") && past(e));
     if (!entity) return;
-    const config = { ...(kaart ? kaart._ruweConfig : {}), entity, display: "list", mobile_display: "same", hs_route: false };
-    const sleutel = JSON.stringify(config);
-    if (!drager || dragerSleutel !== sleutel) {
-      if (drager) drager._sluitPopup();
-      drager = document.createElement("reistijd-afspraken-card");
-      drager.setConfig(config);
-      dragerSleutel = sleutel;
-    }
-    drager.hass = laatsteHass = hass;
-    if (kaart && kaart._vervoer) drager._vervoer = kaart._vervoer;
 
     const lijst = hass.states[entity].attributes.afspraken;
     let a;
@@ -1669,20 +1690,23 @@ function popupLuisteraar() {
       a = lijst.find((x) => new Date(x.start) > Date.now()) || lijst.find((x) => x.terug && new Date(x.start) <= Date.now());
     }
     if (!a) return;
-    // Staat de popup al open (opnieuw openen om hem in beeld te houden): laten staan zoals hij is,
-    // met de afspraak die je er misschien zelf in gekozen hebt. Alleen een andere titel wisselt.
-    const open = drager._popup && drager._popup.kaart._keuze;
+    // Staat de popup al open (opnieuw openen om hem in beeld te houden), ook als je hem zelf opende:
+    // laten staan zoals hij is, met de afspraak die je er misschien zelf in gekozen hebt. Alleen een
+    // andere titel wisselt.
+    const open = popupOpen() && popupDrager._popup.kaart._keuze;
     const zelfde = open && (!m.titel || (open.titel === a.titel && open.start === a.start));
-    if (!zelfde) drager._openPopup(a);
-    clearTimeout(drager._popup.sluiten);
-    if (m.sluiten_na > 0) drager._popup.sluiten = setTimeout(() => drager && drager._sluitPopup(), m.sluiten_na * 1000);
+    if (!zelfde) toonPopup(kaart || null, { ...(kaart ? kaart._ruweConfig : {}), entity }, hass, a);
+    laatsteHass = hass;
+    clearTimeout(popupDrager._popup.sluiten);
+    if (m.sluiten_na > 0) popupDrager._popup.sluiten = setTimeout(sluitGedeeldePopup, m.sluiten_na * 1000);
   };
 
   const tik = () => {
     const hass = haHass();
-    if (!hass || !hass.connection || !hass.connection.subscribeMessage) return;
-    if (drager && hass !== laatsteHass) drager.hass = laatsteHass = hass;  // popup bijwerken
-    if (abo || Date.now() < wachtTot) return;
+    if (!hass) return;
+    // Gedeelde popup bijwerken als er geen kaart meer is die dat doet (andere pagina).
+    if (popupOpen() && !popupBron && hass !== laatsteHass) popupDrager.hass = laatsteHass = hass;
+    if (abo || Date.now() < wachtTot || !hass.connection || !hass.connection.subscribeMessage) return;
     const bericht = { type: "reistijd_afspraken/popup" };
     const browser = browserId();
     if (browser) bericht.browser_id = browser;

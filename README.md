@@ -365,8 +365,9 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
   `entity_id` (bijv. `sensor.reistijd_vertrek`) de afspraken van die persoon, met `titel` (en
   eventueel `start`) een bepaalde afspraak in plaats van de volgende, en met `sluiten_na`
   (seconden) gaat hij vanzelf weer dicht. Staat er een Reistijd-kaart op de pagina, dan neemt de
-  popup diens instellingen over. Roep je de actie opnieuw aan terwijl de popup openstaat, dan
-  blijft hij zoals hij is (handig om hem elke paar minuten in beeld te houden). Werkt ook voor
+  popup diens instellingen over. Er is altijd maar één popup: dezelfde als bij een tik in de lijst.
+  Roep je de actie opnieuw aan terwijl de popup openstaat (ook als je hem zelf opende), dan blijft
+  hij zoals hij is (handig om hem elke paar minuten in beeld te houden). Werkt ook voor
   gebruikers zonder beheerrechten.
 - Actie **`reistijd_afspraken.popup_sluiten`**: sluit die popup weer, met dezelfde `browser_id` en
   `entity_id` om te kiezen welke schermen.
