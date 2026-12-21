@@ -31,6 +31,7 @@ CONF_FIETS = "fiets_woorden"
 CONF_OV = "ov_woorden"
 CONF_FIETSTYPE = "fiets_type"
 CONF_TERUGREIS = "terugreis"  # na de afspraak: de reis terug naar huis
+CONF_ZONDER_ADRES = "zonder_adres"  # agenda-items zonder adres als vermelding in de lijst
 CONF_KETEN_AGENDAS = "keten_agendas"  # afspraken uit deze agenda's: doorrijden vanaf de vorige afspraak
 
 STANDAARD_MARGE = 10
@@ -48,6 +49,7 @@ FIETSTYPES = ["gewoon", "e-bike", "racefiets"]
 STANDAARD_DAGEN = 31
 STANDAARD_INTERVAL = 10
 MAX_AFSPRAKEN = 25
+MAX_ZONDER_ADRES = 30  # agenda-items zonder adres (vermeldingen)
 MAX_ZONDER_ROUTE = 50  # agenda-items met een adres maar zonder (automatische) route
 
 # Vervoer per afspraak (attribuut `vervoer`).

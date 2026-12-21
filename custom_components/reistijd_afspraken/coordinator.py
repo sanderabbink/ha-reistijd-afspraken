@@ -74,9 +74,11 @@ from .const import (
     CONF_UITSLUITEN,
     CONF_WEER,
     CONF_WERK_AGENDAS,
+    CONF_ZONDER_ADRES,
     DOMAIN,
     FIETS,
     MAX_AFSPRAKEN,
+    MAX_ZONDER_ADRES,
     MAX_ZONDER_ROUTE,
     OV,
     STANDAARD_DAGEN,
@@ -499,6 +501,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # dicht bij huis liggen of buiten de eerste 25 vallen).
         self._handmatig: set[str] = set()
         self._reden = ""
+        self._zonder_adres: list[dict[str, Any]] = []
         self._handtekening: set[tuple[str, str, str, str]] | None = None
         self._gelezen: set[tuple[str, str, str, str]] | None = None
         self._rondeslot = asyncio.Lock()
@@ -656,6 +659,14 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             blocking=True,
             return_response=True,
         )
+        # Agenda-items zonder adres: als vermelding in de lijst (optie), zonder route.
+        self._zonder_adres = (
+            rekenen.zonder_adres(
+                agenda or {}, nu, str(self._opt(CONF_UITSLUITEN, STANDAARD_UITSLUITEN)).split(","), MAX_ZONDER_ADRES
+            )
+            if self._opt(CONF_ZONDER_ADRES, False)
+            else []
+        )
         return rekenen.kandidaten(
             agenda or {},
             nu,
@@ -688,6 +699,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         sleutels = {_agendasleutel(k) for k in kandidaten}
         if sleutels == self._handtekening:
+            if self._zonder_adres != self.data.get("zonder_adres", []):
+                self.async_set_updated_data({**self.data, "zonder_adres": self._zonder_adres})
             return
         self._handtekening = sleutels
         afspraken = [
@@ -705,7 +718,14 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     | ({"hele_dag": True} if k.get("hele_dag") else {})
                 )
         zonder.sort(key=lambda z: z["start"])
-        self.async_set_updated_data({**self.data, "afspraken": afspraken, "zonder_route": zonder[:MAX_ZONDER_ROUTE]})
+        self.async_set_updated_data(
+            {
+                **self.data,
+                "afspraken": afspraken,
+                "zonder_route": zonder[:MAX_ZONDER_ROUTE],
+                "zonder_adres": self._zonder_adres,
+            }
+        )
 
     async def _async_update_data(self) -> dict[str, Any]:
         # Eén ronde tegelijk: de geplande ronde, 'herberekenen' en 'Route berekenen' kunnen samenvallen.
@@ -726,14 +746,16 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         kalenders = self.agendas()
         thuis = self.thuis()
         zonder_vorig = (self.data or {}).get("zonder_route", [])
+        adres_vorig = (self.data or {}).get("zonder_adres", [])
         if not gewenst:
-            return {"afspraken": [], "zonder_route": [], "bijgewerkt": nu.isoformat()}
+            return {"afspraken": [], "zonder_route": [], "zonder_adres": [], "bijgewerkt": nu.isoformat()}
         # Tijdens het opstarten zijn agenda's of de thuislocatie vaak nog niet beschikbaar: dan de
         # vorige afspraken houden in plaats van ze te wissen. Na het opstarten volgt een nieuwe ronde.
         if thuis is None or not kalenders or (len(kalenders) < len(gewenst) and not self.hass.is_running):
             return {
                 "afspraken": vorige,
                 "zonder_route": zonder_vorig,
+                "zonder_adres": adres_vorig,
                 "bijgewerkt": (self.data or {}).get("bijgewerkt", nu.isoformat()),
             }
 
@@ -741,7 +763,12 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             kandidaten = await self._lees_kandidaten(kalenders, nu)
         except HomeAssistantError as err:
             _LOGGER.warning("Agenda's lezen mislukt: %s", err)
-            return {"afspraken": vorige, "zonder_route": zonder_vorig, "bijgewerkt": nu.isoformat()}
+            return {
+                "afspraken": vorige,
+                "zonder_route": zonder_vorig,
+                "zonder_adres": adres_vorig,
+                "bijgewerkt": nu.isoformat(),
+            }
         self._handtekening = self._gelezen = {_agendasleutel(k) for k in kandidaten}
         verwachting = await self._weer()
         marge = self.marge()
@@ -864,7 +891,12 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._vorige = resultaten
         self._store.async_delay_save(self._opslag, 5)
-        return {"afspraken": resultaten, "zonder_route": zonder[:MAX_ZONDER_ROUTE], "bijgewerkt": nu.isoformat()}
+        return {
+            "afspraken": resultaten,
+            "zonder_route": zonder[:MAX_ZONDER_ROUTE],
+            "zonder_adres": self._zonder_adres,
+            "bijgewerkt": nu.isoformat(),
+        }
 
     async def _keten_voor(
         self,

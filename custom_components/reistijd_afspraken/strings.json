@@ -61,7 +61,8 @@
               "fiets_agendas": "Calendars by bicycle by default",
               "ov_woorden": "Public transport for these words",
               "ov_agendas": "Calendars by public transport by default",
-              "keten_agendas": "Back-to-back appointments"
+              "keten_agendas": "Back-to-back appointments",
+              "zonder_adres": "Show events without an address"
             },
             "data_description": {
               "weer_entiteit": "A weather entity with an hourly forecast. Car: 15 % extra for rain (3–15 min), 30 % for snow or hail (5–25 min). Bicycle: wind along the route (headwind makes the trip longer) and rain around the trip. Leave empty = no rain margin and no wind.",
@@ -82,7 +83,8 @@
               "fiets_agendas": "Events from these calendars go by bicycle, even without a bicycle word. A transit word or 'auto'/🚗 in the title takes precedence.",
               "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words.",
               "ov_agendas": "Events from these calendars go by public transport, even without a transit word. A bicycle word or 'auto'/🚗 in the title takes precedence.",
-              "keten_agendas": "Events from these calendars are calculated from the previous appointment on the same day (from any calendar, with an end time), if you would be home for less than half an hour in between. You leave once that previous one has ended; if that is too tight, the card says how late you will be."
+              "keten_agendas": "Events from these calendars are calculated from the previous appointment on the same day (from any calendar, with an end time), if you would be home for less than half an hour in between. You leave once that previous one has ended; if that is too tight, the card says how late you will be.",
+              "zonder_adres": "Calendar events without an address (with a time, or all day) appear in the card's list as a plain entry between your appointments, without a route. Skipped titles stay hidden."
             }
           }
         }
@@ -171,7 +173,8 @@
               "fiets_agendas": "Calendars by bicycle by default",
               "ov_woorden": "Public transport for these words",
               "ov_agendas": "Calendars by public transport by default",
-              "keten_agendas": "Back-to-back appointments"
+              "keten_agendas": "Back-to-back appointments",
+              "zonder_adres": "Show events without an address"
             },
             "data_description": {
               "weer_entiteit": "A weather entity with an hourly forecast. Car: 15 % extra for rain (3–15 min), 30 % for snow or hail (5–25 min). Bicycle: wind along the route (headwind makes the trip longer) and rain around the trip. Leave empty = no rain margin and no wind.",
@@ -191,7 +194,8 @@
               "fiets_agendas": "Events from these calendars go by bicycle, even without a bicycle word. A transit word or 'auto'/🚗 in the title takes precedence.",
               "ov_woorden": "If one of these words is in the title or description, the trip is planned by public transport (Transitous). Comma-separated, whole words.",
               "ov_agendas": "Events from these calendars go by public transport, even without a transit word. A bicycle word or 'auto'/🚗 in the title takes precedence.",
-              "keten_agendas": "Events from these calendars are calculated from the previous appointment on the same day (from any calendar, with an end time), if you would be home for less than half an hour in between. You leave once that previous one has ended; if that is too tight, the card says how late you will be."
+              "keten_agendas": "Events from these calendars are calculated from the previous appointment on the same day (from any calendar, with an end time), if you would be home for less than half an hour in between. You leave once that previous one has ended; if that is too tight, the card says how late you will be.",
+              "zonder_adres": "Calendar events without an address (with a time, or all day) appear in the card's list as a plain entry between your appointments, without a route. Skipped titles stay hidden."
             }
           }
         }

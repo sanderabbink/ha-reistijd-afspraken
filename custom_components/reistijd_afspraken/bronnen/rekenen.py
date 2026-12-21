@@ -225,6 +225,53 @@ def kandidaten(
     return lijst if maximum is None else lijst[:maximum]
 
 
+def zonder_adres(
+    agenda: Mapping[str, Mapping[str, Any]],
+    nu: datetime,
+    uitgesloten: Iterable[str],
+    maximum: int = 30,
+) -> list[dict[str, Any]]:
+    """Agenda-items zonder locatie, als vermelding in de lijst (geen route): met een tijd vanaf nu,
+    of een hele dag vanaf vandaag. Uitgesloten titels doen niet mee."""
+    weg = {t.strip().lower() for t in uitgesloten if t.strip()}
+    vandaag = nu.date().isoformat()
+    gezien: set[str] = set()
+    lijst: list[dict[str, Any]] = []
+    for agenda_id, gegevens in agenda.items():
+        for e in (gegevens or {}).get("events", []) or []:
+            if str(e.get("location") or "").strip():
+                continue
+            titel = str(e.get("summary") or "Afspraak").strip()
+            start = str(e.get("start") or "")
+            if not start or titel.lower() in weg:
+                continue
+            hele_dag = "T" not in start
+            if hele_dag:
+                if start[:10] < vandaag:
+                    continue
+            elif (begin := _als_datetime(start)) is None or begin <= nu:
+                continue
+            if titel + start in gezien:
+                continue
+            gezien.add(titel + start)
+            item: dict[str, Any] = {"titel": titel, "start": start, "agenda": agenda_id}
+            eind = str(e.get("end") or "")
+            if hele_dag:
+                item["hele_dag"] = True
+            elif "T" in eind:
+                item["eind"] = eind
+            lijst.append(item)
+
+    def moment(x: dict[str, Any]) -> datetime:
+        # Een hele dag staat bovenaan die dag.
+        if x.get("hele_dag"):
+            return datetime.combine(datetime.fromisoformat(x["start"][:10]).date(), time(0), tzinfo=nu.tzinfo)
+        return _als_datetime(x["start"]) or nu
+
+    lijst.sort(key=moment)
+    return lijst[:maximum]
+
+
 def zoek_vorige(vorige: Iterable[Mapping[str, Any]], kandidaat: Mapping[str, str]) -> dict[str, Any] | None:
     """Dezelfde afspraak (titel, start, locatie) uit de vorige uitkomst."""
     for v in vorige or []:

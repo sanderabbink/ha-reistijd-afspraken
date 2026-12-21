@@ -61,7 +61,8 @@
               "fiets_agendas": "Agenda's standaard met de fiets",
               "ov_woorden": "OV bij deze woorden",
               "ov_agendas": "Agenda's standaard met het OV",
-              "keten_agendas": "Afspraken achter elkaar"
+              "keten_agendas": "Afspraken achter elkaar",
+              "zonder_adres": "Agenda-items zonder adres tonen"
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting. Auto: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Fiets: wind langs de route (tegenwind maakt de rit langer) en regen rond de rit. Leeg laten = geen regenmarge en geen wind.",
@@ -82,7 +83,8 @@
               "fiets_agendas": "Afspraken uit deze agenda's gaan met de fiets, ook zonder fietswoord. Een OV-woord of 'auto'/🚗 in de titel gaat voor.",
               "ov_woorden": "Staat een van deze woorden in de titel of omschrijving, dan wordt de reis met het OV gepland (Transitous). Komma-gescheiden, hele woorden.",
               "ov_agendas": "Afspraken uit deze agenda's gaan met het OV, ook zonder OV-woord. Een fietswoord of 'auto'/🚗 in de titel gaat voor.",
-              "keten_agendas": "Afspraken uit deze agenda's rekenen vanaf de vorige afspraak op dezelfde dag (uit elke agenda, met een eindtijd), als je tussendoor minder dan een half uur thuis zou zijn. Je vertrekt dan pas als die vorige afgelopen is; is het te krap, dan zegt de kaart hoeveel je te laat komt."
+              "keten_agendas": "Afspraken uit deze agenda's rekenen vanaf de vorige afspraak op dezelfde dag (uit elke agenda, met een eindtijd), als je tussendoor minder dan een half uur thuis zou zijn. Je vertrekt dan pas als die vorige afgelopen is; is het te krap, dan zegt de kaart hoeveel je te laat komt.",
+              "zonder_adres": "Agenda-items zonder adres (met een tijd, of de hele dag) staan in de lijst van de kaart als gewone vermelding tussen je afspraken, zonder route. Uitgesloten titels blijven weg."
             }
           }
         }
@@ -171,7 +173,8 @@
               "fiets_agendas": "Agenda's standaard met de fiets",
               "ov_woorden": "OV bij deze woorden",
               "ov_agendas": "Agenda's standaard met het OV",
-              "keten_agendas": "Afspraken achter elkaar"
+              "keten_agendas": "Afspraken achter elkaar",
+              "zonder_adres": "Agenda-items zonder adres tonen"
             },
             "data_description": {
               "weer_entiteit": "Een weer-entiteit met uurverwachting. Auto: bij regen 15 % extra (3–15 min), bij sneeuw of hagel 30 % (5–25 min). Fiets: wind langs de route (tegenwind maakt de rit langer) en regen rond de rit. Leeg laten = geen regenmarge en geen wind.",
@@ -191,7 +194,8 @@
               "fiets_agendas": "Afspraken uit deze agenda's gaan met de fiets, ook zonder fietswoord. Een OV-woord of 'auto'/🚗 in de titel gaat voor.",
               "ov_woorden": "Staat een van deze woorden in de titel of omschrijving, dan wordt de reis met het OV gepland (Transitous). Komma-gescheiden, hele woorden.",
               "ov_agendas": "Afspraken uit deze agenda's gaan met het OV, ook zonder OV-woord. Een fietswoord of 'auto'/🚗 in de titel gaat voor.",
-              "keten_agendas": "Afspraken uit deze agenda's rekenen vanaf de vorige afspraak op dezelfde dag (uit elke agenda, met een eindtijd), als je tussendoor minder dan een half uur thuis zou zijn. Je vertrekt dan pas als die vorige afgelopen is; is het te krap, dan zegt de kaart hoeveel je te laat komt."
+              "keten_agendas": "Afspraken uit deze agenda's rekenen vanaf de vorige afspraak op dezelfde dag (uit elke agenda, met een eindtijd), als je tussendoor minder dan een half uur thuis zou zijn. Je vertrekt dan pas als die vorige afgelopen is; is het te krap, dan zegt de kaart hoeveel je te laat komt.",
+              "zonder_adres": "Agenda-items zonder adres (met een tijd, of de hele dag) staan in de lijst van de kaart als gewone vermelding tussen je afspraken, zonder route. Uitgesloten titels blijven weg."
             }
           }
         }

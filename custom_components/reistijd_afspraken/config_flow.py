@@ -46,6 +46,7 @@ from .const import (
     CONF_UITSLUITEN,
     CONF_WEER,
     CONF_WERK_AGENDAS,
+    CONF_ZONDER_ADRES,
     DOMAIN,
     FIETSTYPES,
     NAAM,
@@ -104,6 +105,7 @@ BLOKKEN = {
         CONF_TOMTOM,
         CONF_PAUZES,
         CONF_TERUGREIS,
+        CONF_ZONDER_ADRES,
         CONF_MARGE_ENTITEIT,
         CONF_SPITSTIJDEN,
         CONF_WEER,
@@ -165,6 +167,7 @@ def _instellingen_schema(
         vol.Required(CONF_TOMTOM, default=huidig.get(CONF_TOMTOM, True)): selector.BooleanSelector(),
         vol.Required(CONF_PAUZES, default=huidig.get(CONF_PAUZES, True)): selector.BooleanSelector(),
         vol.Required(CONF_TERUGREIS, default=huidig.get(CONF_TERUGREIS, True)): selector.BooleanSelector(),
+        vol.Required(CONF_ZONDER_ADRES, default=huidig.get(CONF_ZONDER_ADRES, False)): selector.BooleanSelector(),
         vol.Optional(CONF_WEER, description=voorstel(CONF_WEER)): _entiteit("weather"),
         vol.Required(
             CONF_SPITSTIJDEN, default=huidig.get(CONF_SPITSTIJDEN, STANDAARD_SPITSTIJDEN)

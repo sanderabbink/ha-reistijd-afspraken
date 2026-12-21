@@ -73,7 +73,7 @@ class ReistijdSensor(_Basis, SensorEntity):
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_state_class = SensorStateClass.MEASUREMENT
     # De lijst is groot en verandert elke paar minuten: niet in de database.
-    _unrecorded_attributes = frozenset({"afspraken", "zonder_route"})
+    _unrecorded_attributes = frozenset({"afspraken", "zonder_route", "zonder_adres"})
 
     def __init__(self, coordinator: ReistijdCoordinator) -> None:
         super().__init__(coordinator, "volgende_afspraak")
@@ -91,6 +91,8 @@ class ReistijdSensor(_Basis, SensorEntity):
             # Agenda-items met een adres zonder route (uitgesloten, dicht bij huis, niet gevonden, later):
             # de kaart toont ze met een knop 'Route berekenen'.
             "zonder_route": data.get("zonder_route", []),
+            # Agenda-items zonder adres (optie): als vermelding in de lijst van de kaart.
+            "zonder_adres": data.get("zonder_adres", []),
             # Voor de kaart: de foto van deze persoon op het startpunt.
             "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
             # Voor de kaart: zo vraagt hij de route bij de goede persoon op (gedeelde agenda's).

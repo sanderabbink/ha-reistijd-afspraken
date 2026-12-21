@@ -34,6 +34,10 @@ const dag = (d) => {
   if (x.toDateString() === m.toDateString()) return "morgen";
   return x.toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
 };
+// Begin van een agenda-item: een hele dag ("2026-12-22") telt vanaf middernacht hier, niet in UTC.
+const beginVan = (s) => new Date(String(s).length === 10 ? s + "T00:00" : s);
+// Agenda-item zonder adres (vermelding): wanneer, zonder route.
+const vermeldTijd = (v) => `${dag(beginVan(v.start))} ${v.hele_dag ? "hele dag" : hm(v.start) + (v.eind ? "–" + hm(v.eind) : "")}`;
 const dagtijd = (t) => new Date(t * 1000).toLocaleDateString("nl-NL", { weekday: "short" }) + " " + hm(t * 1000);
 const wanneer = (m) => {
   const nu = Date.now() / 1000;
@@ -344,6 +348,12 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return (st && st.attributes.zonder_route) || [];
   }
 
+  // Agenda-items zonder adres (optie in de integratie): alleen als vermelding in de lijst.
+  _zonderAdres() {
+    const st = this._hass && this._hass.states[this._entity];
+    return (st && st.attributes.zonder_adres) || [];
+  }
+
   // Auto, fiets of OV: de wisselknop, anders de kaartinstelling, anders wat bij de afspraak hoort.
   _modus(a) {
     if (this._vervoer) return this._vervoer;
@@ -570,6 +580,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         button.bron ha-icon { --mdc-icon-size: 13px; }
         .bronnen { font-size: 11px; color: var(--secondary-text-color); }
         .chip.zonder { border-style: dashed; color: var(--secondary-text-color); }
+        .chip.vermelding { cursor: default; border-color: transparent; background: rgba(127,127,127,.08); }
         .datum { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--secondary-text-color); }
         /* In de grote popup: kaart links (3/4), gegevens rechts, even hoog als het venster (zoals de oude popup). */
         @media (min-width: 1000px) {
@@ -602,7 +613,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .deel b { color: #fff; border-radius: 4px; padding: 0 5px; font-weight: 600; font-size: 12px; }
         .deel small { color: var(--secondary-text-color); }
         .deel.lopen { color: var(--secondary-text-color); }
-        .item.zonder { cursor: default; }
+        .item.zonder, .item.vermelding { cursor: default; }
+        .item.vermelding:hover { background: none; }
         .item.zonder:hover { background: none; }
         .item.zonder .titel { color: var(--secondary-text-color); }
         .bereken { flex: none; border: 1px solid var(--primary-color); color: var(--primary-color); background: none; border-radius: 999px;
@@ -762,15 +774,22 @@ class ReistijdAfsprakenCard extends HTMLElement {
           .catch(() => { this._altLijst[k] = false; });
       }
     }
-    const vingerafdruk = JSON.stringify([lijst.map((a) => [a.titel, a.start, a.minuten, a.vertrek, this._modus(a)]), zonder,
+    const vermeld = this._zonderAdres();
+    const vingerafdruk = JSON.stringify([lijst.map((a) => [a.titel, a.start, a.minuten, a.vertrek, this._modus(a)]), zonder, vermeld,
       this._bezig, this._fout, Object.values(this._altLijst).filter(Boolean).length]) + (klok ? Date.now() : this._lijstKlok || "");
     if (!klok && this._vingerafdruk === vingerafdruk) return;
     this._lijstKlok = klok ? Date.now() : this._lijstKlok;
     this._vingerafdruk = vingerafdruk;
-    if (!lijst.length && !zonder.length) { inhoud.innerHTML = `<div class="leeg">Geen afspraken met een adres.</div>`; return; }
+    if (!lijst.length && !zonder.length && !vermeld.length) { inhoud.innerHTML = `<div class="leeg">Geen afspraken met een adres.</div>`; return; }
     const rijen = [...lijst.map((a, i) => ({ a, i, t: new Date(a.start).getTime() })),
-      ...zonder.map((z, j) => ({ z, j, t: new Date(z.start).getTime() }))].sort((x, y) => x.t - y.t);
+      ...zonder.map((z, j) => ({ z, j, t: new Date(z.start).getTime() })),
+      ...vermeld.map((v) => ({ v, t: beginVan(v.start).getTime() }))].sort((x, y) => x.t - y.t);
     inhoud.innerHTML = `<div class="rijen">${rijen.map((r) => {
+      if (r.v) {
+        return `<div class="item vermelding">
+          <div class="bol" style="background:rgba(127,127,127,.12)"><ha-icon icon="${r.v.hele_dag ? "mdi:calendar-today-outline" : "mdi:calendar-clock-outline"}" style="color:var(--secondary-text-color)"></ha-icon></div>
+          <div class="tekst"><div class="titel">${esc(r.v.titel)}</div><div class="sub">${vermeldTijd(r.v)}</div></div></div>`;
+      }
       if (r.z) {
         const z = r.z, k = z.titel + "|" + z.start, bezig = this._bezig[k];
         return `<div class="item zonder">
@@ -873,11 +892,14 @@ class ReistijdAfsprakenCard extends HTMLElement {
   _tekenLijst(lijst, gekozen) {
     const el = this.shadowRoot.getElementById("lijst");
     const zonder = this._zonder();
-    if (!this._config.show_list || this._config.hs_route || lijst.length + zonder.length < 2) { el.innerHTML = ""; el.style.display = "none"; return; }
+    const vermeld = this._zonderAdres();
+    if (!this._config.show_list || this._config.hs_route || lijst.length + zonder.length + vermeld.length < 2) { el.innerHTML = ""; el.style.display = "none"; return; }
     el.style.display = "";
     const chips = [...lijst.map((a, i) => ({ a, i, t: new Date(a.start).getTime() })),
-      ...zonder.map((z, j) => ({ z, j, t: new Date(z.start).getTime() }))].sort((x, y) => x.t - y.t);
+      ...zonder.map((z, j) => ({ z, j, t: new Date(z.start).getTime() })),
+      ...vermeld.map((v) => ({ v, t: beginVan(v.start).getTime() }))].sort((x, y) => x.t - y.t);
     el.innerHTML = chips.map((c) => {
+      if (c.v) return `<div class="chip vermelding">${esc(c.v.titel)}<small>${vermeldTijd(c.v)}</small></div>`;
       if (c.z) {
         const k = c.z.titel + "|" + c.z.start;
         const tekst = this._bezig[k] ? "bezig…" : this._fout[k] || "route berekenen";

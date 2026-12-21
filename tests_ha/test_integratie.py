@@ -31,6 +31,7 @@ OPTIES = {
     "tomtom": True,
     "pauzes": True,
     "terugreis": True,
+    "zonder_adres": False,
     "ndw": True,
     "flitsers": True,
     "uitgesloten_titels": "thuis werken, thuiswerken",
@@ -165,6 +166,7 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
         "tomtom": True,
         "pauzes": True,
         "terugreis": True,
+        "zonder_adres": False,
         "agendas": ["calendar.prive"],
         "thuis_zone": "zone.home",
         "marge": 10,
@@ -1500,3 +1502,49 @@ async def test_popup_openen_vanuit_automatisering(
     assert (await ontvangen(keuken))["event"]["actie"] == "sluiten"
     assert await ontvangen(gang) is None
     assert (await ontvangen(ander))["event"]["actie"] == "sluiten"  # zelfde browser, geen persoon genoemd
+
+
+async def test_agenda_items_zonder_adres(hass: HomeAssistant, basis):
+    """Met de optie staan agenda-items zonder adres als vermelding in een eigen attribuut; zonder niet."""
+    start = basis["start"]
+    events = [
+        {
+            "summary": "Kerstdiner",
+            "start": start.isoformat(),
+            "end": start.isoformat(),
+            "location": "Tellegenlaan 3, Arnhem",
+        },
+        {"summary": "Bellen met Kees", "start": (start - timedelta(hours=3)).isoformat(), "end": start.isoformat()},
+        {"summary": "Verjaardag oma", "start": start.date().isoformat(), "end": start.date().isoformat()},
+        {"summary": "Thuiswerken", "start": (start - timedelta(hours=8)).isoformat()},
+    ]
+
+    async def get_events(call) -> ServiceResponse:
+        return {"calendar.prive": {"events": events}}
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    entry, _, _ = await _installeer(hass, {**OPTIES, "zonder_adres": True})
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    assert [a["titel"] for a in st.attributes["afspraken"]] == ["Kerstdiner"]
+    assert [(v["titel"], v.get("hele_dag", False)) for v in st.attributes["zonder_adres"]] == [
+        ("Verjaardag oma", True),
+        ("Bellen met Kees", False),
+    ]  # Thuiswerken is een uitgesloten titel
+
+    # Binnen een minuut bij: een nieuw item zonder adres, zonder nieuwe ronde.
+    events.append({"summary": "Kapper bellen", "start": (start - timedelta(hours=1)).isoformat()})
+    c = entry.runtime_data
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())) as tt:
+        await c.async_kijk_agenda()
+        await hass.async_block_till_done()
+        assert tt.call_count == 0
+    st = hass.states.get("sensor.reistijd_volgende_afspraak")
+    assert [v["titel"] for v in st.attributes["zonder_adres"]][-1] == "Kapper bellen"
+
+    # Optie uit: leeg.
+    hass.config_entries.async_update_entry(entry, options={**OPTIES, "zonder_adres": False})
+    await hass.async_block_till_done()
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())):
+        await hass.services.async_call(DOMAIN, "herberekenen", blocking=True)
+        await hass.async_block_till_done()
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["zonder_adres"] == []

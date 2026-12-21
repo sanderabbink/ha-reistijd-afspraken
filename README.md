@@ -268,6 +268,14 @@ bijvoorbeeld 09:00: dan rekent ze alsof de afspraak dan begint. De kaart zegt da
 uitgegaan van 09:00*, en de afspraak heeft het attribuut `hele_dag`. Een afspraak van meer
 dagen telt alleen op de eerste dag.
 
+### Agenda-items zonder adres
+
+Wil je je hele dag in de lijst zien, ook wat geen reis is (een belafspraak, een verjaardag)? Zet
+onder *Configureren → Meer instellingen* **Agenda-items zonder adres tonen** aan. Agenda-items
+zonder adres staan dan als gewone vermelding tussen je afspraken: de titel en wanneer (met de
+eindtijd, of *hele dag*), zonder route of knop. Dat geldt voor de lijst en de rij boven de kaart.
+Uitgesloten titels (*Titels overslaan*) blijven weg. Standaard staat dit uit.
+
 ### Hoogte en opties
 
 De hoogte van de kaart kan op drie manieren:
@@ -388,7 +396,8 @@ en `regen` (bron, mm, droog, droog_vanaf). `bron` is TomTom, Valhalla (fiets, of
 TomTom) of Transitous (OV). Met een eindtijd in de agenda ook `eind` en `terug` (vertrek, thuis,
 minuten, km, route, bron, live en dezelfde verkeersvelden). Bij afspraken achter elkaar ook `vanaf`,
 `vanaf_start`, `vanaf_eind`, `krap` en (bij de vorige afspraak) `door_naar`. Daarnaast heeft de sensor de attributen
-`zonder_route` (titel, start, locatie, vervoer, reden), `persoon` en `bijgewerkt`.
+`zonder_route` (titel, start, locatie, vervoer, reden), met de optie *Agenda-items zonder adres
+tonen* ook `zonder_adres` (titel, start, eind of hele_dag, agenda), `persoon` en `bijgewerkt`.
 </details>
 
 ## Voorbeelden van automations
@@ -774,7 +783,7 @@ walking included at the start and end (up to 30 minutes to and from stops, or al
 that is faster), with only short transfer walks of at most 5 minutes in between. Every leg, line
 and transfer is shown on the card, with boarding, transfer and alighting stops as tappable points
 on the map. Calendar items with an address but no route get a *Route berekenen* (calculate route)
-button. Calendars are read every minute, so new appointments show up right away; the route follows
+button; with *Agenda-items zonder adres tonen* on, events without an address appear in the list as a plain entry (no route). Calendars are read every minute, so new appointments show up right away; the route follows
 in the next round. See *Voorbeelden van automations* for notification examples (leave in 15 minutes,
 leave now, traffic getting worse). The action `reistijd_afspraken.popup_openen` opens the card's own
 popup from an automation, on every screen with Home Assistant open (also without the card on the page)

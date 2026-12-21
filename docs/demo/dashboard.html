@@ -94,6 +94,11 @@
         ov(maak("Verjaardag 🚆", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30)),
         parijs(maak("Weekend Parijs", opDag(5, 15), "Louvre, Parijs", 0)),
       ],
+      // Agenda-items zonder adres (optie "Agenda-items zonder adres tonen"): alleen een vermelding.
+      zonderAdres: [
+        { titel: "Bellen met de garage", start: iso(rond(s1 - 70 * min)), eind: iso(rond(s1 - 55 * min)), agenda: "calendar.prive" },
+        { titel: "Verjaardag oma 🎂", start: new Date(opDag(1, 12)).toLocaleDateString("sv-SE"), hele_dag: true, agenda: "calendar.prive" },
+      ],
       zonder: [
         { titel: "Kapper", start: iso(opDag(2, 10)), locatie: "Domplein 2, Utrecht", vervoer: "auto", reden: "dicht_bij_huis" },
         { titel: "Thuiswerken", start: iso(opDag(3, 9)), locatie: "Thuis", vervoer: "auto", reden: "uitgesloten" },
@@ -166,7 +171,7 @@
     const data = afspraken(s.moment);
     const maakHass = () => ({
       states: { "sensor.reistijd_volgende_afspraak": { state: String(data.afspraken[0].minuten),
-        attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], persoon: "person.demo" } },
+        attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], zonder_adres: [...data.zonderAdres], persoon: "person.demo" } },
         // Voorbeeldpersoon met een getekende avatar (geen echte foto), net onderweg.
         "person.demo": { state: "home", attributes: { latitude: 52.0907, longitude: 5.1214, entity_picture: AVATAR } } },
       themes: { darkMode: s.thema === "donker" },

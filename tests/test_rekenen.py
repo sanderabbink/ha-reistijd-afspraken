@@ -519,3 +519,36 @@ def test_keten_toepassen_te_krap():
     a["vanaf_eind"] = "2026-12-14T11:30:00+01:00"
     rekenen.keten_toepassen(a)
     assert "krap" not in a and a["vertrek"] == "2026-12-14T11:40:00+01:00"
+
+
+def test_zonder_adres():
+    nu = datetime(2026, 12, 21, 10, 0, tzinfo=TZ)
+    agenda = {
+        "calendar.prive": {
+            "events": [
+                {
+                    "summary": "Bellen met Kees",
+                    "start": "2026-12-21T14:00:00+01:00",
+                    "end": "2026-12-21T14:30:00+01:00",
+                },
+                {"summary": "Verjaardag oma", "start": "2026-12-22", "end": "2026-12-23"},
+                {"summary": "Vandaag vrij", "start": "2026-12-21", "end": "2026-12-22"},
+                {"summary": "Gisteren", "start": "2026-12-20", "end": "2026-12-21"},
+                {"summary": "Al voorbij", "start": "2026-12-21T09:00:00+01:00", "end": "2026-12-21T09:30:00+01:00"},
+                {"summary": "Tandarts", "start": "2026-12-21T15:00:00+01:00", "location": "Hof 1, Amersfoort"},
+                {"summary": "Thuiswerken", "start": "2026-12-22T09:00:00+01:00"},
+                {"summary": "Bellen met Kees", "start": "2026-12-21T14:00:00+01:00"},  # dubbel
+            ]
+        },
+        "calendar.werk": {"events": [{"summary": "Overleg", "start": "2026-12-21T11:00:00+01:00", "location": "  "}]},
+    }
+    lijst = rekenen.zonder_adres(agenda, nu, ["thuiswerken"])
+    assert [(x["titel"], x["start"]) for x in lijst] == [
+        ("Vandaag vrij", "2026-12-21"),  # hele dag bovenaan de dag
+        ("Overleg", "2026-12-21T11:00:00+01:00"),  # alleen spaties = geen adres
+        ("Bellen met Kees", "2026-12-21T14:00:00+01:00"),
+        ("Verjaardag oma", "2026-12-22"),
+    ]
+    assert lijst[0]["hele_dag"] is True and "eind" not in lijst[0]
+    assert lijst[2]["eind"] == "2026-12-21T14:30:00+01:00" and lijst[2]["agenda"] == "calendar.prive"
+    assert len(rekenen.zonder_adres(agenda, nu, [], maximum=2)) == 2
