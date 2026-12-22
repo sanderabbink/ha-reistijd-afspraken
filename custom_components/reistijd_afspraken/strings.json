@@ -50,7 +50,7 @@
             },
             "data_description": {
               "auto_bereik": "How far you get on a full battery. Leave empty if your car is not electric.",
-              "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips. If the sensor gives a percentage, enter the range too.",
+              "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips, or for all trips if no range is entered. If the sensor gives a percentage, enter the range too.",
               "fiets_bereik": "How far you get on a full battery. Leave empty if your bicycle is not electric.",
               "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."
             }
@@ -182,7 +182,7 @@
             },
             "data_description": {
               "auto_bereik": "How far you get on a full battery. Leave empty if your car is not electric.",
-              "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips. If the sensor gives a percentage, enter the range too.",
+              "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips, or for all trips if no range is entered. If the sensor gives a percentage, enter the range too.",
               "fiets_bereik": "How far you get on a full battery. Leave empty if your bicycle is not electric.",
               "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."
             }

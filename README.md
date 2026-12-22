@@ -290,8 +290,9 @@ niets van. Onder *Configureren → Laden* kies je, voor de auto en de fiets apar
 - **Sensor**: de actieradius van dit moment uit je auto of fiets, in km of mijl. Een sensor met het
   accupercentage kan ook; vul dan ook de actieradius in.
 
-De sensor telt voor ritten van vandaag. Voor later, of als de sensor niets geeft, gaat de integratie
-uit van een volle accu met de ingevulde actieradius. Er blijft altijd 10 % over als reserve. Elke rit
+Je ziet de laadcheck bij elke rit met de auto of fiets. Vul je allebei in, dan telt de sensor voor
+ritten van vandaag en de actieradius (volle accu) voor later, of als de sensor niets geeft. Kies je
+alleen een sensor, dan rekent hij voor alle ritten met de stand van nu. Er blijft altijd 10 % over als reserve. Elke rit
 wordt apart bekeken; alleen bij *Afspraken achter elkaar* tellen de kilometers op. Laadtijd of
 laadpalen onderweg zitten er niet in.
 

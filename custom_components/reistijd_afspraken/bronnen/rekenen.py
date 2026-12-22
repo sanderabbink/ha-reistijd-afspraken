@@ -343,8 +343,9 @@ def laadcheck(
     """Haal je de rit heen en terug zonder laden? Zet `laden` bij elke afspraak met een bekende
     actieradius. `bereik` is per vervoer (volle accu, stand van de sensor) in km.
 
-    De sensor zegt hoe ver je nu komt en telt daarom alleen voor ritten van vandaag; daarna gaan we
-    uit van een volle accu. Rijd je door vanaf de vorige afspraak, dan tellen die kilometers mee."""
+    De sensor zegt hoe ver je nu komt en telt voor ritten van vandaag; daarna gaan we uit van een
+    volle accu, of ook van de sensor als er geen actieradius is ingevuld.
+    Rijd je door vanaf de vorige afspraak, dan tellen die kilometers mee."""
     gereden: dict[tuple[str, str], tuple[str, float]] = {}
     for a in sorted(afspraken, key=lambda x: _als_datetime(x.get("start")) or nu):
         a.pop("laden", None)
@@ -354,7 +355,7 @@ def laadcheck(
         if start is None or vertrek is None or a.get("km") is None:
             continue
         vandaag = (vertrek.astimezone(tijdzone) if tijdzone else vertrek).date() <= nu.date()
-        van_sensor = stand is not None and vandaag
+        van_sensor = stand is not None and (vandaag or vol is None)
         km = stand if van_sensor else vol
         # De sensor weet al wat er gereden is: ben je er al, dan telt alleen de terugreis nog.
         heen = 0.0 if van_sensor and start <= nu else float(a["km"])

@@ -651,7 +651,9 @@ def test_laadcheck():
     vandaag, morgen = check([a(), a(dagen=1)], (400, 200))
     assert (vandaag["status"], vandaag["bron"]) == ("terugreis", "sensor")
     assert (morgen["status"], morgen["bron"]) == ("niet_nodig", "ingesteld")
-    assert check([a(dagen=1)], (None, 200)) == [None]
+    # Alleen een sensor: die telt ook voor latere dagen, zodat je de check altijd ziet.
+    later = check([a(dagen=3)], (None, 200))[0]
+    assert (later["status"], later["bron"], later["bereik"]) == ("terugreis", "sensor", 200)
     assert check([a()], (None, 0.0))[0]["status"] == "heenreis"  # lege accu
     # Ben je er al, dan telt met de sensor alleen de terugreis.
     er_al = check([a(uur=7, terug={"km": 148.6, "vervoer": "auto"})], (400, 200))[0]

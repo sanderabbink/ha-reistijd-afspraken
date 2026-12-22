@@ -50,7 +50,7 @@
             },
             "data_description": {
               "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
-              "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag; is die leeg, dan telt de sensor voor alle ritten. Geeft de sensor een percentage, vul dan ook de actieradius in.",
               "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
             }
@@ -182,7 +182,7 @@
             },
             "data_description": {
               "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
-              "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag; is die leeg, dan telt de sensor voor alle ritten. Geeft de sensor een percentage, vul dan ook de actieradius in.",
               "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
             }
