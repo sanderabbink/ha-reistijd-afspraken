@@ -45,12 +45,14 @@
             "data": {
               "auto_bereik": "Actieradius auto",
               "auto_bereik_sensor": "Sensor van de auto",
+              "laadpalen": "Laadpalen op de kaart",
               "fiets_bereik": "Actieradius fiets",
               "fiets_bereik_sensor": "Sensor van de fiets"
             },
             "data_description": {
               "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
               "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag; is die leeg, dan telt de sensor voor alle ritten. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "laadpalen": "Toont bij autoritten snelladers langs de route en laadpalen bij je afspraak, met hoeveel er nu vrij zijn (Nederland). Moet je volgens de actieradius laden, dan vallen de beste plekken op. In het buitenland is TomTom nodig.",
               "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
             }
@@ -177,12 +179,14 @@
             "data": {
               "auto_bereik": "Actieradius auto",
               "auto_bereik_sensor": "Sensor van de auto",
+              "laadpalen": "Laadpalen op de kaart",
               "fiets_bereik": "Actieradius fiets",
               "fiets_bereik_sensor": "Sensor van de fiets"
             },
             "data_description": {
               "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
               "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag; is die leeg, dan telt de sensor voor alle ritten. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "laadpalen": "Toont bij autoritten snelladers langs de route en laadpalen bij je afspraak, met hoeveel er nu vrij zijn (Nederland). Moet je volgens de actieradius laden, dan vallen de beste plekken op. In het buitenland is TomTom nodig.",
               "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
             }

@@ -38,6 +38,7 @@ CONF_AUTO_BEREIK = "auto_bereik"
 CONF_AUTO_BEREIK_SENSOR = "auto_bereik_sensor"
 CONF_FIETS_BEREIK = "fiets_bereik"
 CONF_FIETS_BEREIK_SENSOR = "fiets_bereik_sensor"
+CONF_LAADPALEN = "laadpalen"  # laadpalen op de kaart (auto)
 CONF_KETEN_AGENDAS = "keten_agendas"  # afspraken uit deze agenda's: doorrijden vanaf de vorige afspraak
 
 STANDAARD_MARGE = 10

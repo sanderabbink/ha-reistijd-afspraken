@@ -39,6 +39,7 @@ from .bronnen import (
     fietsweer,
     frankrijk,
     gipod,
+    laadpalen,
     meldingen,
     ndw,
     osm,
@@ -73,6 +74,7 @@ from .const import (
     CONF_HELE_DAG,
     CONF_INTERVAL,
     CONF_KETEN_AGENDAS,
+    CONF_LAADPALEN,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
@@ -118,6 +120,7 @@ AUTOBAHN_MAX_LEEFTIJD = 300  # s
 FRANKRIJK_MAX_LEEFTIJD = 900  # s; de feed zelf is hooguit een uur oud
 MIV_CONFIG_MAX_LEEFTIJD = 86400  # s; de meetpunten zelf veranderen zelden
 GIPOD_MAX_LEEFTIJD = 3600  # s; geplande hinder, die verandert niet elke minuut
+LAADPALEN_MAX_LEEFTIJD = 600  # s; hoeveel er vrij zijn verandert steeds, maar het bestand is ± 5 MB
 BRUSSEL_MAX_LEEFTIJD = 900  # s; alleen geplande werken, die veranderen zelden
 GEO_VERSIE = 5  # 2: buitenland (beta.1); 3: gestructureerd (beta.2); 4: naam (beta.9); 5: plaats (beta.14)
 NDW_LIVE_MAX_LEEFTIJD = 270  # s; NDW ververst elke minuut, wij hooguit elke 4,5 min
@@ -173,6 +176,8 @@ class OpenData:
         self._miv_slot = asyncio.Lock()
         self._gipod: tuple[float, list[dict[str, Any]]] = (-1e9, [])
         self._gipod_slot = asyncio.Lock()
+        self._laadpalen: tuple[float, bytes | None] = (-1e9, None)
+        self._laadpalen_slot = asyncio.Lock()
         self._afmelden: list[Any] = []
         self._bezig: set[str] = set()
 
@@ -271,6 +276,20 @@ class OpenData:
                     self._brussel = (time.monotonic(), brussel.lees(ruw))
                     _LOGGER.debug("Brussel Mobiliteit: %d meldingen opgehaald", len(self._brussel[1]))
         return self._brussel[1]
+
+    async def laadpalen_ruw(self) -> bytes | None:
+        """Alle Nederlandse laadpalen (NDW), ingepakt bewaard; alleen opgehaald als een kaart erom vraagt."""
+        async with self._laadpalen_slot:
+            if time.monotonic() - self._laadpalen[0] > LAADPALEN_MAX_LEEFTIJD:
+                try:
+                    ruw = await laadpalen.haal(async_get_clientsession(self.hass))
+                except (TimeoutError, aiohttp.ClientError) as err:
+                    # De vorige stand houden en over een minuut weer proberen.
+                    _LOGGER.debug("Laadpalen ophalen mislukt: %s", err)
+                    self._laadpalen = (time.monotonic() - LAADPALEN_MAX_LEEFTIJD + 60, self._laadpalen[1])
+                else:
+                    self._laadpalen = (time.monotonic(), ruw)
+        return self._laadpalen[1]
 
     @property
     def ndw_nodig(self) -> bool:
@@ -507,6 +526,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._geo: dict[str, dict[str, Any]] = {}
         self._nacht: dict[str, dict[str, Any]] = {}
         self._tt_meldingen: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._palen: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._alt: dict[str, tuple[float, tomtom.Route]] = {}
         # Terugreizen die de kaart los opvroeg (afspraken verder weg): per afspraak bewaard.
         self._terug_los: dict[str, dict[str, Any]] = {}
@@ -1467,6 +1487,34 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 
+    async def _laadpalen(
+        self, k: str, afspraak: dict[str, Any], punten: list[tuple[float, float]]
+    ) -> list[dict[str, Any]]:
+        """Laadpalen langs de route, met de beste plekken gemarkeerd als je moet laden."""
+        terug = afspraak.get("richting") == "terug"
+        k = f"{k}|{len(punten)}|{punten[0]}|{punten[-1]}"
+        tijd, palen = self._palen.get(k, (-1e9, []))
+        if time.monotonic() - tijd > LAADPALEN_MAX_LEEFTIJD:
+            palen, buiten = [], []
+            if ruw := await self.opendata.laadpalen_ruw():
+                # Terug naar huis: laadpalen in je eigen straat hoeven er niet op.
+                palen, buiten = await self.hass.async_add_executor_job(laadpalen.langs_route, ruw, punten, not terug)
+            sleutel_tt = self.tomtom_sleutel()
+            if sleutel_tt and (stuk := laadpalen.buitenland(buiten)):
+                try:
+                    palen += await laadpalen.haal_tomtom(
+                        async_get_clientsession(self.hass), sleutel_tt, stuk, None if terug else punten[-1]
+                    )
+                except Exception as err:  # noqa: BLE001 - dan blijven de Nederlandse over
+                    # Alleen de tekst van onze eigen fout: die bevat de sleutel nooit.
+                    reden = err if isinstance(err, RuntimeError) else type(err).__name__
+                    _LOGGER.debug("Laadpalen in het buitenland mislukt: %s", reden)
+            palen.sort(key=lambda p: p["km"])
+            _begrens(self._palen, 20)
+            self._palen[k] = (time.monotonic(), palen)
+        zo = datetime.fromisoformat(afspraak["vertrek"]) - dt_util.now() < timedelta(hours=2)
+        return laadpalen.markeer(palen, afspraak.get("laden"), float(afspraak.get("km") or 0), terug, zo)
+
     async def async_kaart(
         self, afspraak: dict[str, Any], details: dict[str, Any] | None = None, k: str | None = None
     ) -> dict[str, Any]:
@@ -1495,6 +1543,12 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning("Nachtroute voor de drukte mislukt", exc_info=True)
             nacht = None
         samen = await self.hass.async_add_executor_job(drukte.samenvatting, route, nacht)
+        palen: list[dict[str, Any]] = []
+        if self._opt(CONF_LAADPALEN, False):
+            try:
+                palen = await self._laadpalen(k, afspraak, route.punten)
+            except Exception:
+                _LOGGER.warning("Laadpalen voor de kaart mislukt", exc_info=True)
 
         alle = list(self.opendata.meldingen) if self._opt(CONF_NDW, True) else []
         # Elke bron apart: valt er één uit, dan staan de andere er nog wel.
@@ -1535,7 +1589,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "lijn",
             "nu",
         )
-        return {"drukte": samen, "meldingen": [{v: m.get(v) for v in velden} for m in op[:30]]}
+        return {
+            "drukte": samen,
+            "meldingen": [{v: m.get(v) for v in velden} for m in op[:30]],
+            "laadpalen": palen,
+        }
 
     async def async_alternatief(self, afspraak: dict[str, Any], vervoer: str) -> dict[str, Any]:
         """Dezelfde afspraak met ander vervoer (de wisselknop op de kaart): route, rijtijd en

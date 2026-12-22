@@ -35,6 +35,7 @@ from .const import (
     CONF_HELE_DAG,
     CONF_INTERVAL,
     CONF_KETEN_AGENDAS,
+    CONF_LAADPALEN,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
@@ -108,7 +109,7 @@ LADEN = "laden"
 EXTRA = "extra"
 BLOKKEN = {
     WERK: (CONF_WERK_AGENDAS, CONF_GEEN_WERK),
-    LADEN: (CONF_AUTO_BEREIK, CONF_AUTO_BEREIK_SENSOR, CONF_FIETS_BEREIK, CONF_FIETS_BEREIK_SENSOR),
+    LADEN: (CONF_AUTO_BEREIK, CONF_AUTO_BEREIK_SENSOR, CONF_LAADPALEN, CONF_FIETS_BEREIK, CONF_FIETS_BEREIK_SENSOR),
     EXTRA: (
         CONF_TOMTOM,
         CONF_PAUZES,
@@ -176,6 +177,7 @@ def _instellingen_schema(
     laden: dict[Any, Any] = {
         vol.Optional(CONF_AUTO_BEREIK, description=voorstel(CONF_AUTO_BEREIK)): _getal(0, 1500, "km"),
         vol.Optional(CONF_AUTO_BEREIK_SENSOR, description=voorstel(CONF_AUTO_BEREIK_SENSOR)): _entiteit(meters),
+        vol.Required(CONF_LAADPALEN, default=huidig.get(CONF_LAADPALEN, False)): selector.BooleanSelector(),
         vol.Optional(CONF_FIETS_BEREIK, description=voorstel(CONF_FIETS_BEREIK)): _getal(0, 500, "km"),
         vol.Optional(CONF_FIETS_BEREIK_SENSOR, description=voorstel(CONF_FIETS_BEREIK_SENSOR)): _entiteit(meters),
     }

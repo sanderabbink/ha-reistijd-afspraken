@@ -293,8 +293,18 @@ niets van. Onder *Configureren → Laden* kies je, voor de auto en de fiets apar
 Je ziet de laadcheck bij elke rit met de auto of fiets. Vul je allebei in, dan telt de sensor voor
 ritten van vandaag en de actieradius (volle accu) voor later, of als de sensor niets geeft. Kies je
 alleen een sensor, dan rekent hij voor alle ritten met de stand van nu. Er blijft altijd 10 % over als reserve. Elke rit
-wordt apart bekeken; alleen bij *Afspraken achter elkaar* tellen de kilometers op. Laadtijd of
-laadpalen onderweg zitten er niet in.
+wordt apart bekeken; alleen bij *Afspraken achter elkaar* tellen de kilometers op. De tijd
+van het laden zelf zit er niet in.
+
+**Laadpalen op de kaart** (auto) zet je in hetzelfde blok aan; standaard staan ze uit. Je ziet dan
+snelladers (vanaf 50 kW) langs de route en gewone laadpalen op loopafstand van je afspraak. Tik erop
+voor de aanbieder, het vermogen en hoeveel er nu vrij zijn. Moet je volgens de laadcheck laden, dan
+vallen de beste plekken groen op: snelladers die je met deze accu haalt en, als het alleen om de
+terugreis gaat, ook laadpalen bij je afspraak. Ze staan dan ook bij *Laden* naast de kaart.
+
+- Nederland: open data van NDW, hooguit eens per tien minuten opgehaald als je een kaart opent.
+- Buitenland: snelladers via TomTom (met je eigen sleutel), zonder hoeveel er vrij zijn.
+- Of je pas, app of stekker er past, weet de kaart niet. Kijk dat na voor je vertrekt.
 
 In de lijst staat een batterij-icoon als je moet laden: oranje voor de terugreis, rood als je de
 afspraak zelf niet haalt. Voor automatiseringen heeft `sensor.reistijd_vertrek` de attributen `laden`
@@ -830,7 +840,8 @@ The event `reistijd_afspraken_vertrek_verschoven` fires when traffic moves your 
 or more (adjustable) in the last 2 hours before you leave. Put `+15` in an appointment's title to
 arrive 15 minutes earlier, for example to park and walk. Optionally enter the range of your electric
 car or bicycle, or pick its range or battery sensor, to see whether you can get there and back without
-charging.
+charging. Charging points along the route can be shown on the map; the best ones stand out when you
+need to charge.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
 appointment with an end time (later ones are calculated when you open them). With *Afspraken achter

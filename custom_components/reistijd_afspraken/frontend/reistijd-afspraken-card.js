@@ -1152,7 +1152,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     }
     if (a.laden) {
       const l = laadTekst(a.laden);
-      secties.push(this._sectie(modus === "fiets" ? "mdi:battery-charging" : "mdi:ev-station", l.kl, "Laden", this._pil(l.kort, l.kl), l.sub));
+      const tips = ((d && d.laadpalen) || []).filter((p) => p.tip).slice(0, 4).map((p) =>
+        `⚡ ${p.bij_doel ? "bij je afspraak" : `na ${Math.round(p.km)} km`}: ${esc(p.naam)}, ${p.kw} kW${p.totaal ? `, nu ${p.vrij} van ${p.totaal} vrij` : ""}`);
+      secties.push(this._sectie(modus === "fiets" ? "mdi:battery-charging" : "mdi:ev-station", l.kl, "Laden", this._pil(l.kort, l.kl), [...l.sub, ...tips]));
     }
     if (meld.length) secties.push(this._meldRij(meld));
     if (!this._inPopup && flits.length) {
@@ -1232,7 +1234,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     const punt = (lo, la, soort) => ({ type: "Feature", properties: { soort }, geometry: { type: "Point", coordinates: [lo, la] } });
     // Met een foto van de persoon staat die op het startpunt (zoals op de kaart van HA), anders een groene stip.
     const pt = [...(this._jij() ? [] : [punt(a.van.lon, a.van.lat, "start")]), punt(a.naar.lon, a.naar.lat, "doel")];
-    const flits = (d && d.flitsers) || [];
+    const flits = (d && d.flitsers) || [], palen = (d && d.laadpalen) || [];
     const druk = kleur.length > 0;
     const ov = this._modusNu === "ov" ? [...new Set((a.delen || []).map((x) => x.soort))] : [];
     // OV: instappen, overstappen en uitstappen als punten op de kaart (tik voor lijn, perron-tijd).
@@ -1255,7 +1257,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       if (laatste && op(laatste.eind)) haltes.push({ c: op(laatste.eind), kl: deel(laatste.soort).k, ic: "mdi:exit-run",
         kop: `Uitstappen · ${esc(laatste.naar)}`, tekst: `Aankomst ${hm(laatste.aankomst)} met ${lijn(laatste)}` });
     }
-    return { ll, meld, flits, druk, ov, haltes, werk: { type: "FeatureCollection", features: werk },
+    return { ll, meld, flits, palen, druk, ov, haltes, werk: { type: "FeatureCollection", features: werk },
       lijnen: { type: "FeatureCollection", features: feats }, ndw: { type: "FeatureCollection", features: ndw },
       punten: { type: "FeatureCollection", features: pt } };
   }
@@ -1506,6 +1508,14 @@ class ReistijdAfsprakenCard extends HTMLElement {
         kop: "Onderweg · bron: OpenStreetMap",
         tekst: `<b>${traject ? "Trajectcontrole" : "Vaste flitser"}</b>${mx}<div style="font-size:12px;color:#9aa1a9;margin-top:3px">Mobiele controles staan hier niet in.</div>` });
     }
+    // Laadpalen: klein en rustig; de beste plekken groot en groen als je moet laden.
+    // De gewone komen vooraan in de lijst, zodat meldingen en flitsers erboven liggen.
+    for (const p of g.palen || []) {
+      const vrij = p.totaal ? `nu <b>${p.vrij} van ${p.totaal}</b> vrij` : "";
+      items[p.tip ? "push" : "unshift"]({ c: [p.lon, p.lat], kl: p.tip ? "#3ecf6e" : "#6f8f7c", ic: "mdi:ev-station", mini: !p.tip, tip: p.tip,
+        kop: `${p.tip ? "Goede laadplek" : p.kw >= 50 ? "Snellader" : "Laadpaal"} · bron: ${esc(p.bron)}`,
+        tekst: `<b>${esc(p.naam)}</b> · ${p.kw} kW${vrij ? " · " + vrij : ""}<br>${p.bij_doel ? `${p.lopen} m van je afspraak` : `na ${Math.round(p.km)} km`}${p.adres ? " · " + esc(p.adres) : ""}` });
+    }
     let info = doos.querySelector(".melding");
     if (!info) {
       info = document.createElement("div");
@@ -1515,9 +1525,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     }
     info.style.display = "none";
     for (const x of items) {
-      const el = document.createElement("div"), gr = x.klein ? 24 : 30;
-      el.style.cssText = `width:${gr}px;height:${gr}px;border-radius:50%;background:#1b1e22;border:2px solid ${x.kl};box-shadow:0 0 6px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;cursor:pointer`;
-      el.innerHTML = `<ha-icon icon="${x.ic}" style="--mdc-icon-size:${x.klein ? 13 : 17}px;color:${x.kl};display:flex"></ha-icon>`;
+      const el = document.createElement("div"), gr = x.mini ? 18 : x.klein ? 24 : 30;
+      el.style.cssText = `width:${gr}px;height:${gr}px;border-radius:50%;background:#1b1e22;border:${x.mini ? 1 : 2}px solid ${x.kl};box-shadow:${x.tip ? `0 0 0 3px ${x.kl}55, 0 0 10px ${x.kl}` : "0 0 6px rgba(0,0,0,.6)"};${x.tip ? "z-index:2;" : ""}display:flex;align-items:center;justify-content:center;cursor:pointer`;
+      el.innerHTML = `<ha-icon icon="${x.ic}" style="--mdc-icon-size:${x.mini ? 11 : x.klein ? 13 : 17}px;color:${x.kl};display:flex"></ha-icon>`;
       const toon = (ev) => {
         ev.stopPropagation();
         info.innerHTML = `<div class="kop">${x.kop}</div>${x.tekst}`;
@@ -1536,6 +1546,9 @@ class ReistijdAfsprakenCard extends HTMLElement {
     (g.ov || []).forEach((soort) => delen.push(`<span><i style="width:12px;height:5px;border-radius:2px;background:${deel(soort).k}"></i>${esc(soort)}</span>`));
     if (g.druk) [[1, "iets drukker"], [2, "druk"], [3, "erg druk"]].forEach(([n, t]) => delen.push(`<span><i style="width:12px;height:5px;border-radius:2px;background:${KLEUR[n]}"></i>${t}</span>`));
     if ((g.flits || []).length) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;border:2px solid #9b8cff;box-sizing:border-box"></i>flitser</span>`);
+    const tips = (g.palen || []).filter((p) => p.tip).length;
+    if (tips) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;background:#3ecf6e"></i>goede laadplek</span>`);
+    if ((g.palen || []).length > tips) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;border:2px solid #6f8f7c;box-sizing:border-box"></i>laadpaal</span>`);
     lg.innerHTML = delen.join("");
     lg.style.display = delen.length ? "flex" : "none";
     const jij = this._jij();

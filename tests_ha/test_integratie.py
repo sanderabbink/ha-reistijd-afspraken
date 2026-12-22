@@ -1,3 +1,5 @@
+import gzip
+import json
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -868,6 +870,55 @@ async def test_laadcheck(hass: HomeAssistant, basis, freezer, opties, stand, een
     assert (laden.get("bereik"), laden.get("bron"), laden.get("status")) == (bereik, bron, status)
     st = hass.states.get("sensor.reistijd_vertrek")
     assert st.attributes["laden"] == status and st.attributes["bereik"] == bereik
+
+
+def _ndw_palen():
+    def paal(lat, lon, kw, vrij, naam):
+        stekker = {"total": 4, "available": vrij, "power_max": kw * 1000.0, "connector_type": "CCS"}
+        return {
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {"country": "NLD", "operator_name": naam, "address": "Weg 1", "availabilities": [stekker]},
+        }
+
+    lat, lon = _route().punten[-1]
+    lijst = [paal(lat, lon, 11, 2, "Straat"), paal(lat + 0.3, lon, 300, 4, "Te ver")]
+    return gzip.compress(json.dumps({"type": "FeatureCollection", "features": lijst}).encode())
+
+
+async def test_laadpalen_op_de_kaart(hass: HomeAssistant, basis, freezer):
+    """Alleen als het aan staat; bij moeten laden valt de paal bij de afspraak op."""
+    freezer.move_to(basis["start"] - timedelta(hours=5))
+    haal = AsyncMock(return_value=_ndw_palen())
+    with patch(f"{CC}.coordinator.laadpalen.haal", haal):
+        entry, _, _ = await _installeer(hass, {**OPTIES, "auto_bereik": 60})
+        c = entry.runtime_data
+        a = c.data["afspraken"][0]
+        assert (await c.async_kaart(a))["laadpalen"] == [] and not haal.called
+        with (
+            patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+            patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+        ):
+            hass.config_entries.async_update_entry(entry, options={**entry.options, "laadpalen": True})
+            await hass.async_block_till_done()
+        c = entry.runtime_data
+        a = c.data["afspraken"][0]
+        assert a["laden"]["status"] == "terugreis"
+        # Een storing bij TomTom (buitenland) laat de Nederlandse palen staan.
+        with patch(f"{CC}.coordinator.laadpalen.haal_tomtom", AsyncMock(side_effect=ValueError)) as tomtom_palen:
+            palen = (await c.async_kaart(a))["laadpalen"]
+        assert tomtom_palen.called
+        assert [(p["naam"], p["vrij"], p["bij_doel"], p["tip"]) for p in palen] == [("Straat", 2, True, True)]
+        await c.async_kaart(a)
+        assert haal.call_count == 1  # daarna uit het geheugen
+
+
+async def test_laadpalen_storing(hass: HomeAssistant, basis):
+    """NDW onbereikbaar: de kaart werkt gewoon door zonder laadpalen."""
+    with patch(f"{CC}.coordinator.laadpalen.haal", AsyncMock(side_effect=TimeoutError)):
+        entry, _, _ = await _installeer(hass, {**OPTIES, "laadpalen": True})
+        c = entry.runtime_data
+        kaart = await c.async_kaart(c.data["afspraken"][0])
+    assert kaart["laadpalen"] == [] and "drukte" in kaart
 
 
 async def test_laden_instellen(hass: HomeAssistant, basis):
