@@ -1,7 +1,7 @@
 name: Release
 
-# Hangt reistijd_afspraken.zip aan elke release. HACS installeert die zip (zip_release in hacs.json),
-# zodat GitHub de downloads per versie telt. Zonder de zip is een release niet te installeren.
+# Hangt reistijd_afspraken.zip aan elke release. HACS installeert die zip (zip_release in hacs.json);
+# zonder de zip is een release niet te installeren.
 
 on:
   release:
