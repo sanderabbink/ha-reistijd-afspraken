@@ -64,7 +64,7 @@
   const ovroute = await (await fetch("route-ov.json")).json();
   // Een echte autoroute Utrecht → Parijs (OpenStreetMap), met voorbeeldmeldingen uit drie landen.
   const parijsroute = await (await fetch("route-parijs.json")).json();
-  // Laadpalen langs deze routes: een momentopname van NDW; de plekken in het buitenland zijn voorbeelden.
+  // Laadpalen langs deze routes: een momentopname van NDW, MOW en data.gouv.fr.
   const laadpalen = await (await fetch("laadpalen.json")).json();
   const AVATAR = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b8def"/><circle cx="32" cy="25" r="12" fill="#fff"/><path d="M10 60c2-13 11-20 22-20s20 7 22 20z" fill="#fff"/></svg>');
   const min = 60000;

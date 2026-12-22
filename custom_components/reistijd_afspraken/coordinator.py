@@ -40,6 +40,7 @@ from .bronnen import (
     frankrijk,
     gipod,
     laadpalen,
+    laadpalen_eu,
     meldingen,
     ndw,
     osm,
@@ -1487,6 +1488,42 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._tt_meldingen[k] = (time.monotonic(), lijst)
         return lijst
 
+    async def _zoek_laadpalen(self, punten: list[tuple[float, float]], bij_doel: bool) -> list[dict[str, Any]]:
+        """NDW, dan de open data van de buurlanden, dan TomTom. Valt er één uit, dan blijft de rest."""
+        sessie = async_get_clientsession(self.hass)
+        # Terug naar huis: laadpalen in je eigen straat hoeven er niet op.
+        lijn = await self.hass.async_add_executor_job(laadpalen.Lijn, punten, bij_doel)
+        ruw = await self.opendata.laadpalen_ruw()
+        palen, grens = await self.hass.async_add_executor_job(laadpalen.langs_route, ruw or b"", lijn)
+        vragen = {
+            land: laadpalen_eu.haal_land(
+                sessie,
+                land,
+                grens.stuk,
+                grens.doel,
+                snel_kw=laadpalen.SNEL_KW,
+                snel_km=laadpalen.SNEL_MAX_KM,
+                doel_km=laadpalen.DOEL_MAX_KM,
+            )
+            for land in laadpalen_eu.landen([*grens.stuk, *([grens.doel] if grens.doel else [])])
+        }
+        if sleutel_tt := self.tomtom_sleutel():
+            if stuk := laadpalen.buitenland(grens.buiten):
+                vragen["TomTom"] = laadpalen.haal_tomtom(sessie, sleutel_tt, stuk)
+            if grens.doel and grens.buiten and grens.buiten[-1][0] == grens.doel:
+                vragen["TomTom bestemming"] = laadpalen.haal_tomtom_doel(sessie, sleutel_tt, grens.doel)
+        for bron, uitkomst in zip(vragen, await asyncio.gather(*vragen.values(), return_exceptions=True), strict=True):
+            if isinstance(uitkomst, Exception):
+                # Alleen de tekst van onze eigen fout: die bevat de sleutel nooit.
+                reden = uitkomst if isinstance(uitkomst, RuntimeError) else type(uitkomst).__name__
+                _LOGGER.debug("Laadpalen van %s mislukt: %s", bron, reden)
+            elif isinstance(uitkomst, BaseException):
+                raise uitkomst
+            else:
+                _LOGGER.debug("Laadpalen van %s: %d", bron, len(uitkomst))
+                palen += [p for rij in uitkomst if (p := lijn.plaats(rij))]
+        return await self.hass.async_add_executor_job(laadpalen.kies, palen, lijn.km[-1])
+
     async def _laadpalen(
         self, k: str, afspraak: dict[str, Any], punten: list[tuple[float, float]]
     ) -> list[dict[str, Any]]:
@@ -1495,21 +1532,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         k = f"{k}|{len(punten)}|{punten[0]}|{punten[-1]}"
         tijd, palen = self._palen.get(k, (-1e9, []))
         if time.monotonic() - tijd > LAADPALEN_MAX_LEEFTIJD:
-            palen, buiten = [], []
-            if ruw := await self.opendata.laadpalen_ruw():
-                # Terug naar huis: laadpalen in je eigen straat hoeven er niet op.
-                palen, buiten = await self.hass.async_add_executor_job(laadpalen.langs_route, ruw, punten, not terug)
-            sleutel_tt = self.tomtom_sleutel()
-            if sleutel_tt and (stuk := laadpalen.buitenland(buiten)):
-                try:
-                    palen += await laadpalen.haal_tomtom(
-                        async_get_clientsession(self.hass), sleutel_tt, stuk, None if terug else punten[-1]
-                    )
-                except Exception as err:  # noqa: BLE001 - dan blijven de Nederlandse over
-                    # Alleen de tekst van onze eigen fout: die bevat de sleutel nooit.
-                    reden = err if isinstance(err, RuntimeError) else type(err).__name__
-                    _LOGGER.debug("Laadpalen in het buitenland mislukt: %s", reden)
-            palen.sort(key=lambda p: p["km"])
+            palen = await self._zoek_laadpalen(punten, not terug)
             _begrens(self._palen, 20)
             self._palen[k] = (time.monotonic(), palen)
         zo = datetime.fromisoformat(afspraak["vertrek"]) - dt_util.now() < timedelta(hours=2)

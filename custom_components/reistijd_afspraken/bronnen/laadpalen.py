@@ -1,7 +1,8 @@
 """Laadpalen langs de route: snelladers onderweg en gewone laadpalen bij de afspraak.
 
 Nederland: open data van NDW (alle openbare laadpalen, met hoeveel er nu vrij zijn).
-Daarbuiten: TomTom zoekt snelladers langs het stuk route in het buitenland.
+Duitsland, Vlaanderen en Frankrijk: eigen open data (laadpalen_eu.py).
+De rest van het buitenland: TomTom, met de eigen sleutel.
 """
 
 from __future__ import annotations
@@ -10,8 +11,9 @@ import gzip
 import io
 import itertools
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import aiohttp
@@ -21,6 +23,7 @@ from .ndw import _Raster
 
 NDW_URL = "https://opendata.ndw.nu/charging_point_locations.geojson.gz"
 TOMTOM_URL = "https://api.tomtom.com/search/2/searchAlongRoute/electric%20vehicle%20station.json"
+TOMTOM_DICHTBIJ_URL = "https://api.tomtom.com/search/2/nearbySearch/.json"
 TOMTOM_LAADSTATION = "7309"  # categorie "electric vehicle station"
 TOMTOM_MAX_PUNTEN = 200
 
@@ -31,7 +34,14 @@ DOEL_MAX_KM = 0.6  # zo ver mag een laadpaal van de afspraak liggen (lopen)
 MAX_SNEL = 24
 MAX_DOEL = 8
 SAMEN_KM = 0.075  # palen van dezelfde aanbieder zo dicht bij elkaar zijn één plek
+DUBBEL_KM = 0.15  # dezelfde plek uit twee bronnen
 NL_VAK = 0.05  # graden; vakjes met een laadpaal van NDW horen bij Nederland
+HUIS_KM = 3  # zo dicht bij huis sturen we geen punten naar de open data van de buurlanden
+DOEL_NL_KM = 1.2  # Nederlandse laadpalen zo dichtbij: de bestemming ligt in Nederland
+# In het NDW-bestand staan een paar buitenlandse palen als Nederlands (drie in Antwerpen), dus één
+# paal zegt niets: minimaal zoveel in de buurt (per grof vak, per fijn vak, bij de bestemming).
+MIN_GROF, MIN_FIJN, MIN_DOEL = 10, 4, 2
+GRENS_VAK = 0.02  # fijner, voor de open data: ook vlak over de grens zoeken
 BUITENLAND_MIN_KM = 10
 RESERVE = 0.1  # zelfde reserve als de laadcheck
 
@@ -108,6 +118,7 @@ def _samen(palen: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 q["kw"] = max(q["kw"], p["kw"])
                 if q["totaal"] is not None and p["totaal"] is not None:
                     q["totaal"] += p["totaal"]
+                if q["vrij"] is not None and p["vrij"] is not None:
                     q["vrij"] += p["vrij"]
                 break
         else:
@@ -127,63 +138,126 @@ def _verspreid(
     return [vakken[v] for v in sorted(vakken)]
 
 
-def langs_route(
-    data: bytes, punten: Sequence[Punt], bij_doel: bool = True
-) -> tuple[list[dict[str, Any]], list[tuple[Punt, float]]]:
-    """Laadpalen van NDW langs de route, en de routepunten (met km) die buiten Nederland liggen."""
-    if len(punten) < 2:
-        return [], []
-    route = list(punten)
-    km = _afstanden(route)
-    raster = _Ruim(route)
+class Lijn:
+    """De route, om laadpalen op hun plek te zetten: hoever onderweg en of je er kunt lopen."""
+
+    def __init__(self, punten: Sequence[Punt], bij_doel: bool = True) -> None:
+        self.punten = list(punten)
+        self.km = _afstanden(self.punten)
+        self.bij_doel = bij_doel
+        self._raster = _Ruim(self.punten)
+
+    @property
+    def doel(self) -> Punt | None:
+        return self.punten[-1] if self.bij_doel else None
+
+    def plaats(self, paal: Mapping[str, Any]) -> dict[str, Any] | None:
+        """De paal met km, bij_doel en lopen erbij; None als hij niet op de kaart hoort."""
+        plek = (paal["lat"], paal["lon"])
+        tot_doel = afstand_km(plek, self.punten[-1])
+        dichtbij = self.bij_doel and tot_doel <= DOEL_MAX_KM
+        if not dichtbij and paal["kw"] < SNEL_KW:
+            return None
+        i = len(self.punten) - 1 if dichtbij else self._raster.dichtstbij(plek, SNEL_MAX_KM)
+        if i is None:
+            return None
+        return {
+            "vrij": None,
+            **paal,
+            "lat": round(plek[0], 5),
+            "lon": round(plek[1], 5),
+            "km": round(self.km[i], 1),
+            "bij_doel": dichtbij,
+            "lopen": round(tot_doel * 1000) if dichtbij else None,
+        }
+
+
+@dataclass
+class Grens:
+    """Wat er van de route (misschien) buiten Nederland ligt."""
+
+    buiten: list[tuple[Punt, float]]  # zeker buiten Nederland, met km onderweg (voor TomTom)
+    stuk: list[Punt]  # ruimer, voor de open data: zonder het Nederlandse deel en zonder je huis
+    doel: Punt | None  # de bestemming, als die over de grens ligt
+
+
+def langs_route(data: bytes, lijn: Lijn) -> tuple[list[dict[str, Any]], Grens]:
+    """Laadpalen van NDW langs de route, en welk stuk van de route over de grens ligt."""
+    route = lijn.punten
     marge = 0.03
     zuid, noord = min(p[0] for p in route) - marge, max(p[0] for p in route) + marge
     west, oost = min(p[1] for p in route) - marge, max(p[1] for p in route) + marge
-    snel: list[dict[str, Any]] = []
-    doel: list[dict[str, Any]] = []
-    nederland: set[tuple[int, int]] = set()
-    for f in _stuks(data):
+    uit: list[dict[str, Any]] = []
+    grof: Counter[tuple[int, int]] = Counter()
+    fijn: Counter[tuple[int, int]] = Counter()
+    doel, bij_doel = lijn.doel, 0
+    for f in _stuks(data) if data else ():
         try:
             lon, lat = (float(x) for x in f["geometry"]["coordinates"][:2])
             eig = f.get("properties") or {}
             if eig.get("country") == "NLD":
-                nederland.add((int(lat / NL_VAK), int(lon / NL_VAK)))
+                grof[int(lat / NL_VAK), int(lon / NL_VAK)] += 1
+                fijn[int(lat / GRENS_VAK), int(lon / GRENS_VAK)] += 1
+                if doel and abs(lat - doel[0]) < 0.02 and afstand_km((lat, lon), doel) <= DOEL_NL_KM:
+                    bij_doel += 1
             if not (zuid <= lat <= noord and west <= lon <= oost):
                 continue
             if (stekker := _aansluiting(eig.get("availabilities"))) is None or not stekker[1]:
                 continue
         except (KeyError, TypeError, ValueError):
             continue
-        tot_doel = afstand_km((lat, lon), route[-1])
-        dichtbij = bij_doel and tot_doel <= DOEL_MAX_KM
-        if not dichtbij and stekker[0] < SNEL_KW:
-            continue
-        i = raster.dichtstbij((lat, lon), SNEL_MAX_KM)
-        if i is None:
-            continue
-        paal = {
-            "lat": round(lat, 5),
-            "lon": round(lon, 5),
-            "naam": eig.get("operator_name") or eig.get("owner_name") or "Laadpaal",
-            "adres": eig.get("address") or "",
-            "kw": stekker[0],
-            "totaal": stekker[1],
-            "vrij": stekker[2],
-            "km": round(km[-1] if dichtbij else km[i], 1),
-            "bij_doel": dichtbij,
-            "lopen": round(tot_doel * 1000) if dichtbij else None,
-            "bron": "NDW",
-        }
-        (doel if dichtbij else snel).append(paal)
+        paal = lijn.plaats(
+            {
+                "lat": lat,
+                "lon": lon,
+                "naam": eig.get("operator_name") or eig.get("owner_name") or "Laadpaal",
+                "adres": eig.get("address") or "",
+                "kw": stekker[0],
+                "totaal": stekker[1],
+                "vrij": stekker[2],
+                "bron": "NDW",
+            }
+        )
+        if paal:
+            uit.append(paal)
 
-    def in_nederland(p: Punt) -> bool:
-        i, j = int(p[0] / NL_VAK), int(p[1] / NL_VAK)
-        return any((i + a, j + b) in nederland for a in (-1, 0, 1) for b in (-1, 0, 1))
+    def in_nederland(p: Punt, vakjes: Counter[tuple[int, int]], maat: float, minimaal: int) -> bool:
+        i, j = int(p[0] / maat), int(p[1] / maat)
+        return sum(vakjes[i + a, j + b] for a in (-1, 0, 1) for b in (-1, 0, 1)) >= minimaal
 
-    buiten = [(p, km[i]) for i, p in enumerate(route) if not in_nederland(p)] if nederland else []
-    doel = sorted(_samen(doel), key=lambda p: p["lopen"])[:MAX_DOEL]
-    snel = _verspreid(_samen(snel), MAX_SNEL, 0, km[-1], lambda p: (p["vrij"] > 0, min(p["kw"], 300), p["totaal"]))
-    return [*snel, *doel], buiten
+    buiten = [(p, lijn.km[i]) for i, p in enumerate(route) if not in_nederland(p, grof, NL_VAK, MIN_GROF)]
+    # Aaneengesloten, van het eerste tot het laatste punt over de grens.
+    eind = lijn.km[-1] - (0 if lijn.bij_doel else HUIS_KM)
+    over = [
+        i
+        for i, p in enumerate(route)
+        if HUIS_KM <= lijn.km[i] <= eind and not in_nederland(p, fijn, GRENS_VAK, MIN_FIJN)
+    ]
+    return uit, Grens(buiten, route[over[0] : over[-1] + 1] if over else [], doel if bij_doel < MIN_DOEL else None)
+
+
+def kies(palen: Sequence[Mapping[str, Any]], lengte: float) -> list[dict[str, Any]]:
+    """Wat er op de kaart komt: per plek één, geen dubbele uit twee bronnen, en niet te veel.
+    De volgorde van de bronnen telt: de eerste wint."""
+    uit: list[dict[str, Any]] = []
+    for p in _samen([dict(p) for p in palen]):
+        # In het Duitse register staan ook particulieren met hun eigen wallbox: één punt, op naam.
+        if p["bron"] == "Bundesnetzagentur" and p["totaal"] == 1 and p["kw"] <= 22:
+            continue
+        plek = (p["lat"], p["lon"])
+        if not any(q["bron"] != p["bron"] and afstand_km(plek, (q["lat"], q["lon"])) <= DUBBEL_KM for q in uit):
+            uit.append(p)
+    doel = sorted((p for p in uit if p["bij_doel"]), key=lambda p: p["lopen"])
+    # Een snellader bij de afspraak mag niet wegvallen achter een rij gewone palen.
+    doel = sorted(doel[:MAX_DOEL] + [p for p in doel[MAX_DOEL:] if p["kw"] >= SNEL_KW][:2], key=lambda p: p["lopen"])
+    snel = _verspreid(
+        [p for p in uit if not p["bij_doel"]],
+        MAX_SNEL,
+        0,
+        lengte,
+        lambda p: (p["vrij"] is None or p["vrij"] > 0, min(p["kw"], 300), p["totaal"] or 0),
+    )
+    return [*snel, *doel]
 
 
 def buitenland(buiten: Sequence[tuple[Punt, float]]) -> list[tuple[Punt, float]]:
@@ -195,72 +269,74 @@ def buitenland(buiten: Sequence[tuple[Punt, float]]) -> list[tuple[Punt, float]]
     return uit if uit[-1] == buiten[-1] else [*uit, buiten[-1]]
 
 
-def lees_tomtom(data: Any, stuk: Sequence[tuple[Punt, float]], doel: Punt | None) -> list[dict[str, Any]]:
-    """Antwoord van TomTom (Along Route Search) naar dezelfde vorm als NDW."""
+def lees_tomtom(data: Any, min_kw: int = SNEL_KW) -> list[dict[str, Any]]:
+    """Antwoord van TomTom (Search API) naar dezelfde vorm als de andere bronnen."""
     uit = []
     for r in (data or {}).get("results") or [] if isinstance(data, dict) else []:
         plek = r.get("position") or {}
-        lat, lon = plek.get("lat"), plek.get("lon")
-        if lat is None or lon is None:
+        if plek.get("lat") is None or plek.get("lon") is None:
             continue
-        lat, lon = float(lat), float(lon)
         park = r.get("chargingPark") or {}
         park = park[0] if isinstance(park, list) and park else park
         stekkers = (park.get("connectors") if isinstance(park, dict) else None) or []
         kw = max((float(c.get("ratedPowerKW") or 0) for c in stekkers), default=0)
-        if kw < SNEL_KW:
+        if kw < min_kw:
             continue
         poi = r.get("poi") or {}
         merk = next((b.get("name") for b in poi.get("brands") or [] if b.get("name")), None)
-        dichtbij = doel is not None and afstand_km((lat, lon), doel) <= DOEL_MAX_KM
-        km = min(stuk, key=lambda s: afstand_km((lat, lon), s[0]))[1]
         uit.append(
             {
-                "lat": round(lat, 5),
-                "lon": round(lon, 5),
-                "naam": merk or poi.get("name") or "Snellader",
+                "lat": float(plek["lat"]),
+                "lon": float(plek["lon"]),
+                "naam": merk or poi.get("name") or "Laadpaal",
                 "adres": (r.get("address") or {}).get("freeformAddress") or "",
                 "kw": round(kw),
                 "totaal": None,
                 "vrij": None,
-                "km": round(km, 1),
-                "bij_doel": dichtbij,
-                "lopen": round(afstand_km((lat, lon), doel) * 1000) if dichtbij and doel else None,
                 "bron": "TomTom",
             }
         )
     return uit
 
 
-async def haal_tomtom(
-    sessie: aiohttp.ClientSession,
-    sleutel: str,
-    stuk: Sequence[tuple[Punt, float]],
-    doel: Punt | None,
-    timeout: float = 15,
-) -> list[dict[str, Any]]:
-    """Snelladers langs een stuk route. Fouten zonder sleutel in de tekst."""
+async def _tomtom(sessie: aiohttp.ClientSession, methode: str, url: str, **kw: Any) -> Any:
     try:
-        async with sessie.post(
-            TOMTOM_URL,
-            params={
-                "key": sleutel,
-                "maxDetourTime": "420",
-                "limit": "20",
-                "categorySet": TOMTOM_LAADSTATION,
-                "minPowerKW": str(SNEL_KW),
-                "spreadingMode": "plan",
-            },
-            json={"route": {"points": [{"lat": round(p[0], 5), "lon": round(p[1], 5)} for p, _ in stuk]}},
-            timeout=aiohttp.ClientTimeout(total=timeout),
-        ) as resp:
+        async with sessie.request(methode, url, timeout=aiohttp.ClientTimeout(total=15), **kw) as resp:
             if resp.status >= 400:
                 raise RuntimeError(f"TomTom gaf HTTP {resp.status}")
-            data = await resp.json(content_type=None)
+            return await resp.json(content_type=None)
     except (TimeoutError, aiohttp.ClientError, ValueError) as err:
         # Bewust zonder `from err`: de oorspronkelijke fout bevat de URL met sleutel.
         raise RuntimeError(f"TomTom niet bereikbaar ({type(err).__name__})") from None
-    return lees_tomtom(data, stuk, doel)
+
+
+async def haal_tomtom(
+    sessie: aiohttp.ClientSession, sleutel: str, stuk: Sequence[tuple[Punt, float]]
+) -> list[dict[str, Any]]:
+    """Snelladers langs een stuk route. Fouten zonder sleutel in de tekst."""
+    params = {
+        "key": sleutel,
+        "maxDetourTime": "420",
+        "limit": "20",
+        "categorySet": TOMTOM_LAADSTATION,
+        "minPowerKW": str(SNEL_KW),
+        "spreadingMode": "plan",
+    }
+    punten = [{"lat": round(p[0], 5), "lon": round(p[1], 5)} for p, _ in stuk]
+    return lees_tomtom(await _tomtom(sessie, "POST", TOMTOM_URL, params=params, json={"route": {"points": punten}}))
+
+
+async def haal_tomtom_doel(sessie: aiohttp.ClientSession, sleutel: str, doel: Punt) -> list[dict[str, Any]]:
+    """Alle laadpalen rond de bestemming, voor landen zonder eigen open data."""
+    params = {
+        "key": sleutel,
+        "lat": f"{doel[0]:.5f}",
+        "lon": f"{doel[1]:.5f}",
+        "radius": str(round(DOEL_MAX_KM * 1000)),
+        "limit": "20",
+        "categorySet": TOMTOM_LAADSTATION,
+    }
+    return lees_tomtom(await _tomtom(sessie, "GET", TOMTOM_DICHTBIJ_URL, params=params), 0)
 
 
 def markeer(
@@ -293,7 +369,7 @@ def markeer(
         p["tip"] = True
     if bij_afspraak:
         for p in sorted(
-            (p for p in uit if p["bij_doel"]), key=lambda p: (nu and p["vrij"] == 0, p["lopen"] if p["lopen"] else 0)
+            (p for p in uit if p["bij_doel"]), key=lambda p: (nu and p["vrij"] == 0, p["kw"] < 7, p["lopen"] or 0)
         )[:2]:
             p["tip"] = True
     return uit

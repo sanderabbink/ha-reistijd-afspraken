@@ -302,8 +302,16 @@ voor de aanbieder, het vermogen en hoeveel er nu vrij zijn. Moet je volgens de l
 vallen de beste plekken groen op: snelladers die je met deze accu haalt en, als het alleen om de
 terugreis gaat, ook laadpalen bij je afspraak. Ze staan dan ook bij *Laden* naast de kaart.
 
-- Nederland: open data van NDW, hooguit eens per tien minuten opgehaald als je een kaart opent.
-- Buitenland: snelladers via TomTom (met je eigen sleutel), zonder hoeveel er vrij zijn.
+| Land | Bron | Sleutel nodig |
+|---|---|---|
+| Nederland | NDW, met hoeveel er nu vrij zijn | nee |
+| Duitsland | Bundesnetzagentur | nee |
+| Vlaanderen | departement MOW | nee |
+| Frankrijk | data.gouv.fr | nee |
+| Brussel, Wallonië en andere landen | TomTom | ja, je eigen TomTom-sleutel |
+
+- De laadpalen worden hooguit eens per tien minuten opgehaald, en alleen als je een kaart opent.
+- Buiten Nederland is niet bekend hoeveel er vrij zijn.
 - Of je pas, app of stekker er past, weet de kaart niet. Kijk dat na voor je vertrekt.
 
 In de lijst staat een batterij-icoon als je moet laden: oranje voor de terugreis, rood als je de
@@ -798,6 +806,11 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   aankomsttijd naar Transitous. Geen namen of titels van afspraken.
 - Voor de regen gaat het startpunt van een fietsrit, afgerond op ongeveer een kilometer, naar
   Buienradar, alleen binnen 2 uur voor vertrek.
+- Staan de laadpalen aan en gaat een autorit de grens over, dan gaat alleen het stuk over de grens
+  (en een bestemming in dat land) naar de laadpalendienst van dat land: Esri (Duits register), het
+  departement MOW (Vlaanderen) of Opendatasoft (Frankrijk). De eerste 3 kilometer rond je huis gaan
+  nooit mee. In de grensstreek kan er een stukje Nederland bij zitten. Met een TomTom-sleutel gaat
+  het buitenlandse stuk ook naar TomTom.
 - NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
 
 ## Overstappen van een eigen opzet

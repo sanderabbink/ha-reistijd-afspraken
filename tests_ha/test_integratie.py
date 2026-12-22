@@ -903,11 +903,21 @@ async def test_laadpalen_op_de_kaart(hass: HomeAssistant, basis, freezer):
         c = entry.runtime_data
         a = c.data["afspraken"][0]
         assert a["laden"]["status"] == "terugreis"
-        # Een storing bij TomTom (buitenland) laat de Nederlandse palen staan.
-        with patch(f"{CC}.coordinator.laadpalen.haal_tomtom", AsyncMock(side_effect=ValueError)) as tomtom_palen:
+        # Een storing bij TomTom laat de andere bronnen staan; Duitsland vult de grensstreek aan.
+        lat, lon = _route().punten[-1]
+        bocholt = {"lat": lat + 0.002, "lon": lon, "naam": "Bocholt", "adres": "", "kw": 22, "totaal": 2, "bron": "X"}
+        with (
+            patch(f"{CC}.coordinator.laadpalen.haal_tomtom", AsyncMock(side_effect=ValueError)) as tomtom_palen,
+            patch(f"{CC}.coordinator.laadpalen.haal_tomtom_doel", AsyncMock(side_effect=ValueError)),
+            patch(f"{CC}.coordinator.laadpalen_eu.landen", return_value=["duitsland", "frankrijk"]),
+            patch(f"{CC}.coordinator.laadpalen_eu.haal_land", AsyncMock(side_effect=[[bocholt], TimeoutError])),
+        ):
             palen = (await c.async_kaart(a))["laadpalen"]
         assert tomtom_palen.called
-        assert [(p["naam"], p["vrij"], p["bij_doel"], p["tip"]) for p in palen] == [("Straat", 2, True, True)]
+        assert [(p["naam"], p["vrij"], p["bij_doel"], p["tip"]) for p in palen] == [
+            ("Straat", 2, True, True),
+            ("Bocholt", None, True, True),
+        ]
         await c.async_kaart(a)
         assert haal.call_count == 1  # daarna uit het geheugen
 

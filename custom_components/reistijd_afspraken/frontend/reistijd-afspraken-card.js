@@ -1153,7 +1153,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (a.laden) {
       const l = laadTekst(a.laden);
       const tips = ((d && d.laadpalen) || []).filter((p) => p.tip).slice(0, 4).map((p) =>
-        `⚡ ${p.bij_doel ? "bij je afspraak" : `na ${Math.round(p.km)} km`}: ${esc(p.naam)}, ${p.kw} kW${p.totaal ? `, nu ${p.vrij} van ${p.totaal} vrij` : ""}`);
+        `⚡ ${p.bij_doel ? "bij je afspraak" : `na ${Math.round(p.km)} km`}: ${esc(p.naam)}, ${p.kw} kW${p.totaal && p.vrij != null ? `, nu ${p.vrij} van ${p.totaal} vrij` : ""}`);
       secties.push(this._sectie(modus === "fiets" ? "mdi:battery-charging" : "mdi:ev-station", l.kl, "Laden", this._pil(l.kort, l.kl), [...l.sub, ...tips]));
     }
     if (meld.length) secties.push(this._meldRij(meld));
@@ -1511,7 +1511,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     // Laadpalen: klein en rustig; de beste plekken groot en groen als je moet laden.
     // De gewone komen vooraan in de lijst, zodat meldingen en flitsers erboven liggen.
     for (const p of g.palen || []) {
-      const vrij = p.totaal ? `nu <b>${p.vrij} van ${p.totaal}</b> vrij` : "";
+      const vrij = !p.totaal ? "" : p.vrij == null ? `${p.totaal} ${p.totaal === 1 ? "plek" : "plekken"}` : `nu <b>${p.vrij} van ${p.totaal}</b> vrij`;
       items[p.tip ? "push" : "unshift"]({ c: [p.lon, p.lat], kl: p.tip ? "#3ecf6e" : "#6f8f7c", ic: "mdi:ev-station", mini: !p.tip, tip: p.tip,
         kop: `${p.tip ? "Goede laadplek" : p.kw >= 50 ? "Snellader" : "Laadpaal"} · bron: ${esc(p.bron)}`,
         tekst: `<b>${esc(p.naam)}</b> · ${p.kw} kW${vrij ? " · " + vrij : ""}<br>${p.bij_doel ? `${p.lopen} m van je afspraak` : `na ${Math.round(p.km)} km`}${p.adres ? " · " + esc(p.adres) : ""}` });
