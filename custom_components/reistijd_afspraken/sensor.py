@@ -124,6 +124,10 @@ class VertrekSensor(_Basis, SensorEntity):
             # Doorrijden vanaf de vorige afspraak (Afspraken achter elkaar): welke, en hoeveel te laat.
             "vanaf": v.get("vanaf"),
             "krap": v.get("krap"),
+            # Laadcheck (als er een actieradius is ingesteld): niet_nodig, terugreis of heenreis.
+            "laden": (v.get("laden") or {}).get("status"),
+            "bereik": (v.get("laden") or {}).get("bereik"),
+            "bereik_over": (v.get("laden") or {}).get("over"),
             # De terugreis na deze afspraak (als de agenda een eindtijd heeft).
             "terug_vertrek": terug.get("vertrek"),
             "thuis": terug.get("thuis"),

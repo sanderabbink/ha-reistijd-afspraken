@@ -329,6 +329,63 @@ def extra_marge(titel: str) -> int:
     return 0
 
 
+LAAD_RESERVE = 0.1  # zo veel van de actieradius houd je over (kou, wind, omrijden)
+LADEN_NIET, LADEN_TERUG, LADEN_HEEN = "niet_nodig", "terugreis", "heenreis"
+
+
+def laadcheck(
+    afspraken: list[dict[str, Any]],
+    bereik: Mapping[str, tuple[float | None, float | None]],
+    nu: datetime,
+    thuis: tuple[float, float] | None,
+    tijdzone: Any = None,
+) -> None:
+    """Haal je de rit heen en terug zonder laden? Zet `laden` bij elke afspraak met een bekende
+    actieradius. `bereik` is per vervoer (volle accu, stand van de sensor) in km.
+
+    De sensor zegt hoe ver je nu komt en telt daarom alleen voor ritten van vandaag; daarna gaan we
+    uit van een volle accu. Rijd je door vanaf de vorige afspraak, dan tellen die kilometers mee."""
+    gereden: dict[tuple[str, str], tuple[str, float]] = {}
+    for a in sorted(afspraken, key=lambda x: _als_datetime(x.get("start")) or nu):
+        a.pop("laden", None)
+        vervoer = a.get("vervoer") or "auto"
+        vol, stand = bereik.get(vervoer) or (None, None)
+        start, vertrek = _als_datetime(a.get("start")), _als_datetime(a.get("vertrek"))
+        if start is None or vertrek is None or a.get("km") is None:
+            continue
+        vandaag = (vertrek.astimezone(tijdzone) if tijdzone else vertrek).date() <= nu.date()
+        van_sensor = stand is not None and vandaag
+        km = stand if van_sensor else vol
+        # De sensor weet al wat er gereden is: ben je er al, dan telt alleen de terugreis nog.
+        heen = 0.0 if van_sensor and start <= nu else float(a["km"])
+        vorige = gereden.get((str(a.get("vanaf")), str(a.get("vanaf_start")))) if a.get("vanaf") else None
+        if vorige and vorige[0] == vervoer:
+            heen += vorige[1]
+        gereden[(a["titel"], a["start"])] = (vervoer, heen)
+        if km is None or km < 0:
+            continue
+        terug: float | None = None
+        if not a.get("door_naar"):
+            reis = a.get("terug") or {}
+            naar = a.get("naar") or {}
+            if reis.get("km") is not None and reis.get("vervoer", vervoer) == vervoer:
+                terug = float(reis["km"])
+            elif a.get("vanaf_huis") or thuis is None or naar.get("lat") is None:
+                terug = float(a["km"])
+            else:
+                terug = afstand_km((naar["lat"], naar["lon"]), thuis) * 1.3  # rechte lijn plus omweg
+        bruikbaar = km * (1 - LAAD_RESERVE)
+        totaal = heen + (terug or 0)
+        a["laden"] = {
+            "status": LADEN_HEEN if heen > bruikbaar else LADEN_TERUG if totaal > bruikbaar else LADEN_NIET,
+            "bereik": round(km),
+            "bron": "sensor" if van_sensor else "ingesteld",
+            "heen": round(heen),
+            "terug": None if terug is None else round(terug),
+            "over": round(km - totaal),
+        }
+
+
 VERSCHOVEN_VENSTER_MIN = 120  # alleen melden in de laatste 2 uur voor vertrek
 
 

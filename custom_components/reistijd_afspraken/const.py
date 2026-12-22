@@ -33,6 +33,11 @@ CONF_FIETSTYPE = "fiets_type"
 CONF_TERUGREIS = "terugreis"  # na de afspraak: de reis terug naar huis
 CONF_ZONDER_ADRES = "zonder_adres"  # agenda-items zonder adres als vermelding in de lijst
 CONF_VERSCHUIVING = "verschuiving_min"  # event als de vertrektijd zoveel minuten verschuift (0: uit)
+# Laadcheck: actieradius (volle accu, km) en/of een sensor van het voertuig (km, mijl of accu in %).
+CONF_AUTO_BEREIK = "auto_bereik"
+CONF_AUTO_BEREIK_SENSOR = "auto_bereik_sensor"
+CONF_FIETS_BEREIK = "fiets_bereik"
+CONF_FIETS_BEREIK_SENSOR = "fiets_bereik_sensor"
 CONF_KETEN_AGENDAS = "keten_agendas"  # afspraken uit deze agenda's: doorrijden vanaf de vorige afspraak
 
 STANDAARD_MARGE = 10

@@ -12,7 +12,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE
+from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE, ATTR_UNIT_OF_MEASUREMENT, PERCENTAGE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
@@ -22,9 +22,13 @@ from .bronnen import rekenen, tomtom
 from .const import (
     CONF_AGENDAS,
     CONF_API_KEY,
+    CONF_AUTO_BEREIK,
+    CONF_AUTO_BEREIK_SENSOR,
     CONF_DAGEN,
     CONF_FIETS,
     CONF_FIETS_AGENDAS,
+    CONF_FIETS_BEREIK,
+    CONF_FIETS_BEREIK_SENSOR,
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
@@ -100,9 +104,11 @@ def _getal(minimum: int, maximum: int, eenheid: str) -> selector.NumberSelector:
 
 # Velden per inklapbaar blok; wat niet in een blok staat, staat bovenaan (het minimum om te beginnen).
 WERK = "werk"
+LADEN = "laden"
 EXTRA = "extra"
 BLOKKEN = {
     WERK: (CONF_WERK_AGENDAS, CONF_GEEN_WERK),
+    LADEN: (CONF_AUTO_BEREIK, CONF_AUTO_BEREIK_SENSOR, CONF_FIETS_BEREIK, CONF_FIETS_BEREIK_SENSOR),
     EXTRA: (
         CONF_TOMTOM,
         CONF_PAUZES,
@@ -166,6 +172,13 @@ def _instellingen_schema(
             ["input_boolean", "switch", "binary_sensor"]
         ),
     }
+    meters = ["sensor", "input_number", "number"]
+    laden: dict[Any, Any] = {
+        vol.Optional(CONF_AUTO_BEREIK, description=voorstel(CONF_AUTO_BEREIK)): _getal(0, 1500, "km"),
+        vol.Optional(CONF_AUTO_BEREIK_SENSOR, description=voorstel(CONF_AUTO_BEREIK_SENSOR)): _entiteit(meters),
+        vol.Optional(CONF_FIETS_BEREIK, description=voorstel(CONF_FIETS_BEREIK)): _getal(0, 500, "km"),
+        vol.Optional(CONF_FIETS_BEREIK_SENSOR, description=voorstel(CONF_FIETS_BEREIK_SENSOR)): _entiteit(meters),
+    }
     extra: dict[Any, Any] = {
         vol.Required(CONF_TOMTOM, default=huidig.get(CONF_TOMTOM, True)): selector.BooleanSelector(),
         vol.Required(CONF_PAUZES, default=huidig.get(CONF_PAUZES, True)): selector.BooleanSelector(),
@@ -210,16 +223,18 @@ def _instellingen_schema(
         ] = _entiteit("sensor")
     # Blokken staan dicht, behalve als er al iets in staat (dan zie je meteen wat afwijkt).
     werk_open = any(huidig.get(k) for k in BLOKKEN[WERK])
+    laden_open = any(huidig.get(k) for k in BLOKKEN[LADEN])
     return vol.Schema(
         {
             **basis,
             vol.Required(WERK): section(vol.Schema(werk), {"collapsed": not werk_open}),
+            vol.Optional(LADEN): section(vol.Schema(laden), {"collapsed": not laden_open}),
             vol.Required(EXTRA): section(vol.Schema(extra), {"collapsed": True}),
         }
     )
 
 
-def _controleer(invoer: dict[str, Any]) -> dict[str, str]:
+def _controleer(hass: HomeAssistant, invoer: dict[str, Any]) -> dict[str, str]:
     fouten: dict[str, str] = {}
     if not invoer.get(CONF_AGENDAS) and not invoer.get(CONF_WERK_AGENDAS):
         fouten[CONF_AGENDAS] = "geen_agendas"
@@ -227,12 +242,17 @@ def _controleer(invoer: dict[str, Any]) -> dict[str, str]:
         rekenen.parse_spitstijden(invoer.get(CONF_SPITSTIJDEN, ""))
     except ValueError:
         fouten["base"] = "spitstijden"
+    # Een accu in % zegt pas iets met de actieradius bij een volle accu erbij.
+    for km, sensor in ((CONF_AUTO_BEREIK, CONF_AUTO_BEREIK_SENSOR), (CONF_FIETS_BEREIK, CONF_FIETS_BEREIK_SENSOR)):
+        st = hass.states.get(invoer[sensor]) if invoer.get(sensor) else None
+        if st and st.attributes.get(ATTR_UNIT_OF_MEASUREMENT) == PERCENTAGE and not invoer.get(km):
+            fouten["base"] = "bereik_nodig"
     return fouten
 
 
 def _schoon(invoer: dict[str, Any]) -> dict[str, Any]:
     uit = dict(invoer)
-    for k in (CONF_MARGE, CONF_VERSCHUIVING, CONF_DAGEN, CONF_INTERVAL):
+    for k in (CONF_MARGE, CONF_VERSCHUIVING, CONF_DAGEN, CONF_INTERVAL, CONF_AUTO_BEREIK, CONF_FIETS_BEREIK):
         if k in uit:
             uit[k] = int(uit[k])
     return uit
@@ -271,7 +291,7 @@ class ReistijdConfigFlow(ConfigFlow, domain=DOMAIN):
         fouten: dict[str, str] = {}
         if user_input is not None:
             user_input = _plat(user_input)
-            fouten = _controleer(user_input)
+            fouten = _controleer(self.hass, user_input)
             if not fouten:
                 await self.async_set_unique_id(user_input[CONF_PERSOON])
                 self._abort_if_unique_id_configured()
@@ -323,7 +343,7 @@ class ReistijdOptionsFlow(OptionsFlow):
         fouten: dict[str, str] = {}
         if user_input is not None:
             user_input = _plat(user_input)
-            fouten = _controleer(user_input)
+            fouten = _controleer(self.hass, user_input)
             nieuw = user_input.get(CONF_PERSOON)
             if not fouten and nieuw and nieuw != self.config_entry.unique_id:
                 if any(

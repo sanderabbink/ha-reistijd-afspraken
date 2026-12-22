@@ -39,6 +39,22 @@
               "geen_werk_entiteit": "Bijvoorbeeld een input_boolean die je aanzet als je vrij bent."
             }
           },
+          "laden": {
+            "name": "Laden (elektrische auto of fiets)",
+            "description": "Optioneel: laat zien of je heen en terug komt zonder te laden.",
+            "data": {
+              "auto_bereik": "Actieradius auto",
+              "auto_bereik_sensor": "Sensor van de auto",
+              "fiets_bereik": "Actieradius fiets",
+              "fiets_bereik_sensor": "Sensor van de fiets"
+            },
+            "data_description": {
+              "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
+              "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
+              "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
+            }
+          },
           "extra": {
             "name": "Meer instellingen",
             "description": "Spits, regen, NDW, flitsers en hoe vaak er gerekend wordt.",
@@ -116,7 +132,8 @@
       "invalid_auth": "TomTom weigert deze sleutel.",
       "cannot_connect": "TomTom is niet bereikbaar. Probeer het later opnieuw.",
       "geen_agendas": "Kies minstens één agenda.",
-      "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30 (onder Meer instellingen)."
+      "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30 (onder Meer instellingen).",
+      "bereik_nodig": "Deze sensor geeft een accupercentage. Vul dan ook de actieradius bij een volle accu in."
     },
     "abort": {
       "already_configured": "Voor deze persoon is de integratie al ingesteld.",
@@ -152,6 +169,22 @@
             "data_description": {
               "werk_agendas": "Deze agenda's worden overgeslagen als de schakelaar hieronder aan staat.",
               "geen_werk_entiteit": "Bijvoorbeeld een input_boolean die je aanzet als je vrij bent."
+            }
+          },
+          "laden": {
+            "name": "Laden (elektrische auto of fiets)",
+            "description": "Optioneel: laat zien of je heen en terug komt zonder te laden.",
+            "data": {
+              "auto_bereik": "Actieradius auto",
+              "auto_bereik_sensor": "Sensor van de auto",
+              "fiets_bereik": "Actieradius fiets",
+              "fiets_bereik_sensor": "Sensor van de fiets"
+            },
+            "data_description": {
+              "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
+              "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
+              "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
             }
           },
           "extra": {
@@ -210,7 +243,8 @@
       "cannot_connect": "TomTom is niet bereikbaar. Probeer het later opnieuw.",
       "geen_agendas": "Kies minstens één agenda.",
       "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30 (onder Meer instellingen).",
-      "persoon_bestaat": "Voor deze persoon is de integratie al ingesteld."
+      "persoon_bestaat": "Voor deze persoon is de integratie al ingesteld.",
+      "bereik_nodig": "Deze sensor geeft een accupercentage. Vul dan ook de actieradius bij een volle accu in."
     }
   },
   "entity": {

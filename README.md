@@ -281,6 +281,24 @@ op één dag meer keer in je agenda's (bijv. *Geen opkomst* bij twee groepen), d
 met alle tijden: *zaterdag 26 december 10:45–12:15 · 14:00–16:00*. Het attribuut `zonder_adres`
 houdt de losse items.
 
+### Laden met een elektrische auto of fiets
+
+Optioneel: de kaart zegt of je heen en terug komt zonder te laden. Vul je niets in, dan zie je er
+niets van. Onder *Configureren → Laden* kies je, voor de auto en de fiets apart:
+
+- **Actieradius**: hoe ver je met een volle accu komt.
+- **Sensor**: de actieradius van dit moment uit je auto of fiets, in km of mijl. Een sensor met het
+  accupercentage kan ook; vul dan ook de actieradius in.
+
+De sensor telt voor ritten van vandaag. Voor later, of als de sensor niets geeft, gaat de integratie
+uit van een volle accu met de ingevulde actieradius. Er blijft altijd 10 % over als reserve. Elke rit
+wordt apart bekeken; alleen bij *Afspraken achter elkaar* tellen de kilometers op. Laadtijd of
+laadpalen onderweg zitten er niet in.
+
+In de lijst staat een batterij-icoon als je moet laden: oranje voor de terugreis, rood als je de
+afspraak zelf niet haalt. Voor automatiseringen heeft `sensor.reistijd_vertrek` de attributen `laden`
+(`niet_nodig`, `terugreis` of `heenreis`), `bereik` en `bereik_over` (in km).
+
 ### Korte lijst
 
 Met `max_items` toont de kaart hoogstens zoveel regels, de eerstvolgende eerst (in de editor:
@@ -413,7 +431,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
-regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, marge_extra, bron,
+regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, marge_extra, laden, bron,
 berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`), `verkeer_geschat` (alleen zonder TomTom, als
 de spits geschat is); met het OV ook `delen` (soort, lijn, richting,
 van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
@@ -809,7 +827,9 @@ TomTom. Long drives get a 15-minute break per 2 hours (can be turned
 off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
 The event `reistijd_afspraken_vertrek_verschoven` fires when traffic moves your departure by 5 minutes
 or more (adjustable) in the last 2 hours before you leave. Put `+15` in an appointment's title to
-arrive 15 minutes earlier, for example to park and walk.
+arrive 15 minutes earlier, for example to park and walk. Optionally enter the range of your electric
+car or bicycle, or pick its range or battery sensor, to see whether you can get there and back without
+charging.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
 appointment with an end time (later ones are calculated when you open them). With *Afspraken achter

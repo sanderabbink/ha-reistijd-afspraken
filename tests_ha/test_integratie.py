@@ -839,6 +839,64 @@ async def test_vertrek_verschoven(hass: HomeAssistant, basis, freezer):
     assert len(events) == 2
 
 
+@pytest.mark.parametrize(
+    ("opties", "stand", "eenheid", "bereik", "bron", "status"),
+    [
+        ({"auto_bereik": 400}, None, None, 400, "ingesteld", "niet_nodig"),
+        ({"auto_bereik_sensor": "sensor.auto"}, "60", "km", 60, "sensor", "terugreis"),
+        ({"auto_bereik_sensor": "sensor.auto"}, "20", "mi", 32, "sensor", "heenreis"),
+        ({"auto_bereik": 400, "auto_bereik_sensor": "sensor.auto"}, "50", "%", 200, "sensor", "niet_nodig"),
+        (
+            {"auto_bereik": 400, "auto_bereik_sensor": "sensor.auto"},
+            "unavailable",
+            "km",
+            400,
+            "ingesteld",
+            "niet_nodig",
+        ),
+        ({"auto_bereik_sensor": "sensor.auto"}, "unknown", "km", None, None, None),
+        ({"fiets_bereik": 40}, None, None, None, None, None),
+    ],
+)
+async def test_laadcheck(hass: HomeAssistant, basis, freezer, opties, stand, eenheid, bereik, bron, status):
+    """Ingevulde actieradius of een sensor (km, mijl, %) van de auto."""
+    freezer.move_to(basis["start"] - timedelta(hours=5))
+    if stand is not None:
+        hass.states.async_set("sensor.auto", stand, {"unit_of_measurement": eenheid})
+    entry, _, _ = await _installeer(hass, {**OPTIES, **opties})
+    laden = entry.runtime_data.data["afspraken"][0].get("laden") or {}
+    assert (laden.get("bereik"), laden.get("bron"), laden.get("status")) == (bereik, bron, status)
+    st = hass.states.get("sensor.reistijd_vertrek")
+    assert st.attributes["laden"] == status and st.attributes["bereik"] == bereik
+
+
+async def test_laden_instellen(hass: HomeAssistant, basis):
+    """Een sensor in % vraagt ook om de actieradius; leegmaken zet de laadcheck weer uit."""
+    entry, _, _ = await _installeer(hass)
+    hass.states.async_set("sensor.fiets", "80", {"unit_of_measurement": "%"})
+
+    async def stel_in(laden):
+        res = await hass.config_entries.options.async_init(entry.entry_id)
+        if res["type"] is FlowResultType.MENU:
+            res = await hass.config_entries.options.async_configure(res["flow_id"], {"next_step_id": "init"})
+        with (
+            patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+            patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+        ):
+            res = await hass.config_entries.options.async_configure(
+                res["flow_id"], {**_blokken(OPTIES), "laden": laden}
+            )
+            await hass.async_block_till_done()
+        return res
+
+    res = await stel_in({"fiets_bereik_sensor": "sensor.fiets"})
+    assert res["type"] is FlowResultType.FORM and res["errors"] == {"base": "bereik_nodig"}
+    res = await stel_in({"fiets_bereik_sensor": "sensor.fiets", "fiets_bereik": 90})
+    assert res["type"] is FlowResultType.CREATE_ENTRY and entry.options["fiets_bereik"] == 90
+    await stel_in({})
+    assert "fiets_bereik" not in entry.options and "fiets_bereik_sensor" not in entry.options
+
+
 async def test_extra_marge_in_titel(hass: HomeAssistant, basis):
     """'+15' in de titel: een kwartier eerder aankomen, alleen bij die afspraak."""
     start = basis["start"]

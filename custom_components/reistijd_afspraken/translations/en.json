@@ -39,6 +39,22 @@
               "geen_werk_entiteit": "For example an input_boolean you turn on when you are off."
             }
           },
+          "laden": {
+            "name": "Charging (electric car or bicycle)",
+            "description": "Optional: shows whether you can get there and back without charging.",
+            "data": {
+              "auto_bereik": "Car range",
+              "auto_bereik_sensor": "Car sensor",
+              "fiets_bereik": "Bicycle range",
+              "fiets_bereik_sensor": "Bicycle sensor"
+            },
+            "data_description": {
+              "auto_bereik": "How far you get on a full battery. Leave empty if your car is not electric.",
+              "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips. If the sensor gives a percentage, enter the range too.",
+              "fiets_bereik": "How far you get on a full battery. Leave empty if your bicycle is not electric.",
+              "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."
+            }
+          },
           "extra": {
             "name": "More settings",
             "description": "Rush hour, rain, NDW, speed cameras and how often to recalculate.",
@@ -116,7 +132,8 @@
       "invalid_auth": "TomTom rejects this key.",
       "cannot_connect": "TomTom cannot be reached. Try again later.",
       "geen_agendas": "Choose at least one calendar.",
-      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings)."
+      "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings).",
+      "bereik_nodig": "This sensor gives a battery percentage. Enter the range on a full battery too."
     },
     "abort": {
       "already_configured": "The integration is already set up for this person.",
@@ -152,6 +169,22 @@
             "data_description": {
               "werk_agendas": "These calendars are skipped while the switch below is on.",
               "geen_werk_entiteit": "For example an input_boolean you turn on when you are off."
+            }
+          },
+          "laden": {
+            "name": "Charging (electric car or bicycle)",
+            "description": "Optional: shows whether you can get there and back without charging.",
+            "data": {
+              "auto_bereik": "Car range",
+              "auto_bereik_sensor": "Car sensor",
+              "fiets_bereik": "Bicycle range",
+              "fiets_bereik_sensor": "Bicycle sensor"
+            },
+            "data_description": {
+              "auto_bereik": "How far you get on a full battery. Leave empty if your car is not electric.",
+              "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips. If the sensor gives a percentage, enter the range too.",
+              "fiets_bereik": "How far you get on a full battery. Leave empty if your bicycle is not electric.",
+              "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."
             }
           },
           "extra": {
@@ -210,7 +243,8 @@
       "cannot_connect": "TomTom cannot be reached. Try again later.",
       "geen_agendas": "Choose at least one calendar.",
       "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings).",
-      "persoon_bestaat": "The integration is already set up for this person."
+      "persoon_bestaat": "The integration is already set up for this person.",
+      "bereik_nodig": "This sensor gives a battery percentage. Enter the range on a full battery too."
     }
   },
   "entity": {

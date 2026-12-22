@@ -37,6 +37,14 @@ const dag = (d) => {
 };
 // Begin van een agenda-item: een hele dag ("2026-12-22") telt vanaf middernacht hier, niet in UTC.
 const beginVan = (s) => new Date(String(s).length === 10 ? s + "T00:00" : s);
+// Laadcheck (actieradius ingesteld in de integratie): kleur, korte tekst en uitleg.
+const laadTekst = (l) => ({
+  kl: l.status === "heenreis" ? KLEUR[3] : l.status === "terugreis" ? KLEUR[2] : "#7fb38f",
+  kort: l.status === "heenreis" ? "Nodig voor aankomst" : l.status === "terugreis" ? "Nodig voor de terugreis" : "Niet nodig",
+  sub: [`${l.bron === "sensor" ? "actieradius nu" : "actieradius met volle accu"} ${l.bereik} km`,
+    [l.heen > 0 ? `heen ${l.heen} km` : "", l.terug != null ? `terug ${l.terug} km` : ""].filter(Boolean).join(" + ")
+      + (l.over < 0 ? ` · ${-l.over} km te kort` : ` · ${l.status === "niet_nodig" ? "" : "maar "}${l.over} km over`)],
+});
 // Agenda-item zonder adres (vermelding): wanneer, zonder route. Samengevoegd: alle tijden van die dag.
 const vermeldTijd = (v) => `${dag(beginVan(v.start))} ${v.hele_dag ? "hele dag"
   : (v.tijden || [v]).map((t) => hm(t.start) + (t.eind ? "–" + hm(t.eind) : "")).join(" · ")}`;
@@ -554,6 +562,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .ritonder .rsub { color: var(--secondary-text-color); margin-left: auto; text-align: right; }
         .ritnoot { font-size: 12px; color: var(--secondary-text-color); line-height: 1.4; }
         .ritnoot:empty { display: none; }
+        .titel ha-icon.laad { display: inline-flex; --mdc-icon-size: 16px; width: 16px; height: 16px; margin-left: 6px; vertical-align: -2px; }
         .pil { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
         /* Secties: rustige lijst met dunne scheidingslijnen. */
         .secties { display: flex; flex-direction: column; }
@@ -832,9 +841,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
       const begonnen = !a.hele_dag && new Date(a.start).getTime() <= Date.now();
       const weg = !alt ? "…" : begonnen ? (a.terug ? `terug ${new Date(a.terug.vertrek) <= Date.now() ? "nu" : "om " + hm(a.terug.vertrek)}` : "bezig")
         : over < 0 ? "had al weg gemoeten" : over < 90 ? `weg over ${Math.round(over)} min` : `weg om ${hm(toon.vertrek)}`;
+      const laad = toon.laden && toon.laden.status !== "niet_nodig" ? laadTekst(toon.laden) : null;
       return `<button class="item" data-i="${r.i}">
         <div class="bol" style="background:${kl}26"><ha-icon icon="${VERVOER[m] ? VERVOER[m].klok : "mdi:car-clock"}" style="color:${kl}"></ha-icon></div>
-        <div class="tekst"><div class="titel">${esc(a.titel)}</div><div class="sub">${dag(a.start)} ${a.hele_dag ? "hele dag" : hm(a.start)}${a.adres || a.locatie ? " · " + esc(a.adres || a.locatie) : ""}</div></div>
+        <div class="tekst"><div class="titel">${esc(a.titel)}${laad ? `<ha-icon class="laad" icon="mdi:battery-alert-variant-outline" style="color:${laad.kl}" title="Laden: ${laad.kort.toLowerCase()}"></ha-icon>` : ""}</div><div class="sub">${dag(a.start)} ${a.hele_dag ? "hele dag" : hm(a.start)}${a.adres || a.locatie ? " · " + esc(a.adres || a.locatie) : ""}</div></div>
         <div class="rechts"><div class="min">${alt ? duur(toon.minuten) : "…"}</div><div class="sub" style="color:${alt && over < 60 && !begonnen ? kl : ""}">${weg}</div></div>
         <ha-icon class="pijl" icon="mdi:chevron-right"></ha-icon></button>`;
     }).join("")}</div>`;
@@ -1139,6 +1149,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
         [`normaal ${duur(a.minuten_rustig)}` + (stuk.length ? "" : ", als het rustig is op de weg"),
           stuk.length ? stuk.join(" + ") : "",
           a.ndw_km ? `${meetbron(a)} ${meetbron(a).includes(" en ") ? "meten" : "meet"} ${a.ndw_km} km` : ""]));
+    }
+    if (a.laden) {
+      const l = laadTekst(a.laden);
+      secties.push(this._sectie(modus === "fiets" ? "mdi:battery-charging" : "mdi:ev-station", l.kl, "Laden", this._pil(l.kort, l.kl), l.sub));
     }
     if (meld.length) secties.push(this._meldRij(meld));
     if (!this._inPopup && flits.length) {

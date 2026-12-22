@@ -619,3 +619,49 @@ def test_zonder_adres():
     assert lijst[0]["hele_dag"] is True and "eind" not in lijst[0]
     assert lijst[2]["eind"] == "2026-12-21T14:30:00+01:00" and lijst[2]["agenda"] == "calendar.prive"
     assert len(rekenen.zonder_adres(agenda, nu, [], maximum=2)) == 2
+
+
+def test_laadcheck():
+    nu = datetime(2026, 12, 14, 8, 0, tzinfo=TZ)
+    thuis = (52.0, 5.0)
+
+    def a(titel="Antwerpen", km=150, dagen=0, uur=12, **x):
+        start = nu.replace(hour=uur) + timedelta(days=dagen)
+        return {
+            "titel": titel,
+            "start": start.isoformat(),
+            "vertrek": (start - timedelta(hours=2)).isoformat(),
+            "km": km,
+            "vervoer": "auto",
+            "vanaf_huis": True,
+            "naar": {"lat": 51.2, "lon": 4.4},
+            **x,
+        }
+
+    def check(lijst, auto=(None, None), fiets=(None, None)):
+        rekenen.laadcheck(lijst, {"auto": auto, "fiets": fiets}, nu, thuis, TZ)
+        return [x.get("laden") for x in lijst]
+
+    assert check([a()]) == [None]  # niets ingesteld
+    ok = check([a()], (400, None))[0]
+    assert ok == {"status": "niet_nodig", "bereik": 400, "bron": "ingesteld", "heen": 150, "terug": 150, "over": 100}
+    assert check([a()], (320, None))[0]["status"] == "terugreis"  # 300 km kan net, maar niet met 10 % reserve
+    assert check([a()], (160, None))[0]["status"] == "heenreis"
+    # De sensor telt alleen vandaag; morgen een volle accu.
+    vandaag, morgen = check([a(), a(dagen=1)], (400, 200))
+    assert (vandaag["status"], vandaag["bron"]) == ("terugreis", "sensor")
+    assert (morgen["status"], morgen["bron"]) == ("niet_nodig", "ingesteld")
+    assert check([a(dagen=1)], (None, 200)) == [None]
+    assert check([a()], (None, 0.0))[0]["status"] == "heenreis"  # lege accu
+    # Ben je er al, dan telt met de sensor alleen de terugreis.
+    er_al = check([a(uur=7, terug={"km": 148.6, "vervoer": "auto"})], (400, 200))[0]
+    assert (er_al["heen"], er_al["terug"], er_al["status"]) == (0, 149, "niet_nodig")
+    # Doorrijden: de kilometers van de reeks tellen op; terug pas na de laatste.
+    eerste = a("Eerste", 100, uur=10, door_naar="Tweede")
+    tweede = a("Tweede", 60, uur=14, vanaf="Eerste", vanaf_start=eerste["start"], vanaf_huis=False)
+    l1, l2 = check([eerste, tweede], (400, None))
+    assert l1["terug"] is None and l1["heen"] == 100
+    assert l2["heen"] == 160 and 100 < l2["terug"] < 150
+    # Per vervoer; OV nooit. En een oude uitkomst verdwijnt.
+    fiets, ov = check([a(km=20, vervoer="fiets"), a(vervoer="ov", laden={"status": "x"})], (400, None), (None, 35))
+    assert fiets["status"] == "terugreis" and ov is None

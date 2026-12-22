@@ -93,7 +93,7 @@
         fiets(maak("Tennistraining 🚲", tennis, "Sportlaan 10, Amersfoort", 31)),
         ov(maak("Verjaardag 🚆", rond(s1 + (4 * 24 * 60 - 150) * min), "Hof 1, 3811CJ Amersfoort", 30)),
         parijs(maak("Weekend Parijs", opDag(5, 15), "Louvre, Parijs", 0)),
-      ],
+      ].map(metLaden),
       // Agenda-items zonder adres (optie "Agenda-items zonder adres tonen"): alleen een vermelding.
       zonderAdres: [
         { titel: "Bellen met de garage", start: iso(rond(s1 - 70 * min)), eind: iso(rond(s1 - 55 * min)), agenda: "calendar.prive" },
@@ -139,6 +139,14 @@
       regen_extra: 0, pauze_extra: pauze, km: parijsroute.km, route: "A27; E19; E17; A1", straten: parijsroute.straten,
       adres: "Musée du Louvre, Rue de Rivoli, 75001 Paris, France", naar: { lat: 48.8606, lon: 2.3376 },
       vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
+  }
+  // Laadcheck: elektrische auto (420 km) en e-bike (50 km).
+  function metLaden(a) {
+    const { laden, ...b } = a, vol = { auto: 420, fiets: 50 }[a.vervoer || "auto"];
+    if (!vol) return b;
+    const heen = Math.round(a.km), terug = Math.round((a.terug && a.terug.km) || a.km), over = vol - heen - terug;
+    return { ...b, laden: { status: heen > vol * 0.9 ? "heenreis" : heen + terug > vol * 0.9 ? "terugreis" : "niet_nodig",
+      bereik: vol, bron: "ingesteld", heen, terug, over } };
   }
   function auto(a) {
     return { ...a, vervoer: "auto", minuten: 31, minuten_tomtom: 31, minuten_rustig: 29, route: "A28",
@@ -218,6 +226,7 @@
         return { afspraak: a, ...r };
       }
       if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
+      a = metLaden(a);
       const r = structuredClone(route);
       // Fiets: alleen bruggen die tijdens de rit open staan; OV: geen meldingen.
       const fp = fietsroute.punten, b = Math.round(fp.length * 0.7);

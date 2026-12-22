@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import logging
+import math
 import shutil
 import tempfile
 import time
@@ -14,7 +15,14 @@ from typing import TYPE_CHECKING, Any
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE, STATE_ON
+from homeassistant.const import (
+    ATTR_LATITUDE,
+    ATTR_LONGITUDE,
+    ATTR_UNIT_OF_MEASUREMENT,
+    PERCENTAGE,
+    STATE_ON,
+    UnitOfLength,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -22,6 +30,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import DistanceConverter
 
 from .bronnen import (
     autobahn,
@@ -51,9 +60,13 @@ from .const import (
     AUTO_WOORDEN,
     CONF_AGENDAS,
     CONF_API_KEY,
+    CONF_AUTO_BEREIK,
+    CONF_AUTO_BEREIK_SENSOR,
     CONF_DAGEN,
     CONF_FIETS,
     CONF_FIETS_AGENDAS,
+    CONF_FIETS_BEREIK,
+    CONF_FIETS_BEREIK_SENSOR,
     CONF_FIETSTYPE,
     CONF_FLITSERS,
     CONF_GEEN_WERK,
@@ -744,6 +757,36 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._handtekening, self._gelezen = self._gelezen, None
         return uit
 
+    def _bereik(self, conf_vol: str, conf_sensor: str) -> tuple[float | None, float | None]:
+        """Actieradius in km: (volle accu, wat de sensor nu zegt)."""
+        vol = float(self._opt(conf_vol) or 0) or None
+        st = self.hass.states.get(ent) if (ent := self._opt(conf_sensor)) else None
+        try:
+            stand = float(st.state)  # type: ignore[union-attr]
+        except (AttributeError, TypeError, ValueError):
+            return vol, None
+        if not math.isfinite(stand) or stand < 0:
+            return vol, None
+        eenheid = st.attributes.get(ATTR_UNIT_OF_MEASUREMENT)  # type: ignore[union-attr]
+        if eenheid == PERCENTAGE:  # alleen het accupercentage: dat deel van de volle actieradius
+            return vol, vol * min(stand, 100) / 100 if vol else None
+        if eenheid in DistanceConverter.VALID_UNITS:
+            stand = DistanceConverter.convert(stand, eenheid, UnitOfLength.KILOMETERS)
+        return vol, stand
+
+    def _laadcheck(self, afspraken: list[dict[str, Any]], nu: datetime) -> None:
+        """Haal je het zonder laden? Per vervoer, als er een actieradius bekend is."""
+        rekenen.laadcheck(
+            afspraken,
+            {
+                AUTO: self._bereik(CONF_AUTO_BEREIK, CONF_AUTO_BEREIK_SENSOR),
+                FIETS: self._bereik(CONF_FIETS_BEREIK, CONF_FIETS_BEREIK_SENSOR),
+            },
+            nu,
+            self.thuis(),
+            dt_util.get_default_time_zone(),
+        )
+
     def _meld_verschoven(self, afspraken: list[dict[str, Any]]) -> None:
         """Event als de vertrektijd van een afspraak merkbaar eerder of later is geworden."""
         drempel = int(self._opt(CONF_VERSCHUIVING, STANDAARD_VERSCHUIVING))
@@ -925,6 +968,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 a.pop("terug", None)
                 a.pop("eind", None)  # dan ook geen Heen/Terug op de kaart
 
+        self._laadcheck(resultaten, nu)
         self._vorige = resultaten
         self._store.async_delay_save(self._opslag, 5)
         return {
@@ -1135,6 +1179,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "aankomst": terug["thuis"],
             "richting": "terug",
             "vanaf_huis": True,  # niet "vanaf je huidige plek" zeggen
+            **({"laden": afspraak["laden"]} if vervoer == eigen and afspraak.get("laden") else {}),
         }
         try:
             extra = await self.async_kaart(reis, details, k)
@@ -1537,6 +1582,13 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if afspraak.get(x) is not None:
                 alt[x] = afspraak[x]
         rekenen.keten_toepassen(alt)
+        # De laadcheck met dit vervoer (met de andere afspraken erbij voor een reeks).
+        anders = [
+            dict(a)
+            for a in (self.data or {}).get("afspraken", [])
+            if (a["titel"], a["start"]) != (alt["titel"], alt["start"])
+        ]
+        self._laadcheck([*anders, alt], nu)
         details = {
             "punten": [[round(a, 5), round(b, 5)] for a, b in route.punten],
             "secties": [] if fiets else route.secties,
