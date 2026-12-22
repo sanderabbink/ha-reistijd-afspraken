@@ -18,11 +18,12 @@
  *   map_theme:         auto (default: follows the dark mode of Home Assistant) | light | dark
  *   map_theme_button:  false = no auto/light/dark switch on the map (the choice is remembered per
  *                      browser; light or dark wins over map_theme, auto follows map_theme again)
+ *   navigation:        ask (default: the button shows a choice) | google | apple | waze = open that app at once | none
  *   hs_route:          true = show the appointment from window.__hsRoute (browser_mod popup); the map then
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.5.5";
+const VERSIE = "1.6.0-beta.1";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
@@ -94,6 +95,35 @@ const duur = (min) => {
 
 const pauzeTekst = (a) => a.pauze_extra > 0
   ? ` · incl. ${duur(a.pauze_extra)} pauze (${a.pauze_extra / 15}× een kwartier)` : "";
+const laadtijdTekst = (a) => a.laadtijd > 0 ? `incl. ± ${duur(a.laadtijd)} laden` : "";
+// Pauzes en laden: geen rijtijd en geen drukte.
+const stilstand = (a) => (a.pauze_extra || 0) + (a.laadtijd || 0);
+
+// Navigeren in een andere app: vanaf waar je bent, naar de bestemming, via de laadstops.
+const NAVIGATIE = {
+  google: { t: "Google Maps", ic: "mdi:google-maps", stops: true, modus: { auto: "driving", fiets: "bicycling", ov: "transit" },
+    url: (doel, via, m) => `https://www.google.com/maps/dir/?api=1&destination=${doel}&travelmode=${m}${via.length ? "&waypoints=" + via.join("%7C") : ""}` },
+  apple: { t: "Apple Kaarten", ic: "mdi:apple", stops: true, modus: { auto: "driving", fiets: "cycling", ov: "transit" },
+    url: (doel, via, m) => `https://maps.apple.com/directions?destination=${doel}&mode=${m}${via.map((v) => "&waypoint=" + v).join("")}` },
+  waze: { t: "Waze", ic: "mdi:waze", stops: false, modus: { auto: "driving" }, url: (doel) => `https://waze.com/ul?ll=${doel}&navigate=yes` },
+};
+// Google neemt op een telefoon hooguit drie tussenpunten mee.
+const NAV_STOPS_MOBIEL = 3;
+const kmTussen = ([a, b], [c, d]) => {
+  const r = Math.PI / 180, x = (d - b) * r * Math.cos(((a + c) / 2) * r), y = (c - a) * r;
+  return Math.hypot(x, y) * 6371;
+};
+// Hoeveel km van de route je al gehad hebt, als je er (binnen 5 km) op zit.
+const kmGereden = (punten, plek) => {
+  if (!plek || !punten || punten.length < 2) return 0;
+  let km = 0, beste = 5, uit = 0;
+  punten.forEach((p, i) => {
+    if (i) km += kmTussen(punten[i - 1], p);
+    const x = kmTussen(p, plek);
+    if (x < beste) { beste = x; uit = km; }
+  });
+  return uit;
+};
 // Onderregel in twee regels: eerst waar de tijd op gebaseerd is, dan wat erbij is geteld.
 const tweeRegels = (basis, erbij) => {
   const delen = erbij.split(" · ").filter(Boolean);
@@ -133,8 +163,8 @@ const zelfdeAdres = (agenda, gevonden) => {
 };
 
 const drukte = (a) => {
-  // Pauzes zijn geen drukte.
-  const n = a.minuten_rustig, x = n ? a.minuten - n - (a.pauze_extra || 0) : 0, f = n ? x / n : 0;
+  // Pauzes en laden zijn geen drukte.
+  const n = a.minuten_rustig, x = n ? a.minuten - n - stilstand(a) : 0, f = n ? x / n : 0;
   if (!n) return null;
   if (x >= 25 || f >= 0.6) return { k: KLEUR[3], t: "Erg druk", x };
   if (x >= 10 || f >= 0.25) return { k: KLEUR[2], t: "Druk", x };
@@ -159,7 +189,7 @@ function laadMaplibre() {
 
 const STIJL_OPSLAG = "reistijd-afspraken-kaartstijl";
 let stijlGeheugen = null; // zelfde keuze als in localStorage, voor als dat niet mag
-const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, map_theme: "auto", map_theme_button: true, show_list: true, hs_route: false, max_items: 0,
+const STANDAARD = { display: "map", travel_mode: "appointment", map_size: "fixed", map_height: 340, map_aspect_ratio: "16:9", map_screen_height: 50, map_theme: "auto", map_theme_button: true, show_list: true, hs_route: false, max_items: 0, navigation: "ask",
   mobile_display: "same", mobile_popup: "fullscreen", mobile_popup_map_height: 50 };
 // Telefoon: tot 600 px breed (of liggend tot 500 px hoog).
 const MOBIEL = "(max-width: 600px), (max-height: 500px) and (max-width: 950px)";
@@ -538,6 +568,16 @@ class ReistijdAfsprakenCard extends HTMLElement {
         .ritterug b { color: var(--primary-text-color); font-weight: 600; }
         .ritterug ha-icon { --mdc-icon-size: 16px; flex: none; }
         .ritterug:hover b { text-decoration: underline; }
+        .navigeer { display: flex; flex-direction: column; gap: 6px; }
+        .navknop, .navkeuze a { display: flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: 40px; padding: 8px 12px;
+                border-radius: 12px; font: inherit; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; }
+        .navknop { width: 100%; border: none; background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .navknop ha-icon, .navkeuze ha-icon { --mdc-icon-size: 18px; flex: none; }
+        .navkeuze { display: flex; flex-wrap: wrap; gap: 6px; }
+        .navkeuze[hidden] { display: none; }
+        .navkeuze a { flex: 1 1 100px; border: 1px solid var(--divider-color); color: var(--primary-text-color); white-space: nowrap; }
+        .navkeuze a:hover { border-color: var(--primary-color); }
+        .navnoot { font-size: 12px; text-align: center; color: var(--secondary-text-color); }
         .kaart > .legenda span { display: flex; align-items: center; gap: 5px; }
         .kaart > .legenda i { display: inline-block; }
         .info { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-variant-numeric: tabular-nums; }
@@ -1028,6 +1068,32 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return `<div class="balk" style="--basis:${basis}">${delen}</div>`;
   }
 
+  // De knop Navigeer: opent de rit in Google Maps, Apple Kaarten of Waze. Moet je laden, dan gaan de
+  // laadstops mee die je nog niet voorbij bent.
+  _navigeer(a, d, modus) {
+    const keuze = this._config.navigation;
+    if (keuze === "none" || !a.naar || typeof a.naar.lat !== "number") return "";
+    const st = this._hass && this._hass.states[this._entity];
+    const p = st && st.attributes.persoon && this._hass.states[st.attributes.persoon];
+    const plek = p && typeof p.attributes.latitude === "number" ? [p.attributes.latitude, p.attributes.longitude] : null;
+    const nodig = modus === "auto" && a.laden && a.laden.status !== "niet_nodig";
+    const gehad = nodig ? kmGereden(d && d.punten, plek) : 0;
+    let stops = nodig ? ((d && d.laadpalen) || []).filter((x) => x.stop && x.km > gehad + 1).sort((x, y) => x.km - y.km) : [];
+    if (isMobiel()) stops = stops.slice(0, NAV_STOPS_MOBIEL);
+    const via = stops.map((x) => `${x.lat},${x.lon}`), doel = `${a.naar.lat},${a.naar.lon}`;
+    const apps = Object.entries(NAVIGATIE).filter(([, n]) => n.modus[modus]);
+    const link = (n, klasse, tekst) => `<a class="${klasse}" href="${esc(n.url(doel, n.stops ? via : [], n.modus[modus]))}" target="_blank" rel="noopener noreferrer">`
+      + `<ha-icon icon="${klasse ? "mdi:navigation-variant" : n.ic}"></ha-icon>${tekst}</a>`;
+    const aantal = `${via.length} ${via.length === 1 ? "laadstop" : "laadstops"}`;
+    const vast = apps.find(([k]) => k === keuze);
+    if (vast) {
+      return `<div class="navigeer">${link(vast[1], "navknop", "Navigeer")}${via.length ? `<div class="navnoot">${vast[1].stops ? `via ${aantal}` : "zonder de laadstops"}</div>` : ""}</div>`;
+    }
+    return `<div class="navigeer"><button class="navknop" aria-expanded="${!!this._navOpen}"><ha-icon icon="mdi:navigation-variant"></ha-icon>Navigeer</button>
+      <div class="navkeuze"${this._navOpen ? "" : " hidden"}>${apps.map(([, n]) => link(n, "", n.t)).join("")}
+      ${via.length ? `<div class="navnoot" style="flex:1 1 100%">via ${aantal}; Waze gaat direct naar je bestemming</div>` : ""}</div></div>`;
+  }
+
   _tekenInfo(a, d, modus = "auto", fout = "", origineel = null) {
     const info = this.shadowRoot.getElementById("info");
     if (!info) return;
@@ -1088,7 +1154,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
             : a.voorspeld ? "verwacht verkeer om " + hm(a.vertrek) : "met het verkeer van nu",
           a.ndw_extra > 0 && a.ndw_extra >= (a.spits_extra || 0) ? `incl. ${a.ndw_extra} min extra volgens ${meetbron(a)}`
             : a.spits_extra > 0 ? `incl. ${a.spits_extra} min extra marge` : "",
-          pauzeTekst(a).replace(/^ · /, ""), vanafTekst(a)];
+          laadtijdTekst(a), pauzeTekst(a).replace(/^ · /, ""), vanafTekst(a)];
     const rit = `<div class="rit">
         <div class="ritkop">
           <div><div class="rlabel">${terug ? "Vertrek terug" : a.krap && a.vanaf_eind ? "Vertrek, na " + esc(a.vanaf || "vorige") : "Vertrek"}</div><div class="rtijd">${hm(a.vertrek)}</div></div>
@@ -1141,7 +1207,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         ["rijtijd zonder files of drukte", "met een TomTom-sleutel komt het verwachte verkeer erbij"]));
     } else if (dr) {
       const tt = a.minuten_tomtom != null ? a.minuten_tomtom - a.minuten_rustig : 0, rg = a.regen_extra || 0;
-      const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg - (a.pauze_extra || 0) : 0, stuk = [];
+      const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg - stilstand(a) : 0, stuk = [];
       if (tt > 0) stuk.push(tt + (a.verkeer_geschat ? " min drukte (geschat)" : " min verkeer"));
       if (marge > 0) stuk.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens " + meetbron(a) : "extra marge"));
       if (rg > 0) stuk.push(rg + " min regenmarge");
@@ -1175,6 +1241,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       ${wissel}
       ${fout ? `<div class="let-op"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><div><b>${esc(fout)}</b><br>hieronder de route van de afspraak zelf</div></div>` : ""}
       ${rit}
+      ${this._navigeer(a, d, fout ? a.vervoer || "auto" : modus)}
       ${secties.length ? `<div class="secties">${secties.join("")}</div>` : ""}
       <div class="voet">
         ${!fiets && chips.length ? `<div class="wegen"><span class="via">via</span>${chips.map((w) => {
@@ -1184,6 +1251,13 @@ class ReistijdAfsprakenCard extends HTMLElement {
         <button class="bron" title="Bronnen">Bijgewerkt ${hm(a.berekend)}<ha-icon icon="mdi:information-outline"></ha-icon></button>
         <div class="bronnen" hidden>Bronnen: ${esc(a.bron || "TomTom")}${modus === "fiets" && (a.bron || "TomTom") === "TomTom" ? " (fiets)" : ""}${ov ? " · OpenStreetMap" : ""}${this._bronnen(a, meld)}</div>
       </div>`;
+    const nav = info.querySelector("button.navknop");
+    if (nav) nav.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this._navOpen = !this._navOpen;
+      nav.setAttribute("aria-expanded", String(this._navOpen));
+      info.querySelector(".navkeuze").hidden = !this._navOpen;
+    });
     const bron = info.querySelector("button.bron");
     if (bron) bron.addEventListener("click", (ev) => { ev.stopPropagation(); const b = info.querySelector(".bronnen"); b.hidden = !b.hidden; });
     const meer = info.querySelector(".meldlijst .meer");
@@ -1604,6 +1678,7 @@ const EDITOR_TEKST = {
     map_screen_height: ["Deel van het scherm", "Percentage van de schermhoogte."],
     map_theme_button: ["Keuze licht/donker op de kaart", "Automatisch, licht of donker rechtsboven op de kaart. Je browser onthoudt de keuze; licht of donker gaat voor de kaartstijl hierboven, automatisch volgt die weer."],
     map_theme: ["Kaartstijl", "Licht of donker, of automatisch zoals Home Assistant. Handig als je kaart via card-mod een andere achtergrond heeft dan je thema."],
+    navigation: ["Knop Navigeer", "Opent de rit in een navigatie-app, met de laadstops als je moet laden (Waze kan dat niet). Kies een app, of laat de kaart het elke keer vragen. Met Waze openen fiets en OV een keuze."],
     hs_route: ["Afspraak uit popup volgen", "Voor een popup (browser_mod) die een afspraak kiest via window.__hsRoute. De kaart vult dan de popup."],
     mobile_display: ["Weergave op een telefoon", "Bijvoorbeeld op de computer de kaart en op je telefoon alleen de lijst."],
     mobile_map_height: ["Hoogte van de kaart op een telefoon", "In pixels; 0 = zelfde als hierboven."],
@@ -1622,6 +1697,7 @@ const EDITOR_TEKST = {
     map_screen_height: ["Share of screen", "Percentage of the screen height."],
     map_theme_button: ["Light/dark switch on the map", "Automatic, light or dark at the top right of the map. Your browser remembers the choice; light or dark wins over the map style above, automatic follows it again."],
     map_theme: ["Map style", "Light or dark, or automatic like Home Assistant. Useful when card-mod gives your card a different background than your theme."],
+    navigation: ["Navigate button", "Opens the trip in a navigation app, including charging stops when you need to charge (Waze cannot do that). Pick an app, or let the card ask every time. With Waze, bicycle and transit show a choice."],
     hs_route: ["Follow appointment from popup", "For a popup (browser_mod) that picks an appointment via window.__hsRoute. The map then fills the popup."],
     mobile_display: ["Display on a phone", "For example the map on a computer and only the list on your phone."],
     mobile_map_height: ["Map height on a phone", "In pixels; 0 = same as above."],
@@ -1644,6 +1720,10 @@ const FORMAAT_OPTIES = {
 const STIJL_OPTIES = {
   nl: [["auto", "Automatisch (zoals Home Assistant)"], ["light", "Licht"], ["dark", "Donker"]],
   en: [["auto", "Automatic (like Home Assistant)"], ["light", "Light"], ["dark", "Dark"]],
+};
+const NAVIGATIE_OPTIES = {
+  nl: [["ask", "Elke keer kiezen"], ["google", "Google Maps"], ["apple", "Apple Kaarten"], ["waze", "Waze"], ["none", "Geen knop"]],
+  en: [["ask", "Choose every time"], ["google", "Google Maps"], ["apple", "Apple Maps"], ["waze", "Waze"], ["none", "No button"]],
 };
 const MOBIEL_WEERGAVE = {
   nl: [["same", "Zelfde als hierboven"], ["map", "Kaart met informatie"], ["list", "Alleen een lijst (kaart in een popup)"]],
@@ -1668,6 +1748,7 @@ const editorSchema = (formaat, taal, weergave) => [
       : { name: "map_height", selector: { number: { min: 150, max: 1200, step: 10, mode: "box", unit_of_measurement: "px" } } },
   { name: "map_theme", selector: { select: { mode: "dropdown", options: STIJL_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   { name: "map_theme_button", selector: { boolean: {} } },
+  { name: "navigation", selector: { select: { mode: "dropdown", options: NAVIGATIE_OPTIES[taal].map(([value, label]) => ({ value, label })) } } },
   ...(weergave === "list" ? [] : [{ name: "hs_route", selector: { boolean: {} } }]),
   { type: "expandable", name: "", title: taal === "nl" ? "Telefoon" : "Phone", flatten: true, schema: [
     { name: "mobile_display", selector: { select: { mode: "dropdown", options: MOBIEL_WEERGAVE[taal].map(([value, label]) => ({ value, label })) } } },

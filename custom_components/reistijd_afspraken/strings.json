@@ -45,6 +45,8 @@
             "data": {
               "auto_bereik": "Car range",
               "auto_bereik_sensor": "Car sensor",
+              "laadtijd": "Include charging time",
+              "laadvermogen": "Car charging power",
               "laadpalen": "Charging points on the map",
               "fiets_bereik": "Bicycle range",
               "fiets_bereik_sensor": "Bicycle sensor"
@@ -52,6 +54,8 @@
             "data_description": {
               "auto_bereik": "How far you get on a full battery. Leave empty if your car is not electric.",
               "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips, or for all trips if no range is entered. If the sensor gives a percentage, enter the range too.",
+              "laadtijd": "If you cannot reach the appointment without charging, you leave earlier by the time charging takes; on the way back you get home later. This is an estimate, based on how much range you are short and the charging power below. A charging stop also counts as a break. Does nothing without a range or sensor.",
+              "laadvermogen": "The maximum kW your car accepts at a fast charger; see your car's specifications. We calculate with 70 % of that on average. Not sure? Leave it at 100.",
               "laadpalen": "For car trips, shows fast chargers along the route and charging points near your appointment, with how many are free right now (Netherlands). If your range says you need to charge, the best places stand out. Works without a key in the Netherlands, Germany, Flanders and France; elsewhere it needs TomTom.",
               "fiets_bereik": "How far you get on a full battery. Leave empty if your bicycle is not electric.",
               "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."
@@ -179,6 +183,8 @@
             "data": {
               "auto_bereik": "Car range",
               "auto_bereik_sensor": "Car sensor",
+              "laadtijd": "Include charging time",
+              "laadvermogen": "Car charging power",
               "laadpalen": "Charging points on the map",
               "fiets_bereik": "Bicycle range",
               "fiets_bereik_sensor": "Bicycle sensor"
@@ -186,6 +192,8 @@
             "data_description": {
               "auto_bereik": "How far you get on a full battery. Leave empty if your car is not electric.",
               "auto_bereik_sensor": "The current range (km or miles) or the battery percentage. Used instead of the entered range for today's trips, or for all trips if no range is entered. If the sensor gives a percentage, enter the range too.",
+              "laadtijd": "If you cannot reach the appointment without charging, you leave earlier by the time charging takes; on the way back you get home later. This is an estimate, based on how much range you are short and the charging power below. A charging stop also counts as a break. Does nothing without a range or sensor.",
+              "laadvermogen": "The maximum kW your car accepts at a fast charger; see your car's specifications. We calculate with 70 % of that on average. Not sure? Leave it at 100.",
               "laadpalen": "For car trips, shows fast chargers along the route and charging points near your appointment, with how many are free right now (Netherlands). If your range says you need to charge, the best places stand out. Works without a key in the Netherlands, Germany, Flanders and France; elsewhere it needs TomTom.",
               "fiets_bereik": "How far you get on a full battery. Leave empty if your bicycle is not electric.",
               "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."

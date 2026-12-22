@@ -9,6 +9,7 @@ import math
 import shutil
 import tempfile
 import time
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -76,6 +77,8 @@ from .const import (
     CONF_INTERVAL,
     CONF_KETEN_AGENDAS,
     CONF_LAADPALEN,
+    CONF_LAADTIJD,
+    CONF_LAADVERMOGEN,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
@@ -104,6 +107,7 @@ from .const import (
     STANDAARD_FIETS,
     STANDAARD_FIETSTYPE,
     STANDAARD_INTERVAL,
+    STANDAARD_LAADVERMOGEN,
     STANDAARD_MARGE,
     STANDAARD_OV,
     STANDAARD_SPITSTIJDEN,
@@ -808,6 +812,30 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             dt_util.get_default_time_zone(),
         )
 
+    def _laadtijd(self, reis: dict[str, Any], laden: Mapping[str, Any] | None, terug: bool = False) -> tuple[int, int]:
+        """Minuten laden en aantal stops op deze autorit, als die optie aan staat."""
+        if not self._opt(CONF_LAADTIJD, True) or reis.get("vervoer", AUTO) != AUTO:
+            return 0, 0
+        vermogen = float(self._opt(CONF_LAADVERMOGEN) or STANDAARD_LAADVERMOGEN)
+        return rekenen.laadtijd(laden, float(reis.get("km") or 0), terug, vermogen)
+
+    def _laadtijd_vast(self, vorige: list[dict[str, Any]], nu: datetime) -> dict[str, tuple[int, int]]:
+        """Ben je al vertrokken, dan zegt de sensor niet meer wat je voor de hele rit moet laden (de
+        kilometers van de rit staan er nog, de accu is al leger): dan blijft de laadtijd zoals hij was."""
+        vast: dict[str, tuple[int, int]] = {}
+        if not self._opt(CONF_LAADTIJD, True):
+            return vast
+        for a in vorige:
+            k, terug = sleutel(a["titel"], a["start"]), a.get("terug")
+            for deel, reis, weg in (
+                ("", a, a["vertrek"] if a.get("vanaf_huis") else None),
+                (TERUG, terug, a.get("eind")),
+            ):
+                if reis and weg and datetime.fromisoformat(weg) <= nu:
+                    basis = reis.get("laad_basis") or {}
+                    vast[k + deel] = (int(reis.get("laadtijd") or 0), int(basis.get("stops") or 0))
+        return vast
+
     def _meld_verschoven(self, afspraken: list[dict[str, Any]]) -> None:
         """Event als de vertrektijd van een afspraak merkbaar eerder of later is geworden."""
         drempel = int(self._opt(CONF_VERSCHUIVING, STANDAARD_VERSCHUIVING))
@@ -865,6 +893,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "bijgewerkt": nu.isoformat(),
             }
         self._handtekening = self._gelezen = {_agendasleutel(k) for k in kandidaten}
+        # Rekenen met de ritten zonder laadtijd; die komt er aan het eind (opnieuw) bij.
+        laad_vast = self._laadtijd_vast(vorige, nu)
+        met_laadtijd, vorige = vorige, [rekenen.zonder_laadtijd(a) for a in vorige]
         verwachting = await self._weer()
         marge = self.marge()
         vensters = self.vensters()
@@ -888,10 +919,10 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # je thuis bent (met de terugreis) of tot je doorrijdt naar de volgende.
         gezien_k = {sleutel(k["titel"], k["start"]) for k in kandidaten}
         lopende = [
-            dict(a)
-            for a in vorige
+            a
+            for a, oud in zip(vorige, met_laadtijd, strict=True)
             if (a.get("terug") or a.get("door_naar"))
-            and rekenen.lopend(a, nu)
+            and rekenen.lopend(oud, nu)
             and sleutel(a["titel"], a["start"]) not in gezien_k
         ]
         eindtijden = {sleutel(k["titel"], k["start"]): k.get("eind") for k in kandidaten}
@@ -952,7 +983,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 verwachting,
                 handmatig=hand,
                 vanaf=keten,
-                rijtijd=int((vorig or {}).get("minuten") or 0),
+                rijtijd=int((vorig or {}).get("minuten") or 0) + int((vorig or {}).get("laadtijd") or 0),
             )
             if nieuw is not None:
                 nieuw["eind"] = eindtijden.get(sleutel(k["titel"], k["start"]))
@@ -975,12 +1006,17 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         resultaten = lopende + resultaten
         door = {sleutel(a["vanaf"], a["vanaf_start"]): a for a in resultaten if a.get("vanaf")}
         for a in resultaten:
-            rekenen.keten_toepassen(a)
             if (naar := door.get(sleutel(a["titel"], a["start"]))) is not None:
                 a["door_naar"], a["door_naar_start"] = naar["titel"], naar["start"]
             else:
                 a.pop("door_naar", None)
                 a.pop("door_naar_start", None)
+        # Laden onderweg: eerder weg. Eerst dat, dan pas kijken of het na de vorige afspraak krap wordt.
+        self._laadcheck(resultaten, nu)
+        for a in resultaten:
+            vast = laad_vast.get(sleutel(a["titel"], a["start"]))
+            rekenen.laadtijd_toepassen(a, *(vast or self._laadtijd(a, a.get("laden"))))
+            rekenen.keten_toepassen(a)
 
         if self._opt(CONF_TERUGREIS, True):
             await self._terugreizen(resultaten, nu, thuis, vensters, factor, verwachting, forceer=forceer)
@@ -989,7 +1025,12 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 a.pop("terug", None)
                 a.pop("eind", None)  # dan ook geen Heen/Terug op de kaart
 
+        # Nu de terugreis bekend is: de laadcheck compleet, en laden op de terugweg (later thuis).
         self._laadcheck(resultaten, nu)
+        for a in resultaten:
+            if terug := a.get("terug"):
+                vast = laad_vast.get(sleutel(a["titel"], a["start"]) + TERUG)
+                rekenen.laadtijd_toepassen(terug, *(vast or self._laadtijd(terug, a.get("laden"), True)), True)
         self._vorige = resultaten
         self._store.async_delay_save(self._opslag, 5)
         return {
@@ -1193,6 +1234,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 bekend = {sleutel(a["titel"], a["start"]) for a in (self.data or {}).get("afspraken", [])}
                 self._terug_los = {x: v for x, v in self._terug_los.items() if x.split(TERUG)[0] in bekend}
                 self._terug_los[k] = terug
+            if vervoer == eigen:
+                terug = dict(terug)
+                rekenen.laadtijd_toepassen(terug, *self._laadtijd(terug, afspraak.get("laden"), True), True)
         details = self.details.get(k) or {}
         reis = {
             **{x: afspraak.get(x) for x in ("titel", "start", "eind", "locatie", "adres", "marge")},
@@ -1664,7 +1708,6 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for x in ("vanaf", "vanaf_start", "vanaf_eind", "door_naar", "door_naar_start", "eind"):
             if afspraak.get(x) is not None:
                 alt[x] = afspraak[x]
-        rekenen.keten_toepassen(alt)
         # De laadcheck met dit vervoer (met de andere afspraken erbij voor een reeks).
         anders = [
             dict(a)
@@ -1672,6 +1715,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if (a["titel"], a["start"]) != (alt["titel"], alt["start"])
         ]
         self._laadcheck([*anders, alt], nu)
+        rekenen.laadtijd_toepassen(alt, *self._laadtijd(alt, alt.get("laden")))
+        rekenen.keten_toepassen(alt)
         details = {
             "punten": [[round(a, 5), round(b, 5)] for a, b in route.punten],
             "secties": [] if fiets else route.secties,

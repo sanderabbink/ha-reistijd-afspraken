@@ -36,6 +36,8 @@ CONF_VERSCHUIVING = "verschuiving_min"  # event als de vertrektijd zoveel minute
 # Laadcheck: actieradius (volle accu, km) en/of een sensor van het voertuig (km, mijl of accu in %).
 CONF_AUTO_BEREIK = "auto_bereik"
 CONF_AUTO_BEREIK_SENSOR = "auto_bereik_sensor"
+CONF_LAADTIJD = "laadtijd"  # laden onderweg meetellen in de vertrektijd (auto)
+CONF_LAADVERMOGEN = "laadvermogen"  # hoe snel de auto kan snelladen (kW)
 CONF_FIETS_BEREIK = "fiets_bereik"
 CONF_FIETS_BEREIK_SENSOR = "fiets_bereik_sensor"
 CONF_LAADPALEN = "laadpalen"  # laadpalen op de kaart (auto)
@@ -43,6 +45,7 @@ CONF_KETEN_AGENDAS = "keten_agendas"  # afspraken uit deze agenda's: doorrijden 
 
 STANDAARD_MARGE = 10
 STANDAARD_VERSCHUIVING = 5
+STANDAARD_LAADVERMOGEN = 100
 STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"
 STANDAARD_UITSLUITEN = "thuis werken, thuiswerken"
 STANDAARD_FIETS = "fiets, 🚲, 🚴"
@@ -73,7 +76,7 @@ RITTEN_BEWAREN = 50
 
 EVENT_RIT_GELOGD = f"{DOMAIN}_rit_gelogd"
 EVENT_VERTREKKEN = f"{DOMAIN}_vertrekken"  # op de vertrektijd, eenmaal per afspraak
-EVENT_VELDEN = ("titel", "start", "vertrek", "aankomst", "locatie", "adres", "minuten", "route", "vervoer")
+EVENT_VELDEN = ("titel", "start", "vertrek", "aankomst", "locatie", "adres", "minuten", "route", "vervoer", "laadtijd")
 EVENT_VERSCHOVEN = f"{DOMAIN}_vertrek_verschoven"  # de vertrektijd is eerder of later geworden
 SERVICE_HERBEREKENEN = "herberekenen"
 SERVICE_POPUP_OPENEN = "popup_openen"

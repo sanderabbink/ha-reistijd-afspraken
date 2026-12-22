@@ -675,3 +675,52 @@ def test_laadcheck():
     # Per vervoer; OV nooit. En een oude uitkomst verdwijnt.
     fiets, ov = check([a(km=20, vervoer="fiets"), a(vervoer="ov", laden={"status": "x"})], (400, None), (None, 35))
     assert fiets["status"] == "terugreis" and ov is None
+
+
+def _laden(status, bereik, heen, vol=280):
+    return {"status": status, "bereik": bereik, "vol": vol, "heen": heen}
+
+
+def test_laadtijd():
+    lt = rekenen.laadtijd
+    # 471 km met 252 km bruikbaar: 219 km bijladen (44 kWh met gemiddeld 70 kW) en twee stops.
+    assert lt(_laden("heenreis", 280, 471), 471, False, 100) == (50, 2)
+    assert lt(_laden("heenreis", 280, 471), 471, False, 50)[0] > 80  # een tragere auto laadt langer
+    assert lt(_laden("niet_nodig", 280, 100), 100, False, 100) == (0, 0)
+    assert lt(None, 471, False, 100) == (0, 0)
+    # Alleen de terugreis lukt niet: heen niets, terug wel.
+    assert lt(_laden("terugreis", 280, 200), 200, False, 100) == (0, 0)
+    assert lt(_laden("terugreis", 280, 200), 200, True, 100) == (35, 1)
+    # Alleen een sensor, bijna leeg.
+    assert lt(_laden("heenreis", 0, 100, None), 100, False, 100) == (25, 1)
+
+
+def test_laadtijd_toepassen_en_terugdraaien():
+    rit = {"vertrek": "2026-12-16T09:00:00+01:00", "aankomst": "2026-12-16T15:00:00+01:00", "minuten": 360}
+    rit["pauze_extra"] = 30
+    met = dict(rit)
+    rekenen.laadtijd_toepassen(met, 50, 2)
+    # Twee stops vervangen de twee pauzes: netto 20 minuten langer.
+    assert met["minuten"] == 380 and met["laadtijd"] == 50 and "pauze_extra" not in met
+    assert met["vertrek"] == "2026-12-16T08:40:00+01:00"
+    weer = rekenen.zonder_laadtijd(met)
+    assert {k: weer[k] for k in rit} == rit and "laad_basis" not in weer
+    # Een korte laadstop is nooit korter dan de pauze die hij vervangt.
+    kort = dict(rit)
+    rekenen.laadtijd_toepassen(kort, 10, 1)
+    assert (kort["minuten"], kort["laadtijd"], kort["pauze_extra"]) == (360, 15, 15)
+    # Terug: later thuis.
+    terug = {"vertrek": rit["vertrek"], "thuis": rit["aankomst"], "minuten": 360}
+    rekenen.laadtijd_toepassen(terug, 25, 1, True)
+    assert terug["thuis"] == "2026-12-16T15:25:00+01:00" and terug["vertrek"] == rit["vertrek"]
+    assert rekenen.zonder_laadtijd({**rit, "terug": terug})["terug"]["thuis"] == rit["aankomst"]
+
+
+def test_zonder_laadtijd_na_doorrijden():
+    a = {"vertrek": "2026-12-16T12:00:00+01:00", "aankomst": "2026-12-16T13:00:00+01:00", "minuten": 60}
+    b = {**a, "vanaf_eind": "2026-12-16T12:10:00+01:00"}
+    rekenen.laadtijd_toepassen(b, 20, 1)
+    rekenen.keten_toepassen(b)
+    assert b["krap"] == 30 and b["vertrek"] == "2026-12-16T12:10:00+01:00"
+    c = rekenen.zonder_laadtijd(b)
+    assert (c["vertrek"], c["aankomst"], c["minuten"]) == (a["vertrek"], a["aankomst"], 60)

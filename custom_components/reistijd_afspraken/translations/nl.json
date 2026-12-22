@@ -45,6 +45,8 @@
             "data": {
               "auto_bereik": "Actieradius auto",
               "auto_bereik_sensor": "Sensor van de auto",
+              "laadtijd": "Laadtijd meetellen",
+              "laadvermogen": "Laadvermogen auto",
               "laadpalen": "Laadpalen op de kaart",
               "fiets_bereik": "Actieradius fiets",
               "fiets_bereik_sensor": "Sensor van de fiets"
@@ -52,6 +54,8 @@
             "data_description": {
               "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
               "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag; is die leeg, dan telt de sensor voor alle ritten. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "laadtijd": "Haal je de afspraak niet zonder laden, dan vertrek je zo veel eerder als het laden onderweg duurt; op de terugweg ben je later thuis. Het is een schatting, met wat je tekortkomt en het laadvermogen hieronder. Een laadstop telt ook als pauze. Zonder actieradius of sensor doet dit niets.",
+              "laadvermogen": "Hoeveel kW je auto maximaal aankan bij een snellader; staat bij de gegevens van je auto. We rekenen met gemiddeld 70 % daarvan. Weet je het niet, laat dan 100 staan.",
               "laadpalen": "Toont bij autoritten snelladers langs de route en laadpalen bij je afspraak, met hoeveel er nu vrij zijn (Nederland). Moet je volgens de actieradius laden, dan vallen de beste plekken op. Werkt zonder sleutel in Nederland, Duitsland, Vlaanderen en Frankrijk; elders is TomTom nodig.",
               "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
@@ -179,6 +183,8 @@
             "data": {
               "auto_bereik": "Actieradius auto",
               "auto_bereik_sensor": "Sensor van de auto",
+              "laadtijd": "Laadtijd meetellen",
+              "laadvermogen": "Laadvermogen auto",
               "laadpalen": "Laadpalen op de kaart",
               "fiets_bereik": "Actieradius fiets",
               "fiets_bereik_sensor": "Sensor van de fiets"
@@ -186,6 +192,8 @@
             "data_description": {
               "auto_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je auto niet elektrisch is.",
               "auto_bereik_sensor": "De actieradius van dit moment (km of mijl) of het accupercentage. Gaat voor de ingevulde afstand bij ritten van vandaag; is die leeg, dan telt de sensor voor alle ritten. Geeft de sensor een percentage, vul dan ook de actieradius in.",
+              "laadtijd": "Haal je de afspraak niet zonder laden, dan vertrek je zo veel eerder als het laden onderweg duurt; op de terugweg ben je later thuis. Het is een schatting, met wat je tekortkomt en het laadvermogen hieronder. Een laadstop telt ook als pauze. Zonder actieradius of sensor doet dit niets.",
+              "laadvermogen": "Hoeveel kW je auto maximaal aankan bij een snellader; staat bij de gegevens van je auto. We rekenen met gemiddeld 70 % daarvan. Weet je het niet, laat dan 100 staan.",
               "laadpalen": "Toont bij autoritten snelladers langs de route en laadpalen bij je afspraak, met hoeveel er nu vrij zijn (Nederland). Moet je volgens de actieradius laden, dan vallen de beste plekken op. Werkt zonder sleutel in Nederland, Duitsland, Vlaanderen en Frankrijk; elders is TomTom nodig.",
               "fiets_bereik": "Hoe ver je met een volle accu komt. Leeg laten als je fiets niet elektrisch is.",
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."

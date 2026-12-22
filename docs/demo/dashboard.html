@@ -134,11 +134,11 @@
       regen_extra: 0, route: ovroute.lijnen.join(" · "), km: ovroute.km, straten: ovroute.lijnen, bron: "Transitous",
       aankomst: iso(aankomst), vertrek: iso(t0), delen };
   }
-  // Lange rit over de grens: 5,5 uur rijden, twee kwartier pauze, meldingen uit drie landen.
+  // Lange rit over de grens: 5,5 uur rijden, twee laadstops (ook als pauze), meldingen uit drie landen.
   function parijs(a) {
-    const pauze = 30, rijden = parijsroute.minuten + 13, minuten = rijden + pauze;
+    const laadtijd = 50, rijden = parijsroute.minuten + 13, minuten = rijden + laadtijd;
     return { ...a, vervoer: "auto", minuten, minuten_tomtom: rijden, minuten_rustig: parijsroute.minuten, spits_extra: 0, ndw_extra: 0, ndw_km: 0,
-      regen_extra: 0, pauze_extra: pauze, km: parijsroute.km, route: "A27; E19; E17; A1", straten: parijsroute.straten,
+      regen_extra: 0, laadtijd, km: parijsroute.km, route: "A27; E19; E17; A1", straten: parijsroute.straten,
       adres: "Musée du Louvre, Rue de Rivoli, 75001 Paris, France", naar: { lat: 48.8606, lon: 2.3376 },
       vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
   }

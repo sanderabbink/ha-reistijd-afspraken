@@ -1,0 +1,62 @@
+blueprint:
+  name: "Reistijd: 's avonds melden dat je moet laden"
+  description: >-
+    Kijkt elke avond of je je volgende afspraak (binnen 24 uur) heen en terug haalt zonder te laden, en
+    stuurt anders een melding. Vul hiervoor bij de integratie onder Laden een actieradius of sensor in.
+    Met alleen een actieradius gaat hij uit van een volle accu; met alleen een sensor van de stand van nu.
+    Hoort bij de integratie Reistijd naar afspraken.
+  domain: automation
+  author: sanderabbink
+  source_url: https://github.com/sanderabbink/ha-reistijd-afspraken/blob/main/blueprints/automation/reistijd_afspraken/laden_avond_tevoren.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    telefoon:
+      name: Telefoon
+      description: Een telefoon of tablet met de Home Assistant-app.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    vertrek:
+      name: Vertreksensor
+      description: De sensor 'Vertrek volgende afspraak' van Reistijd naar afspraken.
+      default: sensor.reistijd_vertrek
+      selector:
+        entity:
+          filter:
+            - integration: reistijd_afspraken
+              device_class: timestamp
+    tijd:
+      name: Hoe laat
+      default: "20:00:00"
+      selector:
+        time:
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input tijd
+
+variables:
+  vertrek: !input vertrek
+  laden: "{{ state_attr(vertrek, 'laden') }}"
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% set t = states(vertrek) | as_datetime(none) %}
+      {{ laden in ['heenreis', 'terugreis'] and t is not none and now() < t < now() + timedelta(hours=24) }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefoon
+    title: "Laden voor {{ state_attr(vertrek, 'titel') }}"
+    message: >-
+      Je vertrekt om {{ states(vertrek) | as_timestamp | timestamp_custom('%H:%M') }}. Met
+      {{ state_attr(vertrek, 'bereik') }} km actieradius haal je de {{ laden }} niet zonder laden.
+      {%- if state_attr(vertrek, 'laadtijd') | int(0) > 0 %} Er is al {{ state_attr(vertrek, 'laadtijd') }} min laden onderweg meegerekend.{% endif %}
+    data:
+      tag: reistijd-laden

@@ -20,6 +20,7 @@ import aiohttp
 
 from .geo import Punt, afstand_km
 from .ndw import _Raster
+from .rekenen import laadbereik
 
 NDW_URL = "https://opendata.ndw.nu/charging_point_locations.geojson.gz"
 TOMTOM_URL = "https://api.tomtom.com/search/2/searchAlongRoute/electric%20vehicle%20station.json"
@@ -43,9 +44,6 @@ DOEL_NL_KM = 1.2  # Nederlandse laadpalen zo dichtbij: de bestemming ligt in Ned
 MIN_GROF, MIN_FIJN, MIN_DOEL = 10, 4, 2
 GRENS_VAK = 0.02  # fijner, voor de open data: ook vlak over de grens zoeken
 BUITENLAND_MIN_KM = 10
-RESERVE = 0.1  # zelfde reserve als de laadcheck
-LADEN_TOT = 0.8  # onderweg laden tot 80 %
-ONBEKEND_VOL_KM = 250  # alleen een sensor met kilometers: hoe ver je met een volle accu komt is niet bekend
 OM_DE_KM = 200  # zonder actieradius: zo vaak een laadplek aanraden
 MAX_STOPS = 9
 
@@ -405,13 +403,7 @@ def markeer(
         if status not in ("heenreis", "terugreis"):
             return uit, None
         om_de = None
-        bereik, heen = float(laden["bereik"]) * (1 - RESERVE), float(laden.get("heen") or 0)
-        # Onderweg laad je tot zo'n 80 %: het laatste stuk gaat langzaam.
-        etappe = float(laden.get("vol") or max(bereik, ONBEKEND_VOL_KM)) * (LADEN_TOT - RESERVE)
-        # Heen: wat je in deze reeks al gereden hebt gaat eraf. Terug: de hele heenreis.
-        bereik -= heen if terug else max(0.0, heen - km)
-        if terug and (status == "heenreis" or bereik <= 0):
-            bereik = etappe  # onderweg of bij de afspraak geladen
+        bereik, etappe = laadbereik(laden, km, terug)
         stops, compleet = _stops(snel, bereik, etappe, km, nu)
         if status == "terugreis" and not terug:
             # De heenreis lukt: laden kan bij de afspraak, of onderweg op de tweede helft.

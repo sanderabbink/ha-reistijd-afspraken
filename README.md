@@ -27,6 +27,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   - [Agenda-items zonder route](#agenda-items-zonder-route)
   - [Terugreis](#terugreis)
   - [Afspraken achter elkaar](#afspraken-achter-elkaar)
+  - [Laden met een elektrische auto of fiets](#laden-met-een-elektrische-auto-of-fiets)
+  - [Navigeren](#navigeren)
   - [Hoogte en opties](#hoogte-en-opties)
   - [Op een telefoon](#op-een-telefoon)
 - [Entiteiten en acties](#entiteiten-en-acties)
@@ -49,6 +51,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   volgens de dienstregeling.
 - 🏠 **Ook de terugreis**: na een afspraak met een eindtijd zie je wanneer je terug vertrekt en hoe
   laat je thuis bent. Op de kaart wissel je tussen heen en terug.
+- 🧭 **Navigeren**: open de rit met één knop in Google Maps, Apple Kaarten of Waze, met je laadstops erbij.
 - 🔁 **Afspraken achter elkaar**: per agenda in te stellen. Rijd je van de ene afspraak door naar de
   volgende, dan rekent de integratie vanaf de vorige afspraak en zie je meteen of het krap wordt.
 - 📅 **Elk agenda-item met een adres** staat op de kaart; zonder route krijgt het een knop *Route berekenen*.
@@ -293,8 +296,20 @@ niets van. Onder *Configureren → Laden* kies je, voor de auto en de fiets apar
 Je ziet de laadcheck bij elke rit met de auto of fiets. Vul je allebei in, dan telt de sensor voor
 ritten van vandaag en de actieradius (volle accu) voor later, of als de sensor niets geeft. Kies je
 alleen een sensor, dan rekent hij voor alle ritten met de stand van nu. Er blijft altijd 10 % over als reserve. Elke rit
-wordt apart bekeken; alleen bij *Afspraken achter elkaar* tellen de kilometers op. De tijd
-van het laden zelf zit er niet in.
+wordt apart bekeken; alleen bij *Afspraken achter elkaar* tellen de kilometers op.
+
+**Laadtijd** (auto): haal je de afspraak niet zonder te laden, dan vertrek je eerder. Haal je alleen
+de terugreis niet, dan ben je later thuis. De kaart zegt erbij hoeveel, bijvoorbeeld *incl. ± 50 min
+laden*. Zo wordt dat geschat:
+
+- Je laadt bij wat je tekortkomt, met een verbruik van 20 kWh per 100 km.
+- Vul bij **Laadvermogen auto** in hoeveel kW je auto maximaal aankan (standaard 100). Omdat het
+  laden steeds langzamer gaat, telt gemiddeld 70 % daarvan. Aan een langzamere lader duurt het langer.
+- Elke stop kost 5 minuten extra, en het totaal gaat naar boven af op 5 minuten.
+- Een laadstop telt ook als pauze: die pauze komt er dan niet nog eens bij.
+- Ben je al vertrokken, dan blijft de laadtijd staan. De *live* aankomst onderweg telt alleen het rijden.
+
+Liever niet? Zet **Laadtijd meetellen** uit in hetzelfde blok.
 
 <img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/laadstops.jpg" alt="Kaart met de rit naar Parijs, met twee genummerde laadstops en de gekozen plekken bij Laden" width="640">
 
@@ -330,7 +345,21 @@ Moet je laden, dan kiest de kaart **laadstops op afstand**, genummerd langs de h
 
 In de lijst staat een batterij-icoon als je moet laden: oranje voor de terugreis, rood als je de
 afspraak zelf niet haalt. Voor automatiseringen heeft `sensor.reistijd_vertrek` de attributen `laden`
-(`niet_nodig`, `terugreis` of `heenreis`), `bereik` en `bereik_over` (in km).
+(`niet_nodig`, `terugreis` of `heenreis`), `bereik` en `bereik_over` (in km), en `laadtijd` (minuten,
+al verwerkt in de vertrektijd).
+
+### Navigeren
+
+Met de knop **Navigeer** open je de rit in Google Maps, Apple Kaarten of Waze, vanaf de plek waar je
+dan bent. Moet je laden, dan gaan de laadstops mee als tussenstop, behalve de stops die je al
+voorbij bent. Daarvoor moeten de laadpalen op de kaart aanstaan.
+
+- Google Maps neemt op een telefoon hooguit drie tussenstops mee, dus dan de eerste drie.
+- Waze kan geen tussenstops meekrijgen en gaat direct naar je bestemming. Fiets en OV kan Waze niet.
+- Apple Kaarten heeft minstens iOS 18.4 of macOS 15.4 nodig.
+
+Gebruik je altijd dezelfde app, zet dan `navigation: google`, `apple` of `waze` (in de editor: **Knop
+Navigeer**); de knop opent die dan meteen. Met `navigation: none` is er geen knop.
 
 ### Korte lijst
 
@@ -453,7 +482,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 - Event **`reistijd_afspraken_vertrekken`** op de vertrektijd, eenmaal per afspraak (niet opnieuw na
   een herstart), met dezelfde velden als de binary sensor plus `persoon`.
 - Event **`reistijd_afspraken_vertrek_verschoven`** als je vertrektijd in de laatste 2 uur voor vertrek
-  minstens 5 minuten eerder of later wordt, bijvoorbeeld door een file. Met dezelfde velden plus
+  minstens 5 minuten eerder of later wordt, bijvoorbeeld door een file of doordat je (minder) moet laden. Met dezelfde velden plus
   `vorig_vertrek`, `vorige_minuten`, `verschil` (minuten) en `richting` (`eerder` of `later`). Het
   aantal minuten stel je in onder *Meer instellingen* (0 = uit). Kleine verschuivingen tellen op.
   Verandert je startpunt (je bent al onderweg of ergens anders), dan komt er geen event.
@@ -464,7 +493,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
-regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, marge_extra, laden, bron,
+regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, marge_extra, laden, laadtijd, bron,
 berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`), `verkeer_geschat` (alleen zonder TomTom, als
 de spits geschat is); met het OV ook `delen` (soort, lijn, richting,
 van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
@@ -477,6 +506,21 @@ tonen* ook `zonder_adres` (titel, start, eind of hele_dag, agenda), `persoon` en
 </details>
 
 ## Voorbeelden van automations
+
+### Kant-en-klaar: blueprints
+
+Kies je telefoon, sla op en klaar. Klik op de knop om een blueprint in je eigen Home Assistant te zetten:
+
+| Blueprint | Wat hij doet | |
+|---|---|---|
+| **Bijna weg** | Melding een aantal minuten voor vertrek, en op de vertrektijd zelf. Met een knop die de route opent. Kan ook alleen als je thuis bent, en met eigen extra acties. | [![Importeren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fsanderabbink%2Fha-reistijd-afspraken%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Freistijd_afspraken%2Fvertrekmelding.yaml) |
+| **Vertrektijd verschoven** | Melding als je in de laatste 2 uur eerder (of later) weg moet, bijvoorbeeld door een file. | [![Importeren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fsanderabbink%2Fha-reistijd-afspraken%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Freistijd_afspraken%2Fvertrektijd_verschoven.yaml) |
+| **'s Avonds laden** | Kijkt elke avond of je de volgende afspraak haalt zonder te laden, en waarschuwt anders. | [![Importeren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fsanderabbink%2Fha-reistijd-afspraken%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Freistijd_afspraken%2Fladen_avond_tevoren.yaml) |
+
+Ze werken met een telefoon met de Home Assistant-app. Gebruikt een tweede persoon de integratie ook,
+kies dan de vertreksensor van die persoon.
+
+### Zelf maken
 
 Vervang `notify.mobile_app_jouw_telefoon` door je eigen meldingsdienst. Je kunt elk voorbeeld in
 de automation-editor plakken via *⋮ → Bewerken in YAML*.
@@ -825,6 +869,8 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   departement MOW (Vlaanderen) of Opendatasoft (Frankrijk). De eerste 3 kilometer rond je huis gaan
   nooit mee. In de grensstreek kan er een stukje Nederland bij zitten. Met een TomTom-sleutel gaat
   het buitenlandse stuk ook naar TomTom.
+- Tik je op **Navigeer**, dan gaan je bestemming en de laadstops naar de app die je kiest (Google,
+  Apple of Waze). De knop *Route openen* in de melding van de blueprint stuurt het adres naar Google.
 - NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
 
 ## Overstappen van een eigen opzet
@@ -868,7 +914,11 @@ or more (adjustable) in the last 2 hours before you leave. Put `+15` in an appoi
 arrive 15 minutes earlier, for example to park and walk. Optionally enter the range of your electric
 car or bicycle, or pick its range or battery sensor, to see whether you can get there and back without
 charging. Charging points along the route can be shown on the map, with numbered charging
-stops spaced so that you can always reach the next one.
+stops spaced so that you can always reach the next one. If you have to charge on the way, the
+estimated charging time makes you leave earlier (attribute `laadtijd`; set your car's charging power
+or turn it off under *Laden*). The **Navigeer** button opens the trip in Google Maps, Apple Maps or
+Waze, including the charging stops (not in Waze). Three [blueprints](#kant-en-klaar-blueprints) send
+notifications: time to leave, departure moved, and charge tonight.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
 appointment with an end time (later ones are calculated when you open them). With *Afspraken achter
@@ -906,6 +956,7 @@ appointment (`titel`, `start`) and closing after `sluiten_na` seconds;
 `reistijd_afspraken.popup_sluiten` closes it again.
 
 Card options: `travel_mode: appointment | car | bicycle | transit`, `display: map | list` (list opens the map in a large popup), `show_list`,
+`navigation: ask | google | apple | waze | none` (which app the navigate button opens),
 `max_items` (show at most this many rows, e.g. `max_items: 2` for a short list; 0 = all),
 `map_size: fixed | ratio | screen` with `map_height`, `map_aspect_ratio` or `map_screen_height`,
 `map_theme: auto | light | dark` (light or dark map, regardless of the Home Assistant theme) and an

@@ -301,7 +301,9 @@ def mag_hergebruiken(vorig: Mapping[str, Any] | None, nu: datetime) -> bool:
     berekend = _als_datetime(vorig.get("berekend"))
     if start is None or berekend is None:
         return False
-    if live_rekenen(start, int(vorig.get("marge") or 0), nu, int(vorig.get("minuten") or 0)):
+    # Met laden onderweg vertrek je eerder: dan begint het rekenen met het verkeer van nu ook eerder.
+    onderweg = int(vorig.get("minuten") or 0) + int(vorig.get("laadtijd") or 0)
+    if live_rekenen(start, int(vorig.get("marge") or 0), nu, onderweg):
         return False  # een lange rit: vlak voor vertrek telt het verkeer van nu
     tot_start, leeftijd = start - nu, nu - berekend
     if tot_start > timedelta(days=7) and leeftijd < timedelta(hours=23, minutes=55):
@@ -386,6 +388,85 @@ def laadcheck(
             "terug": None if terug is None else round(terug),
             "over": round(km - totaal),
         }
+
+
+LADEN_TOT = 0.8  # onderweg laden tot 80 %: het laatste stuk gaat langzaam
+ONBEKEND_VOL_KM = 250  # alleen een sensor met kilometers: hoe ver je met een volle accu komt is niet bekend
+VERBRUIK_KWH_KM = 0.2  # op de snelweg
+LAAD_GEMIDDELD = 0.7  # het vermogen zakt tijdens het laden: gemiddeld zo veel van het maximum
+LAADSTOP_MIN = 5  # per stop: van de weg af, aansluiten en weer verder
+
+
+def laadbereik(laden: Mapping[str, Any], km: float, terug: bool) -> tuple[float, float]:
+    """Hoe ver je op deze rit komt zonder te laden, en hoe ver na elke laadstop (met reserve)."""
+    bereik, heen = float(laden["bereik"]) * (1 - LAAD_RESERVE), float(laden.get("heen") or 0)
+    etappe = float(laden.get("vol") or max(bereik, ONBEKEND_VOL_KM)) * (LADEN_TOT - LAAD_RESERVE)
+    # Heen: wat je in deze reeks al gereden hebt gaat eraf. Terug: de hele heenreis.
+    bereik -= heen if terug else max(0.0, heen - km)
+    if terug and (laden.get("status") == LADEN_HEEN or bereik <= 0):
+        bereik = etappe  # onderweg of bij de afspraak geladen
+    return bereik, etappe
+
+
+def laadtijd(laden: Mapping[str, Any] | None, km: float, terug: bool, vermogen: float) -> tuple[int, int]:
+    """Geschatte tijd voor het laden onderweg: (minuten, aantal stops), op 5 minuten naar boven.
+    Je laadt wat je tekortkomt, met het vermogen dat de auto aankan."""
+    if not laden or laden.get("status") not in (LADEN_TERUG, LADEN_HEEN) or vermogen <= 0:
+        return 0, 0
+    bereik, etappe = laadbereik(laden, km, terug)
+    tekort = km - max(bereik, 0.0)
+    if tekort <= 0 or etappe <= 0:
+        return 0, 0
+    stops = math.ceil(tekort / etappe)
+    minuten = tekort * VERBRUIK_KWH_KM / (vermogen * LAAD_GEMIDDELD) * 60 + stops * LAADSTOP_MIN
+    return math.ceil(minuten / 5) * 5, stops
+
+
+def laadtijd_toepassen(reis: dict[str, Any], minuten: int, stops: int, terug: bool = False) -> None:
+    """Tel het laden mee: heen eerder weg, terug later thuis. Een laadstop is ook een pauze, dus die
+    pauzes vervallen. `laad_basis` bewaart de rit zonder laden (zie zonder_laadtijd)."""
+    reis.pop("laadtijd", None)
+    if minuten <= 0:
+        return
+    pauze = int(reis.get("pauze_extra") or 0)
+    vervalt = min(pauze, stops * PAUZE_MIN)
+    minuten = max(minuten, vervalt)
+    reis["laad_basis"] = {"minuten": reis["minuten"], "pauze_extra": pauze, "stops": stops}
+    reis["laadtijd"] = minuten
+    reis.pop("pauze_extra", None)
+    if pauze > vervalt:
+        reis["pauze_extra"] = pauze - vervalt
+    _verschuif(reis, minuten - vervalt, terug)
+
+
+def _verschuif(reis: dict[str, Any], bij: int, terug: bool) -> None:
+    reis["minuten"] += bij
+    veld, richting = ("thuis", 1) if terug else ("vertrek", -1)
+    if (t := _als_datetime(reis.get(veld))) is not None:
+        reis[veld] = (t + timedelta(minutes=bij * richting)).isoformat()
+
+
+def _laadtijd_eraf(reis: dict[str, Any], terug: bool) -> None:
+    if not (basis := reis.pop("laad_basis", None)):
+        return
+    _verschuif(reis, int(basis["minuten"]) - int(reis["minuten"]), terug)
+    reis.pop("pauze_extra", None)
+    if basis.get("pauze_extra"):
+        reis["pauze_extra"] = basis["pauze_extra"]
+
+
+def zonder_laadtijd(afspraak: Mapping[str, Any]) -> dict[str, Any]:
+    """Kopie van een uitkomst met de rit zoals hij was voordat het laden (en doorrijden) erbij kwam,
+    om opnieuw mee te rekenen. `laadtijd` blijft staan tot laadtijd_toepassen."""
+    a = dict(afspraak)
+    if "vertrek_nodig" in a:
+        a["vertrek"] = a.pop("vertrek_nodig")
+        a["aankomst"] = a.pop("aankomst_gepland", a.get("aankomst"))
+    _laadtijd_eraf(a, False)
+    if a.get("terug"):
+        a["terug"] = dict(a["terug"])
+        _laadtijd_eraf(a["terug"], True)
+    return a
 
 
 VERSCHOVEN_VENSTER_MIN = 120  # alleen melden in de laatste 2 uur voor vertrek

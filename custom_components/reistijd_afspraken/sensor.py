@@ -128,6 +128,8 @@ class VertrekSensor(_Basis, SensorEntity):
             "laden": (v.get("laden") or {}).get("status"),
             "bereik": (v.get("laden") or {}).get("bereik"),
             "bereik_over": (v.get("laden") or {}).get("over"),
+            # Minuten laden onderweg, al verwerkt in de vertrektijd.
+            "laadtijd": v.get("laadtijd"),
             # De terugreis na deze afspraak (als de agenda een eindtijd heeft).
             "terug_vertrek": terug.get("vertrek"),
             "thuis": terug.get("thuis"),

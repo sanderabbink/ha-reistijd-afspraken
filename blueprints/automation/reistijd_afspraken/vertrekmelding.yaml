@@ -1,0 +1,122 @@
+blueprint:
+  name: "Reistijd: melding als je bijna weg moet"
+  description: >-
+    Een melding op je telefoon een aantal minuten voor je weg moet voor je volgende afspraak, en als
+    je wilt nog een op de vertrektijd zelf. Met een knop die de route opent.
+    Hoort bij de integratie Reistijd naar afspraken.
+  domain: automation
+  author: sanderabbink
+  source_url: https://github.com/sanderabbink/ha-reistijd-afspraken/blob/main/blueprints/automation/reistijd_afspraken/vertrekmelding.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    telefoon:
+      name: Telefoon
+      description: Een telefoon of tablet met de Home Assistant-app.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    vertrek:
+      name: Vertreksensor
+      description: De sensor 'Vertrek volgende afspraak' van Reistijd naar afspraken.
+      default: sensor.reistijd_vertrek
+      selector:
+        entity:
+          filter:
+            - integration: reistijd_afspraken
+              device_class: timestamp
+    vooraf:
+      name: Hoe lang van tevoren
+      default: "-00:15:00"
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - { value: "-00:05:00", label: 5 minuten }
+            - { value: "-00:10:00", label: 10 minuten }
+            - { value: "-00:15:00", label: 15 minuten }
+            - { value: "-00:20:00", label: 20 minuten }
+            - { value: "-00:30:00", label: 30 minuten }
+            - { value: "-00:45:00", label: 45 minuten }
+            - { value: "-01:00:00", label: 1 uur }
+            - { value: "-02:00:00", label: 2 uur }
+    ook_nu:
+      name: Ook melden op de vertrektijd zelf
+      default: true
+      selector:
+        boolean:
+    persoon:
+      name: Alleen als deze persoon thuis is
+      description: Leeg laten = altijd melden.
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: person
+    routeknop:
+      name: Knop met de route
+      description: Zet onder de melding een knop die de route in Google Maps opent.
+      default: true
+      selector:
+        boolean:
+    extra_acties:
+      name: Extra acties
+      description: Wat er verder nog moet gebeuren, bijvoorbeeld een lamp aan of een bericht op een speaker.
+      default: []
+      selector:
+        action:
+
+mode: queued
+max: 5
+
+triggers:
+  - trigger: time
+    id: vooraf
+    at:
+      entity_id: !input vertrek
+      offset: !input vooraf
+  - trigger: event
+    id: nu
+    event_type: reistijd_afspraken_vertrekken
+
+variables:
+  vertrek: !input vertrek
+  ook_nu: !input ook_nu
+  persoon: !input persoon
+  routeknop: !input routeknop
+  titel: "{{ trigger.event.data.titel if trigger.id == 'nu' else state_attr(vertrek, 'titel') }}"
+  adres: "{{ trigger.event.data.adres if trigger.id == 'nu' else state_attr(vertrek, 'adres') }}"
+  vervoer: "{{ trigger.event.data.vervoer if trigger.id == 'nu' else state_attr(vertrek, 'vervoer') }}"
+  minuten: "{{ (trigger.event.data.minuten if trigger.id == 'nu' else state_attr(vertrek, 'minuten')) | int(0) }}"
+  laadtijd: "{{ (trigger.event.data.get('laadtijd') if trigger.id == 'nu' else state_attr(vertrek, 'laadtijd')) | int(0) }}"
+  tijd: "{{ (trigger.event.data.vertrek if trigger.id == 'nu' else states(vertrek)) | as_timestamp | timestamp_custom('%H:%M') }}"
+
+conditions:
+  # Bij meer personen: alleen de afspraken die bij de gekozen sensor horen.
+  - condition: template
+    value_template: >-
+      {{ trigger.id == 'vooraf'
+         or (ook_nu and trigger.event.data.config_entry_id == config_entry_id(vertrek)) }}
+  - condition: template
+    value_template: "{{ not persoon or is_state(persoon, 'home') }}"
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefoon
+    title: >-
+      {% if trigger.id == 'nu' %}Tijd om te gaan: {{ titel }}
+      {%- else %}Om {{ tijd }} weg naar {{ titel }}{% endif %}
+    message: >-
+      {{ {'fiets': 'Fietsen', 'ov': 'Met het OV'}.get(vervoer, 'Rijden') }}: {{ minuten }} min
+      {%- if laadtijd > 0 %} (met {{ laadtijd }} min laden){% endif %} naar {{ adres }}
+    data:
+      tag: "reistijd-{{ titel | slugify }}"
+      actions: >-
+        {{ [{'action': 'URI', 'title': 'Route openen',
+             'uri': 'https://www.google.com/maps/dir/?api=1&destination=' ~ (adres | urlencode)
+                    ~ '&travelmode=' ~ {'fiets': 'bicycling', 'ov': 'transit'}.get(vervoer, 'driving')}]
+           if routeknop else [] }}
+  - choose: []
+    default: !input extra_acties

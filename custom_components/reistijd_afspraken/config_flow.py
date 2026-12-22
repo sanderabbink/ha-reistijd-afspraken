@@ -36,6 +36,8 @@ from .const import (
     CONF_INTERVAL,
     CONF_KETEN_AGENDAS,
     CONF_LAADPALEN,
+    CONF_LAADTIJD,
+    CONF_LAADVERMOGEN,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
     CONF_NDW,
@@ -60,6 +62,7 @@ from .const import (
     STANDAARD_FIETS,
     STANDAARD_FIETSTYPE,
     STANDAARD_INTERVAL,
+    STANDAARD_LAADVERMOGEN,
     STANDAARD_MARGE,
     STANDAARD_OV,
     STANDAARD_SPITSTIJDEN,
@@ -109,7 +112,15 @@ LADEN = "laden"
 EXTRA = "extra"
 BLOKKEN = {
     WERK: (CONF_WERK_AGENDAS, CONF_GEEN_WERK),
-    LADEN: (CONF_AUTO_BEREIK, CONF_AUTO_BEREIK_SENSOR, CONF_LAADPALEN, CONF_FIETS_BEREIK, CONF_FIETS_BEREIK_SENSOR),
+    LADEN: (
+        CONF_AUTO_BEREIK,
+        CONF_AUTO_BEREIK_SENSOR,
+        CONF_LAADTIJD,
+        CONF_LAADVERMOGEN,
+        CONF_LAADPALEN,
+        CONF_FIETS_BEREIK,
+        CONF_FIETS_BEREIK_SENSOR,
+    ),
     EXTRA: (
         CONF_TOMTOM,
         CONF_PAUZES,
@@ -177,6 +188,10 @@ def _instellingen_schema(
     laden: dict[Any, Any] = {
         vol.Optional(CONF_AUTO_BEREIK, description=voorstel(CONF_AUTO_BEREIK)): _getal(0, 1500, "km"),
         vol.Optional(CONF_AUTO_BEREIK_SENSOR, description=voorstel(CONF_AUTO_BEREIK_SENSOR)): _entiteit(meters),
+        vol.Required(CONF_LAADTIJD, default=huidig.get(CONF_LAADTIJD, True)): selector.BooleanSelector(),
+        vol.Required(CONF_LAADVERMOGEN, default=huidig.get(CONF_LAADVERMOGEN, STANDAARD_LAADVERMOGEN)): _getal(
+            10, 400, "kW"
+        ),
         vol.Required(CONF_LAADPALEN, default=huidig.get(CONF_LAADPALEN, False)): selector.BooleanSelector(),
         vol.Optional(CONF_FIETS_BEREIK, description=voorstel(CONF_FIETS_BEREIK)): _getal(0, 500, "km"),
         vol.Optional(CONF_FIETS_BEREIK_SENSOR, description=voorstel(CONF_FIETS_BEREIK_SENSOR)): _entiteit(meters),
@@ -225,7 +240,7 @@ def _instellingen_schema(
         ] = _entiteit("sensor")
     # Blokken staan dicht, behalve als er al iets in staat (dan zie je meteen wat afwijkt).
     werk_open = any(huidig.get(k) for k in BLOKKEN[WERK])
-    laden_open = any(huidig.get(k) for k in BLOKKEN[LADEN])
+    laden_open = any(huidig.get(k) for k in BLOKKEN[LADEN] if k not in (CONF_LAADTIJD, CONF_LAADVERMOGEN))
     return vol.Schema(
         {
             **basis,
@@ -254,7 +269,15 @@ def _controleer(hass: HomeAssistant, invoer: dict[str, Any]) -> dict[str, str]:
 
 def _schoon(invoer: dict[str, Any]) -> dict[str, Any]:
     uit = dict(invoer)
-    for k in (CONF_MARGE, CONF_VERSCHUIVING, CONF_DAGEN, CONF_INTERVAL, CONF_AUTO_BEREIK, CONF_FIETS_BEREIK):
+    for k in (
+        CONF_MARGE,
+        CONF_VERSCHUIVING,
+        CONF_DAGEN,
+        CONF_INTERVAL,
+        CONF_AUTO_BEREIK,
+        CONF_LAADVERMOGEN,
+        CONF_FIETS_BEREIK,
+    ):
         if k in uit:
             uit[k] = int(uit[k])
     return uit

@@ -1,0 +1,65 @@
+blueprint:
+  name: "Reistijd: melding als je vertrektijd verschuift"
+  description: >-
+    Een melding als je in de laatste twee uur voor vertrek eerder (of later) weg moet, bijvoorbeeld
+    door een file. Vanaf hoeveel minuten stel je in bij de integratie, onder Meer instellingen.
+    Hoort bij de integratie Reistijd naar afspraken.
+  domain: automation
+  author: sanderabbink
+  source_url: https://github.com/sanderabbink/ha-reistijd-afspraken/blob/main/blueprints/automation/reistijd_afspraken/vertrektijd_verschoven.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    telefoon:
+      name: Telefoon
+      description: Een telefoon of tablet met de Home Assistant-app.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    vertrek:
+      name: Vertreksensor
+      description: De sensor 'Vertrek volgende afspraak' van Reistijd naar afspraken.
+      default: sensor.reistijd_vertrek
+      selector:
+        entity:
+          filter:
+            - integration: reistijd_afspraken
+              device_class: timestamp
+    wanneer:
+      name: Wanneer melden
+      default: eerder
+      selector:
+        select:
+          options:
+            - { value: eerder, label: Alleen als je eerder weg moet }
+            - { value: allebei, label: Eerder en later }
+
+mode: queued
+max: 5
+
+triggers:
+  - trigger: event
+    event_type: reistijd_afspraken_vertrek_verschoven
+
+variables:
+  vertrek: !input vertrek
+  wanneer: !input wanneer
+  rit: "{{ trigger.event.data }}"
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.event.data.config_entry_id == config_entry_id(vertrek)
+         and (wanneer == 'allebei' or trigger.event.data.richting == 'eerder') }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefoon
+    title: "{{ rit.titel }}: {{ rit.verschil }} min {{ rit.richting }} weg"
+    message: >-
+      Vertrek om {{ rit.vertrek | as_timestamp | timestamp_custom('%H:%M') }} in plaats van
+      {{ rit.vorig_vertrek | as_timestamp | timestamp_custom('%H:%M') }}. De reis duurt nu {{ rit.minuten }} min.
+    data:
+      tag: "reistijd-{{ rit.titel | slugify }}"
