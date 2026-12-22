@@ -13,13 +13,11 @@ from homeassistant.util import dt as dt_util
 
 from . import ReistijdConfigEntry
 from .bronnen import rekenen
-from .const import CONF_PERSOON, EVENT_VERTREKKEN
+from .const import CONF_PERSOON, EVENT_VELDEN, EVENT_VERTREKKEN
 from .coordinator import ReistijdCoordinator, sleutel
 from .sensor import _Basis
 
 PARALLEL_UPDATES = 0
-
-VELDEN = ("titel", "start", "vertrek", "aankomst", "locatie", "adres", "minuten", "route", "vervoer")
 
 
 async def async_setup_entry(
@@ -72,7 +70,7 @@ class VertrekkenSensor(_Basis, BinarySensorEntity):
                 self.hass.bus.async_fire(
                     EVENT_VERTREKKEN,
                     {
-                        **{v: a.get(v) for v in VELDEN},
+                        **{v: a.get(v) for v in EVENT_VELDEN},
                         "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
                         "config_entry_id": self.coordinator.entry.entry_id,
                     },
@@ -100,4 +98,4 @@ class VertrekkenSensor(_Basis, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {v: (self._nu or {}).get(v) for v in VELDEN}
+        return {v: (self._nu or {}).get(v) for v in EVENT_VELDEN}

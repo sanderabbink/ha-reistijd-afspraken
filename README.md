@@ -401,6 +401,11 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
   `entity_id` om te kiezen welke schermen.
 - Event **`reistijd_afspraken_vertrekken`** op de vertrektijd, eenmaal per afspraak (niet opnieuw na
   een herstart), met dezelfde velden als de binary sensor plus `persoon`.
+- Event **`reistijd_afspraken_vertrek_verschoven`** als je vertrektijd in de laatste 2 uur voor vertrek
+  minstens 5 minuten eerder of later wordt, bijvoorbeeld door een file. Met dezelfde velden plus
+  `vorig_vertrek`, `vorige_minuten`, `verschil` (minuten) en `richting` (`eerder` of `later`). Het
+  aantal minuten stel je in onder *Meer instellingen* (0 = uit). Kleine verschuivingen tellen op.
+  Verandert je startpunt (je bent al onderweg of ergens anders), dan komt er geen event.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
 
 <details>
@@ -408,7 +413,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
-regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, bron,
+regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, marge_extra, bron,
 berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`), `verkeer_geschat` (alleen zonder TomTom, als
 de spits geschat is); met het OV ook `delen` (soort, lijn, richting,
 van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
@@ -527,6 +532,28 @@ actions:
 </details>
 
 <details>
+<summary>Melding als je eerder weg moet door een file</summary>
+
+```yaml
+alias: Reistijd – vertrektijd verschoven
+triggers:
+  - trigger: event
+    event_type: reistijd_afspraken_vertrek_verschoven
+    # Alleen als je eerder weg moet; haal deze twee regels weg voor allebei.
+    event_data:
+      richting: eerder
+actions:
+  - action: notify.mobile_app_jouw_telefoon
+    data:
+      title: "{{ trigger.event.data.titel }}: {{ trigger.event.data.verschil }} min {{ trigger.event.data.richting }} weg"
+      message: >-
+        Vertrek om {{ as_timestamp(trigger.event.data.vertrek) | timestamp_custom('%H:%M') }}
+        in plaats van {{ as_timestamp(trigger.event.data.vorig_vertrek) | timestamp_custom('%H:%M') }}
+        ({{ trigger.event.data.minuten }} min rijden).
+```
+</details>
+
+<details>
 <summary>Waarschuwing als de rijtijd flink oploopt</summary>
 
 ```yaml
@@ -604,6 +631,11 @@ sleutel is; de sleutel blijft bewaard, en met het vinkje weer aan is TomTom teru
   minuten voor aankomst met het verkeer van nu. **Zonder sleutel** komt de route van Valhalla
   (OpenStreetMap), zonder verkeer; vertrek je in de spits, dan komt er 20 % van de rijtijd bij als
   geschatte vertraging (daarna de spitsmarge zoals hieronder).
+- **Extra marge per afspraak**: zet `+15` of `+15 min` in de titel (*Museum +15*) en je komt die
+  minuten eerder aan, boven op je gewone marge. Handig als je moet parkeren en nog een stuk loopt.
+  Van 5 tot en met 120 minuten; *Feest +1* of een telefoonnummer telt niet mee.
+- **Lange ritten**: duurt de rit langer dan een half uur, dan telt het verkeer van nu al vanaf een
+  uur voor vertrek mee.
 - **Spitsmarge**: vertrek je op een werkdag in de spits (standaard 07:00–09:00 en 16:00–18:30), dan
   komt de verwachte vertraging × (spitsfactor − 1) erbij, max. 30 min.
 - **NDW**: in de 90 minuten voor aankomst worden de gemeten reistijden van NDW naast TomTom gelegd.
@@ -775,6 +807,9 @@ your route and driving direction. On Flemish motorways the measured speeds of th
 loop detectors add congestion and extra minutes, like NDW does in the Netherlands, also without
 TomTom. Long drives get a 15-minute break per 2 hours (can be turned
 off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
+The event `reistijd_afspraken_vertrek_verschoven` fires when traffic moves your departure by 5 minutes
+or more (adjustable) in the last 2 hours before you leave. Put `+15` in an appointment's title to
+arrive 15 minutes earlier, for example to park and walk.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
 appointment with an end time (later ones are calculated when you open them). With *Afspraken achter

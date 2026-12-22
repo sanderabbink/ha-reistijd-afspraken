@@ -13,7 +13,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.reistijd_afspraken.bronnen.tomtom import Route, TomTomSleutelFout
-from custom_components.reistijd_afspraken.const import DOMAIN, EVENT_RIT_GELOGD, EVENT_VERTREKKEN
+from custom_components.reistijd_afspraken.const import DOMAIN, EVENT_RIT_GELOGD, EVENT_VERSCHOVEN, EVENT_VERTREKKEN
 
 SLEUTEL = "GEHEIM-TOMTOM-SLEUTEL-123456"
 THUIS = (52.0907, 5.1214)
@@ -32,6 +32,7 @@ OPTIES = {
     "pauzes": True,
     "terugreis": True,
     "zonder_adres": False,
+    "verschuiving_min": 5,
     "ndw": True,
     "flitsers": True,
     "uitgesloten_titels": "thuis werken, thuiswerken",
@@ -166,6 +167,7 @@ async def test_nieuwe_gebruiker_alleen_basis(hass: HomeAssistant, basis):
         "tomtom": True,
         "pauzes": True,
         "terugreis": True,
+        "verschuiving_min": 5,
         "zonder_adres": False,
         "agendas": ["calendar.prive"],
         "thuis_zone": "zone.home",
@@ -792,6 +794,76 @@ async def test_tijd_om_te_vertrekken(hass: HomeAssistant, basis, freezer):
         await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         assert hass.states.get(bs).state == "on" and len(events) == 1
+
+
+async def test_vertrek_verschoven(hass: HomeAssistant, basis, freezer):
+    """Een file vlak voor vertrek: event met de oude en nieuwe tijd, eenmaal per verschuiving."""
+    entry, _, _ = await _installeer(hass)
+    events = async_capture_events(hass, EVENT_VERSCHOVEN)
+
+    async def ronde(moment, minuten):
+        freezer.move_to(moment)
+        with (
+            patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(minuten))),
+            patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+        ):
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+        return dt_util.parse_datetime(entry.runtime_data.data["afspraken"][0]["vertrek"])
+
+    start = basis["start"]
+    await ronde(start - timedelta(hours=5), 60)
+    assert not events  # nog ver voor vertrek: stil
+    oud = await ronde(start - timedelta(minutes=150), 32)
+    events.clear()
+    nieuw = await ronde(start - timedelta(minutes=120), 45)
+    assert len(events) == 1
+    data = events[0].data
+    assert data["titel"] == "Kerstdiner" and data["richting"] == "eerder" and nieuw < oud
+    assert data["verschil"] == round((oud - nieuw).total_seconds() / 60) >= 5
+    assert dt_util.parse_datetime(data["vorig_vertrek"]) == oud and dt_util.parse_datetime(data["vertrek"]) == nieuw
+    await ronde(start - timedelta(minutes=110), 46)
+    assert len(events) == 1  # nauwelijks anders: geen tweede melding
+    await ronde(start - timedelta(minutes=100), 32)
+    assert len(events) == 2 and events[1].data["richting"] == "later"
+
+    # 0 = uit.
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        hass.config_entries.async_update_entry(entry, options={**OPTIES, "verschuiving_min": 0})
+        await hass.async_block_till_done()
+    await ronde(start - timedelta(minutes=95), 32)
+    await ronde(start - timedelta(minutes=90), 50)
+    assert len(events) == 2
+
+
+async def test_extra_marge_in_titel(hass: HomeAssistant, basis):
+    """'+15' in de titel: een kwartier eerder aankomen, alleen bij die afspraak."""
+    start = basis["start"]
+
+    async def get_events(call) -> ServiceResponse:
+        return {
+            "calendar.prive": {
+                "events": [
+                    {
+                        "summary": t,
+                        "start": (start + timedelta(days=d)).isoformat(),
+                        "end": (start + timedelta(days=d, hours=1)).isoformat(),
+                        "location": "Tellegenlaan 3, 6814 BT Arnhem, Nederland",
+                    }
+                    for d, t in enumerate(("Museum +15", "Tandarts"))
+                ]
+            }
+        }
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    entry, _, _ = await _installeer(hass)
+    museum, tandarts = entry.runtime_data.data["afspraken"]
+    assert (museum["titel"], museum["marge"], museum["marge_extra"]) == ("Museum +15", 25, 15)
+    assert datetime.fromisoformat(museum["aankomst"]) == start - timedelta(minutes=25)
+    assert tandarts["marge"] == 10 and "marge_extra" not in tandarts
 
 
 async def test_overlappende_vertrektijden_beide_gemeld(hass: HomeAssistant, basis, freezer):

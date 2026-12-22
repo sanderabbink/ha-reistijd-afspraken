@@ -11,9 +11,11 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime, time, timedelta
 from typing import Any
 
+from .geo import afstand_km
 from .tomtom import Route, grote_wegen
 
 LIVE_VENSTER_MIN = 90  # vanaf 90 min voor aankomst: verkeer van nu en NDW
+LIVE_VOOR_VERTREK_MIN = 60  # en bij een lange rit vanaf een uur voor vertrek
 HUIDIGE_PLEK_UREN = 2  # binnen 2 uur: vertrekken vanaf je huidige plek
 DICHT_BIJ_HUIS_KM = 0.3
 STANDAARD_SPITSFACTOR = 2.0
@@ -299,15 +301,63 @@ def mag_hergebruiken(vorig: Mapping[str, Any] | None, nu: datetime) -> bool:
     berekend = _als_datetime(vorig.get("berekend"))
     if start is None or berekend is None:
         return False
+    if live_rekenen(start, int(vorig.get("marge") or 0), nu, int(vorig.get("minuten") or 0)):
+        return False  # een lange rit: vlak voor vertrek telt het verkeer van nu
     tot_start, leeftijd = start - nu, nu - berekend
     if tot_start > timedelta(days=7) and leeftijd < timedelta(hours=23, minutes=55):
         return True
     return tot_start > timedelta(hours=6) and leeftijd < timedelta(minutes=55)
 
 
-def live_rekenen(start: datetime, marge: int, nu: datetime) -> bool:
-    """In de 90 min voor aankomst: verkeer van nu (departAt=now) en NDW."""
-    return start - timedelta(minutes=marge) - nu <= timedelta(minutes=LIVE_VENSTER_MIN)
+def live_rekenen(start: datetime, marge: int, nu: datetime, rijtijd: int = 0) -> bool:
+    """In de 90 min voor aankomst: verkeer van nu (departAt=now) en NDW. Bij een lange rit al vanaf
+    een uur voor vertrek, anders ben je al weg voordat een file meetelt."""
+    venster = max(LIVE_VENSTER_MIN, rijtijd + LIVE_VOOR_VERTREK_MIN)
+    return start - timedelta(minutes=marge) - nu <= timedelta(minutes=venster)
+
+
+# "+15" of "+15 min" als los woord; geen telefoonnummer (+31 6 …), +1, 10+15, +15% of +15:30.
+_EXTRA_MARGE = re.compile(r"(?<![\w+])\+(\d{1,3})(?:\s?min(?:uten)?\b)?(?![\w%+]|[.,:/-]\d|[\s-]*\d)", re.IGNORECASE)
+EXTRA_MARGE_MIN, EXTRA_MARGE_MAX = 5, 120
+
+
+def extra_marge(titel: str) -> int:
+    """Extra marge voor deze afspraak uit de titel, bijv. 15 bij 'Museum +15' (parkeren en lopen)."""
+    for m in _EXTRA_MARGE.finditer(titel):
+        if EXTRA_MARGE_MIN <= (n := int(m.group(1))) <= EXTRA_MARGE_MAX:
+            return n
+    return 0
+
+
+VERSCHOVEN_VENSTER_MIN = 120  # alleen melden in de laatste 2 uur voor vertrek
+
+
+def vertrek_verschoven(
+    ijkpunt: Mapping[str, Any] | None, afspraak: Mapping[str, Any], nu: datetime, drempel: int
+) -> tuple[Mapping[str, Any], int]:
+    """Is de vertrektijd minstens `drempel` minuten verschoven sinds het ijkpunt (de laatst gemelde
+    stand)? Geeft het nieuwe ijkpunt en het verschil in minuten (min = eerder, 0 = niet melden).
+
+    Kleine verschuivingen tellen op: het ijkpunt blijft dan staan. Een ander startpunt (je bent
+    onderweg of ergens anders) of een andere marge is geen verschuiving door het verkeer."""
+    nieuw = _als_datetime(afspraak.get("vertrek"))
+    oud = _als_datetime((ijkpunt or {}).get("vertrek"))
+    if ijkpunt is None or nieuw is None or oud is None:
+        return afspraak, 0
+    a, b = ijkpunt.get("van") or {}, afspraak.get("van") or {}
+    verplaatst = (
+        not a
+        or not b
+        or afstand_km((a["lat"], a["lon"]), (b["lat"], b["lon"])) > DICHT_BIJ_HUIS_KM
+        or ijkpunt.get("marge") != afspraak.get("marge")
+    )
+    # Nog ver weg, of de vertrektijd was al geweest: stil bijhouden.
+    if verplaatst or oud <= nu or min(oud, nieuw) - nu > timedelta(minutes=VERSCHOVEN_VENSTER_MIN):
+        return afspraak, 0
+    verschil = round((nieuw - oud).total_seconds() / 60)
+    if abs(verschil) < drempel:
+        return ijkpunt, 0
+    return afspraak, verschil
 
 
 def vanaf_huidige_plek(start: datetime, nu: datetime) -> bool:
@@ -403,6 +453,7 @@ def bouw_afspraak(
         "km": route.km,
         "route": " · ".join(route.wegen) if vervoer == "ov" else grote_wegen(route.wegen),
         "marge": marge,
+        **({"marge_extra": extra} if (extra := extra_marge(kandidaat["titel"])) else {}),
         "van": {"lat": round(van[0], 5), "lon": round(van[1], 5)},
         "naar": {"lat": round(float(naar["lat"]), 5), "lon": round(float(naar["lon"]), 5)},
         "adres": naar.get("naam", ""),

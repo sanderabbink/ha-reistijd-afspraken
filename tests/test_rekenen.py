@@ -190,6 +190,67 @@ def test_live_venster():
     nu = datetime(2026, 12, 13, 12, 0, tzinfo=TZ)
     assert rekenen.live_rekenen(nu + timedelta(minutes=100), 10, nu)
     assert not rekenen.live_rekenen(nu + timedelta(minutes=101), 10, nu)
+    # Een rit van 150 min: al vanaf een uur voor vertrek; een korte rit blijft op 90 min.
+    assert rekenen.live_rekenen(nu + timedelta(minutes=220), 10, nu, 150)
+    assert not rekenen.live_rekenen(nu + timedelta(minutes=221), 10, nu, 150)
+    assert not rekenen.live_rekenen(nu + timedelta(minutes=101), 10, nu, 20)
+    # Een rit van 6,5 uur mag in dat laatste uur ook niet hergebruikt worden.
+    lang = {
+        "start": (nu + timedelta(hours=7)).isoformat(),
+        "berekend": (nu - timedelta(minutes=10)).isoformat(),
+        "bron": "TomTom",
+        "straten": ["A2"],
+        "marge": 10,
+        "minuten": 390,
+    }
+    assert not rekenen.mag_hergebruiken(lang, nu)
+    assert rekenen.mag_hergebruiken({**lang, "minuten": 60}, nu)
+
+
+def test_extra_marge():
+    for titel, minuten in {
+        "Museum +15": 15,
+        "+20 Ziekenhuis": 20,
+        "Museum +15 min": 15,
+        "Museum (+30 minuten)": 30,
+        "Museum +15, daarna eten": 15,
+        "Feest +1 en +15": 15,
+        "Feest +1": 0,
+        "Museum +150": 0,
+        "Bellen +31 6 12345678": 0,
+        "Bellen +31612345678": 0,
+        "Som 10+15": 0,
+        "Korting +15%": 0,
+        "Rond +15:30": 0,
+        "Feest 50+": 0,
+        "Museum": 0,
+    }.items():
+        assert rekenen.extra_marge(titel) == minuten, titel
+
+
+def test_vertrek_verschoven():
+    nu = datetime(2026, 12, 14, 9, 0, tzinfo=TZ)
+
+    def a(vertrek_over, van=(52.0, 5.0), marge=10):
+        return {
+            "vertrek": (nu + timedelta(minutes=vertrek_over)).isoformat(),
+            "van": {"lat": van[0], "lon": van[1]},
+            "marge": marge,
+        }
+
+    v = rekenen.vertrek_verschoven
+    assert v(None, a(60), nu, 5) == (a(60), 0)  # eerste keer: alleen onthouden
+    assert v(a(60), a(52), nu, 5) == (a(52), -8)
+    assert v(a(60), a(67), nu, 5) == (a(67), 7)
+    # Kleine stappen tellen op: het ijkpunt blijft staan.
+    ijk, verschil = v(a(60), a(57), nu, 5)
+    assert (ijk, verschil) == (a(60), 0)
+    assert v(ijk, a(54), nu, 5) == (a(54), -6)
+    assert v(a(300), a(280), nu, 5) == (a(280), 0)  # nog te ver weg
+    assert v(a(-1), a(-9), nu, 5) == (a(-9), 0)  # je had al weg gemoeten
+    assert v(a(4), a(-6), nu, 5) == (a(-6), -10)  # opeens al voorbij
+    assert v(a(60), a(40, van=(52.1, 5.0)), nu, 5)[1] == 0  # ander startpunt
+    assert v(a(60), a(40, marge=30), nu, 5)[1] == 0  # andere marge
 
 
 def test_fietswoorden():

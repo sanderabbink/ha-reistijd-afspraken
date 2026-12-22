@@ -32,9 +32,11 @@ CONF_OV = "ov_woorden"
 CONF_FIETSTYPE = "fiets_type"
 CONF_TERUGREIS = "terugreis"  # na de afspraak: de reis terug naar huis
 CONF_ZONDER_ADRES = "zonder_adres"  # agenda-items zonder adres als vermelding in de lijst
+CONF_VERSCHUIVING = "verschuiving_min"  # event als de vertrektijd zoveel minuten verschuift (0: uit)
 CONF_KETEN_AGENDAS = "keten_agendas"  # afspraken uit deze agenda's: doorrijden vanaf de vorige afspraak
 
 STANDAARD_MARGE = 10
+STANDAARD_VERSCHUIVING = 5
 STANDAARD_SPITSTIJDEN = "07:00-09:00, 16:00-18:30"
 STANDAARD_UITSLUITEN = "thuis werken, thuiswerken"
 STANDAARD_FIETS = "fiets, 🚲, 🚴"
@@ -65,6 +67,8 @@ RITTEN_BEWAREN = 50
 
 EVENT_RIT_GELOGD = f"{DOMAIN}_rit_gelogd"
 EVENT_VERTREKKEN = f"{DOMAIN}_vertrekken"  # op de vertrektijd, eenmaal per afspraak
+EVENT_VELDEN = ("titel", "start", "vertrek", "aankomst", "locatie", "adres", "minuten", "route", "vervoer")
+EVENT_VERSCHOVEN = f"{DOMAIN}_vertrek_verschoven"  # de vertrektijd is eerder of later geworden
 SERVICE_HERBEREKENEN = "herberekenen"
 SERVICE_POPUP_OPENEN = "popup_openen"
 SERVICE_POPUP_SLUITEN = "popup_sluiten"

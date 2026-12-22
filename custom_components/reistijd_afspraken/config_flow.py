@@ -44,6 +44,7 @@ from .const import (
     CONF_THUIS,
     CONF_TOMTOM,
     CONF_UITSLUITEN,
+    CONF_VERSCHUIVING,
     CONF_WEER,
     CONF_WERK_AGENDAS,
     CONF_ZONDER_ADRES,
@@ -58,6 +59,7 @@ from .const import (
     STANDAARD_OV,
     STANDAARD_SPITSTIJDEN,
     STANDAARD_UITSLUITEN,
+    STANDAARD_VERSCHUIVING,
 )
 
 _WACHTWOORD = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
@@ -106,6 +108,7 @@ BLOKKEN = {
         CONF_PAUZES,
         CONF_TERUGREIS,
         CONF_ZONDER_ADRES,
+        CONF_VERSCHUIVING,
         CONF_MARGE_ENTITEIT,
         CONF_SPITSTIJDEN,
         CONF_WEER,
@@ -168,6 +171,9 @@ def _instellingen_schema(
         vol.Required(CONF_PAUZES, default=huidig.get(CONF_PAUZES, True)): selector.BooleanSelector(),
         vol.Required(CONF_TERUGREIS, default=huidig.get(CONF_TERUGREIS, True)): selector.BooleanSelector(),
         vol.Required(CONF_ZONDER_ADRES, default=huidig.get(CONF_ZONDER_ADRES, False)): selector.BooleanSelector(),
+        vol.Required(CONF_VERSCHUIVING, default=huidig.get(CONF_VERSCHUIVING, STANDAARD_VERSCHUIVING)): _getal(
+            0, 60, "min"
+        ),
         vol.Optional(CONF_WEER, description=voorstel(CONF_WEER)): _entiteit("weather"),
         vol.Required(
             CONF_SPITSTIJDEN, default=huidig.get(CONF_SPITSTIJDEN, STANDAARD_SPITSTIJDEN)
@@ -226,7 +232,7 @@ def _controleer(invoer: dict[str, Any]) -> dict[str, str]:
 
 def _schoon(invoer: dict[str, Any]) -> dict[str, Any]:
     uit = dict(invoer)
-    for k in (CONF_MARGE, CONF_DAGEN, CONF_INTERVAL):
+    for k in (CONF_MARGE, CONF_VERSCHUIVING, CONF_DAGEN, CONF_INTERVAL):
         if k in uit:
             uit[k] = int(uit[k])
     return uit

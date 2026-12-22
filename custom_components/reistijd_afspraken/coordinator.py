@@ -72,10 +72,13 @@ from .const import (
     CONF_THUIS,
     CONF_TOMTOM,
     CONF_UITSLUITEN,
+    CONF_VERSCHUIVING,
     CONF_WEER,
     CONF_WERK_AGENDAS,
     CONF_ZONDER_ADRES,
     DOMAIN,
+    EVENT_VELDEN,
+    EVENT_VERSCHOVEN,
     FIETS,
     MAX_AFSPRAKEN,
     MAX_ZONDER_ADRES,
@@ -89,6 +92,7 @@ from .const import (
     STANDAARD_OV,
     STANDAARD_SPITSTIJDEN,
     STANDAARD_UITSLUITEN,
+    STANDAARD_VERSCHUIVING,
 )
 
 if TYPE_CHECKING:
@@ -493,6 +497,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._alt: dict[str, tuple[float, tomtom.Route]] = {}
         # Terugreizen die de kaart los opvroeg (afspraken verder weg): per afspraak bewaard.
         self._terug_los: dict[str, dict[str, Any]] = {}
+        self._vertrektijden: dict[str, Any] = {}  # laatst gemelde stand per afspraak (vertrek verschoven)
         self._valhalla: dict[str, tuple[float, tomtom.Route]] = {}
         self._radar: dict[str, tuple[float, list[tuple[datetime, float]]]] = {}
         self._vorige: list[dict[str, Any]] = []
@@ -731,12 +736,38 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Eén ronde tegelijk: de geplande ronde, 'herberekenen' en 'Route berekenen' kunnen samenvallen.
         async with self._rondeslot:
             uit = await self._ronde()
+        self._meld_verschoven(uit["afspraken"])
         # Kwam er tijdens de ronde een afspraak bij (of verdween er een), dan heeft de minuutcontrole
         # die al gezien, maar deze uitkomst nog niet: zet de handtekening op wat deze ronde las,
         # zodat de volgende controle het verschil weer ziet.
         if self._gelezen is not None:
             self._handtekening, self._gelezen = self._gelezen, None
         return uit
+
+    def _meld_verschoven(self, afspraken: list[dict[str, Any]]) -> None:
+        """Event als de vertrektijd van een afspraak merkbaar eerder of later is geworden."""
+        drempel = int(self._opt(CONF_VERSCHUIVING, STANDAARD_VERSCHUIVING))
+        nu = dt_util.now()
+        ijkpunten: dict[str, Any] = {}
+        for a in afspraken:
+            k = sleutel(a["titel"], a["start"])
+            vorig = self._vertrektijden.get(k)
+            ijkpunten[k], verschil = rekenen.vertrek_verschoven(vorig, a, nu, drempel)
+            if not verschil or drempel <= 0:
+                continue
+            self.hass.bus.async_fire(
+                EVENT_VERSCHOVEN,
+                {
+                    **{v: a.get(v) for v in EVENT_VELDEN},
+                    "vorig_vertrek": vorig["vertrek"],
+                    "vorige_minuten": vorig.get("minuten"),
+                    "verschil": abs(verschil),
+                    "richting": "eerder" if verschil < 0 else "later",
+                    "persoon": self._opt(CONF_PERSOON),
+                    "config_entry_id": self.entry.entry_id,
+                },
+            )
+        self._vertrektijden = ijkpunten
 
     async def _ronde(self) -> dict[str, Any]:
         forceer, self._forceer = self._forceer, False
@@ -811,10 +842,12 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 zonder_route(k, "later")
                 continue
             vorig = rekenen.zoek_vorige(vorige, k)
+            # Extra marge voor deze afspraak: "+15" in de titel.
+            extra = rekenen.extra_marge(k["titel"])
             # Afspraken achter elkaar: doorrijden vanaf de vorige afspraak (of tussendoor naar huis).
             keten = None
             if k.get("agenda") in keten_agendas:
-                keten = await self._keten_voor(sessie, k, lopende + resultaten, thuis, marge, vorig)
+                keten = await self._keten_voor(sessie, k, lopende + resultaten, thuis, marge + extra, vorig)
             keten_anders = vorig is not None and (
                 vorig.get("vanaf"),
                 vorig.get("vanaf_start"),
@@ -830,9 +863,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             pauzes_anders = vorig is not None and bool(vorig.get("pauze_extra")) != bool(
                 self._opt(CONF_PAUZES, True) and vorig.get("vervoer") != "ov" and vorig.get("minuten", 0) > 120
             )
+            marge_anders = vorig is not None and vorig.get("marge_extra", 0) != extra
             if (
                 not forceer
                 and not andere_bron
+                and not marge_anders
                 and not pauzes_anders
                 and not keten_anders
                 and rekenen.mag_hergebruiken(vorig, nu)
@@ -847,12 +882,13 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 nu,
                 thuis,
                 herkomst,
-                marge,
+                marge + extra,
                 vensters,
                 factor,
                 verwachting,
                 handmatig=hand,
                 vanaf=keten,
+                rijtijd=int((vorig or {}).get("minuten") or 0),
             )
             if nieuw is not None:
                 nieuw["eind"] = eindtijden.get(sleutel(k["titel"], k["start"]))
@@ -1252,6 +1288,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         *,
         handmatig: bool = False,
         vanaf: dict[str, Any] | None = None,
+        rijtijd: int = 0,
     ) -> dict[str, Any] | None:
         start = datetime.fromisoformat(k["start"])
         van = herkomst if rekenen.vanaf_huidige_plek(start, nu) else thuis
@@ -1274,7 +1311,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ):
             self._reden = "dicht_bij_huis"
             return None
-        live = rekenen.live_rekenen(start, marge, nu)
+        live = rekenen.live_rekenen(start, marge, nu, rijtijd)
         vervoer = k.get("vervoer", AUTO)
         fiets = vervoer != AUTO  # fiets of OV: geen verkeer, NDW of flitsers
         try:
@@ -1463,7 +1500,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         marge = int(afspraak.get("marge", self.marge()))
         nu = dt_util.now()
         fiets = vervoer != AUTO  # fiets of OV
-        live = rekenen.live_rekenen(start, marge, nu)
+        rijtijd = int(afspraak.get("minuten") or 0) if afspraak.get("vervoer", AUTO) == AUTO else 0
+        live = rekenen.live_rekenen(start, marge, nu, rijtijd)
         # Een fietsroute hangt niet van het verkeer of de tijd af: per van-naar een week bewaren.
         k = f"{vervoer}|{van['lat']:.4f},{van['lon']:.4f}>{naar['lat']:.4f},{naar['lon']:.4f}"
         if vervoer != FIETS:
