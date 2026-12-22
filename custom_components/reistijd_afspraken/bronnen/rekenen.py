@@ -380,6 +380,7 @@ def laadcheck(
         a["laden"] = {
             "status": LADEN_HEEN if heen > bruikbaar else LADEN_TERUG if totaal > bruikbaar else LADEN_NIET,
             "bereik": round(km),
+            "vol": None if vol is None else round(vol),
             "bron": "sensor" if van_sensor else "ingesteld",
             "heen": round(heen),
             "terug": None if terug is None else round(terug),

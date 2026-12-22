@@ -1150,10 +1150,14 @@ class ReistijdAfsprakenCard extends HTMLElement {
           stuk.length ? stuk.join(" + ") : "",
           a.ndw_km ? `${meetbron(a)} ${meetbron(a).includes(" en ") ? "meten" : "meet"} ${a.ndw_km} km` : ""]));
     }
-    if (a.laden) {
-      const l = laadTekst(a.laden);
-      const tips = ((d && d.laadpalen) || []).filter((p) => p.tip).slice(0, 4).map((p) =>
-        `⚡ ${p.bij_doel ? "bij je afspraak" : `na ${Math.round(p.km)} km`}: ${esc(p.naam)}, ${p.kw} kW${p.totaal && p.vrij != null ? `, nu ${p.vrij} van ${p.totaal} vrij` : ""}`);
+    const plan = d && d.laadplan;
+    if (a.laden || plan) {
+      const l = a.laden ? laadTekst(a.laden) : { kl: "#7fb38f", kort: `Om de ${plan.om_de} km`, sub: ["vul je actieradius in voor een plan op maat"] };
+      // Eerst de laadstops, dan de plekken bij de afspraak; zonder stops de plekken onderweg.
+      const alle = ((d && d.laadpalen) || []).filter((p) => p.tip);
+      const tips = alle.filter((p) => p.stop || p.bij_doel || !(plan && plan.stops)).slice(0, 8).map((p) =>
+        `⚡ ${p.stop ? `<b>Stop ${p.stop}</b> · ` : ""}${p.bij_doel ? "bij je afspraak" : `na ${Math.round(p.km)} km`}: ${esc(p.naam)}, ${p.kw} kW${p.totaal && p.vrij != null ? `, nu ${p.vrij} van ${p.totaal} vrij` : ""}`);
+      if (plan && !plan.compleet) tips.push("⚠️ niet genoeg snelladers gevonden voor de hele route");
       secties.push(this._sectie(modus === "fiets" ? "mdi:battery-charging" : "mdi:ev-station", l.kl, "Laden", this._pil(l.kort, l.kl), [...l.sub, ...tips]));
     }
     if (meld.length) secties.push(this._meldRij(meld));
@@ -1513,7 +1517,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     for (const p of g.palen || []) {
       const vrij = !p.totaal ? "" : p.vrij == null ? `${p.totaal} ${p.totaal === 1 ? "plek" : "plekken"}` : `nu <b>${p.vrij} van ${p.totaal}</b> vrij`;
       items[p.tip ? "push" : "unshift"]({ c: [p.lon, p.lat], kl: p.tip ? "#3ecf6e" : "#6f8f7c", ic: "mdi:ev-station", mini: !p.tip, tip: p.tip,
-        kop: `${p.tip ? "Goede laadplek" : p.kw >= 50 ? "Snellader" : "Laadpaal"} · bron: ${esc(p.bron)}`,
+        nr: p.stop, kop: `${p.stop ? `Laadstop ${p.stop}` : p.tip ? "Goede laadplek" : p.kw >= 50 ? "Snellader" : "Laadpaal"} · bron: ${esc(p.bron)}`,
         tekst: `<b>${esc(p.naam)}</b> · ${p.kw} kW${vrij ? " · " + vrij : ""}<br>${p.bij_doel ? `${p.lopen} m van je afspraak` : `na ${Math.round(p.km)} km`}${p.adres ? " · " + esc(p.adres) : ""}` });
     }
     let info = doos.querySelector(".melding");
@@ -1527,7 +1531,8 @@ class ReistijdAfsprakenCard extends HTMLElement {
     for (const x of items) {
       const el = document.createElement("div"), gr = x.mini ? 18 : x.klein ? 24 : 30;
       el.style.cssText = `width:${gr}px;height:${gr}px;border-radius:50%;background:#1b1e22;border:${x.mini ? 1 : 2}px solid ${x.kl};box-shadow:${x.tip ? `0 0 0 3px ${x.kl}55, 0 0 10px ${x.kl}` : "0 0 6px rgba(0,0,0,.6)"};${x.tip ? "z-index:2;" : ""}display:flex;align-items:center;justify-content:center;cursor:pointer`;
-      el.innerHTML = `<ha-icon icon="${x.ic}" style="--mdc-icon-size:${x.mini ? 11 : x.klein ? 13 : 17}px;color:${x.kl};display:flex"></ha-icon>`;
+      if (x.nr) { el.style.background = x.kl; el.style.zIndex = 3; }
+      el.innerHTML = x.nr ? `<b style="font:700 15px/1 sans-serif;color:#10240f">${x.nr}</b>` : `<ha-icon icon="${x.ic}" style="--mdc-icon-size:${x.mini ? 11 : x.klein ? 13 : 17}px;color:${x.kl};display:flex"></ha-icon>`;
       const toon = (ev) => {
         ev.stopPropagation();
         info.innerHTML = `<div class="kop">${x.kop}</div>${x.tekst}`;
@@ -1547,7 +1552,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (g.druk) [[1, "iets drukker"], [2, "druk"], [3, "erg druk"]].forEach(([n, t]) => delen.push(`<span><i style="width:12px;height:5px;border-radius:2px;background:${KLEUR[n]}"></i>${t}</span>`));
     if ((g.flits || []).length) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;border:2px solid #9b8cff;box-sizing:border-box"></i>flitser</span>`);
     const tips = (g.palen || []).filter((p) => p.tip).length;
-    if (tips) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;background:#3ecf6e"></i>goede laadplek</span>`);
+    if (tips) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;background:#3ecf6e"></i>${(g.palen || []).some((p) => p.stop) ? "laadstop" : "goede laadplek"}</span>`);
     if ((g.palen || []).length > tips) delen.push(`<span><i style="width:10px;height:10px;border-radius:50%;border:2px solid #6f8f7c;box-sizing:border-box"></i>laadpaal</span>`);
     lg.innerHTML = delen.join("");
     lg.style.display = delen.length ? "flex" : "none";

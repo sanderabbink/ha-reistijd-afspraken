@@ -93,24 +93,66 @@ def _onderweg():
     ] + [{"naam": "doel", "km": 200, "kw": 11, "totaal": 2, "vrij": 1, "bij_doel": True, "lopen": 90}]
 
 
-def _tips(laden, terug=False, nu=True):
-    return [p["naam"] for p in lp.markeer(_onderweg(), laden, 200, terug, nu) if p["tip"]]
+def _plan(laden, km=200, terug=False, nu=True, palen=None):
+    uit, plan = lp.markeer(palen or _onderweg(), laden, km, terug, nu)
+    return [x for _, x in sorted((p["stop"], p["km"]) for p in uit if p["stop"])], plan
+
+
+def _tips(laden):
+    return {p["naam"] for p in lp.markeer(_onderweg(), laden, 200, False, True)[0] if p["tip"]}
+
+
+def _snelladers(*kms, **x):
+    basis = {"kw": 300, "totaal": 4, "vrij": None, "bij_doel": False, "lopen": None}
+    return [{"naam": str(k), "km": k, **basis, **x} for k in kms]
 
 
 def test_beste_plekken_als_je_moet_laden():
-    assert _tips(None) == [] and _tips({"status": "niet_nodig", "bereik": 600, "heen": 200}) == []
-    # 100 km actieradius, 90 bruikbaar: niet te vroeg, niet te ver, en liever een plek die vrij is.
-    heen = _tips({"status": "heenreis", "bereik": 100, "heen": 200})
-    assert "120" not in heen and "10" not in heen and "90" in heen and "65" in heen
-    # Alleen te weinig voor de terugreis: ook laden bij de afspraak.
-    assert "doel" in _tips({"status": "terugreis", "bereik": 250, "heen": 200})
+    assert _tips(None) == set() and _plan({"status": "niet_nodig", "bereik": 600, "heen": 200}) == ([], None)
+    # 100 km actieradius, 90 bruikbaar: niet te vroeg en niet te ver. Het alternatief is vrij.
+    assert _tips({"status": "heenreis", "bereik": 100, "vol": 200, "heen": 200}) == {"90", "65", "doel"}
+    # Alleen te weinig voor de terugreis: laden bij de afspraak of op de tweede helft, zonder stops.
+    laden = {"status": "terugreis", "bereik": 250, "vol": 250, "heen": 200}
+    assert _tips(laden) == {"120", "doel"}
+    assert _plan(laden) == ([], {"stops": 0, "compleet": True, "om_de": None})
     # Terug: 270 bruikbaar min 200 heen = nog 70 km.
-    terug = _tips({"status": "terugreis", "bereik": 300, "heen": 200}, terug=True)
-    assert terug and set(terug) <= {"60", "65"}
-    # Eerder in de reeks al 150 km gereden.
-    assert set(_tips({"status": "heenreis", "bereik": 250, "heen": 350})) <= {"60", "65"}
+    assert _plan({"status": "terugreis", "bereik": 300, "vol": 300, "heen": 200}, terug=True)[0] == [65]
+    # Eerder in de reeks al 150 km gereden: nog 75 km.
+    assert _plan({"status": "heenreis", "bereik": 250, "vol": 250, "heen": 350})[0] == [65]
     # Lege accu: geen plek die je haalt.
-    assert _tips({"status": "heenreis", "bereik": 0, "heen": 200}) == []
+    leeg = {"stops": 0, "compleet": False, "om_de": None}
+    assert _plan({"status": "heenreis", "bereik": 0, "vol": 300, "heen": 200}) == ([], leeg)
+
+
+def test_laadstops_op_afstand():
+    """Elk stuk moet te halen zijn: eerst met de accu van nu, daarna met 80 % min de reserve."""
+    palen = _snelladers(*range(20, 900, 20))
+    laden = {"status": "heenreis", "bereik": 300, "vol": 400, "heen": 900}
+    assert _plan(laden, 900, palen=palen) == ([260, 540, 820], {"stops": 3, "compleet": True, "om_de": None})
+    # Een gat van ruim 400 km zonder snellader: dat zegt hij erbij.
+    stops, plan = _plan(laden, 900, palen=_snelladers(100, 240, 700))
+    assert stops == [240] and plan["compleet"] is False
+    # Terug met een onbekende accu: van een geladen auto uitgaan.
+    assert _plan(laden, 900, terug=True, palen=palen)[0] == [280, 560, 840]
+    # Alleen een sensor met kilometers: hoe ver je met een volle accu komt is niet bekend.
+    assert _plan({**laden, "vol": None}, 900, palen=palen)[0][:2] == [260, 440]
+
+
+def test_laadstop_kiezen():
+    laden = {"status": "heenreis", "bereik": 200, "vol": 400, "heen": 300}
+    # Liever een grote plek dan een losse paal, en liever snel dan net wat verder.
+    palen = [*_snelladers(150), *_snelladers(170, totaal=1), *_snelladers(175, kw=50)]
+    assert _plan(laden, 300, palen=palen)[0] == [150]
+    # Vol telt alleen als je zo vertrekt.
+    palen = [*_snelladers(150), *_snelladers(170, vrij=0)]
+    assert _plan(laden, 300, palen=palen)[0] == [150]
+    assert _plan(laden, 300, nu=False, palen=palen)[0] == [170]
+
+
+def test_zonder_actieradius_om_de_200_km():
+    palen = _snelladers(*range(20, 600, 20))
+    assert _plan(None, 180, palen=palen) == ([], None)
+    assert _plan(None, 550, palen=palen) == ([200, 400], {"stops": 2, "compleet": True, "om_de": 200})
 
 
 def test_buitenland():
@@ -238,6 +280,7 @@ def test_frankrijk_lezen():
         [rij, dict(rij), {**rij, "id_pdc_itinerance": "FR2"}, {**rij, "consolidated_latitude": None}]
     )
     assert [(r["naam"], r["adres"], r["kw"]) for r in rijen] == [("Izivia", "Aire A1", 150)] * 2
+    assert eu.lees_frankrijk([{**rij, "condition_acces": "Accès réservé"}]) == []
     assert eu.lees_frankrijk({"error": 1}) == []
 
 

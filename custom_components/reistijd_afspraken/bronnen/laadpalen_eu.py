@@ -236,6 +236,8 @@ async def vlaanderen(
 def lees_frankrijk(data: Any) -> list[Rij]:
     uit: dict[str, Rij] = {}
     for i, a in enumerate(data if isinstance(data, list) else []):
+        if "réserv" in str(a.get("condition_acces") or "").lower():
+            continue  # alleen voor een bedrijf of bewoners
         rij = _rij(
             a.get("consolidated_latitude"),
             a.get("consolidated_longitude"),
@@ -270,7 +272,7 @@ async def frankrijk(
         delen.insert(0, f"(puissance_nominale>={snel_kw} and ({route}))")
     params = {
         "where": " or ".join(delen),
-        "select": "nom_enseigne,nom_operateur,adresse_station,puissance_nominale,id_pdc_itinerance,"
+        "select": "nom_enseigne,nom_operateur,adresse_station,puissance_nominale,id_pdc_itinerance,condition_acces,"
         "consolidated_latitude,consolidated_longitude",
         "limit": "5000",
     }

@@ -298,9 +298,19 @@ van het laden zelf zit er niet in.
 
 **Laadpalen op de kaart** (auto) zet je in hetzelfde blok aan; standaard staan ze uit. Je ziet dan
 snelladers (vanaf 50 kW) langs de route en gewone laadpalen op loopafstand van je afspraak. Tik erop
-voor de aanbieder, het vermogen en hoeveel er nu vrij zijn. Moet je volgens de laadcheck laden, dan
-vallen de beste plekken groen op: snelladers die je met deze accu haalt en, als het alleen om de
-terugreis gaat, ook laadpalen bij je afspraak. Ze staan dan ook bij *Laden* naast de kaart.
+voor de aanbieder, het vermogen en hoeveel er nu vrij zijn. Naast de kaart
+staan de gekozen plekken bij *Laden*.
+
+Moet je laden, dan kiest de kaart **laadstops op afstand**, genummerd langs de hele route:
+
+- De eerste stop ligt binnen wat je met de accu van nu haalt, elke volgende binnen 70 % van je
+  actieradius: je laadt onderweg tot 80 % en houdt 10 % over.
+- Hij rijdt zo ver mogelijk door en kiest liefst een plek met minstens vier laadpunten en 150 kW of
+  meer. Vertrek je binnen twee uur, dan gaat een plek die vrij is voor.
+- Bij elke stop licht ook een alternatief op, minstens 5 km verderop of eerder.
+- Haal je de afspraak wel maar de terugreis niet, dan zie je geen stops, maar goede plekken onderweg
+  en bij je afspraak.
+- Geen actieradius ingevuld? Dan komt er bij ritten boven de 200 km om de 200 km een stop.
 
 | Land | Bron | Sleutel nodig |
 |---|---|---|
@@ -853,8 +863,8 @@ The event `reistijd_afspraken_vertrek_verschoven` fires when traffic moves your 
 or more (adjustable) in the last 2 hours before you leave. Put `+15` in an appointment's title to
 arrive 15 minutes earlier, for example to park and walk. Optionally enter the range of your electric
 car or bicycle, or pick its range or battery sensor, to see whether you can get there and back without
-charging. Charging points along the route can be shown on the map; the best ones stand out when you
-need to charge.
+charging. Charging points along the route can be shown on the map, with numbered charging
+stops spaced so that you can always reach the next one.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
 appointment with an end time (later ones are calculated when you open them). With *Afspraken achter

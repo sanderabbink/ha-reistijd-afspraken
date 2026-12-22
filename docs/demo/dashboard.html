@@ -225,7 +225,7 @@
         if (m.vervoer && m.vervoer !== "auto") throw { message: m.vervoer === "fiets" ? "te ver om te fietsen" : "geen reis gevonden" };
         const { km, minuten, straten, ...r } = structuredClone(parijsroute);
         for (const x of r.meldingen) { x.begin = nuS - 86400; if (x.werk) x.eind = Math.floor(nuS / 86400 + 7) * 86400 + 4 * 3600; else x.nu = true; }
-        return { afspraak: a, ...r, laadpalen: laadpalen.parijs };
+        return { afspraak: a, ...r, ...laadpalen.parijs };
       }
       if (m.vervoer && m.vervoer !== a.vervoer) a = m.vervoer === "fiets" ? fiets(a) : m.vervoer === "ov" ? ov(a) : auto(a);
       a = metLaden(a);
@@ -236,7 +236,7 @@
         begin: new Date(a.vertrek).getTime() / 1000 + 3600, eind: new Date(a.vertrek).getTime() / 1000 + 3960, lijn: [fp[b]] };
       if (a.vervoer !== "auto") return { afspraak: a, punten: a.vervoer === "fiets" ? fp : ovroute.punten, secties: [], ndw: [], flitsers: [],
         drukte: { stukken: [], wegen: {}, nacht: false }, meldingen: a.vervoer === "fiets" ? [brug] : [] };
-      return { afspraak: a, ...r, laadpalen: laadpalen.utrecht };
+      return { afspraak: a, ...r, ...laadpalen.utrecht };
     }
     kaart.hass = maakHass();
   }

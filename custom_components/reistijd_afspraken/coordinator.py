@@ -1526,8 +1526,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _laadpalen(
         self, k: str, afspraak: dict[str, Any], punten: list[tuple[float, float]]
-    ) -> list[dict[str, Any]]:
-        """Laadpalen langs de route, met de beste plekken gemarkeerd als je moet laden."""
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        """Laadpalen langs de route, en het laadplan: op welke afstand je het best kunt laden."""
         terug = afspraak.get("richting") == "terug"
         k = f"{k}|{len(punten)}|{punten[0]}|{punten[-1]}"
         tijd, palen = self._palen.get(k, (-1e9, []))
@@ -1567,9 +1567,10 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             nacht = None
         samen = await self.hass.async_add_executor_job(drukte.samenvatting, route, nacht)
         palen: list[dict[str, Any]] = []
+        plan: dict[str, Any] | None = None
         if self._opt(CONF_LAADPALEN, False):
             try:
-                palen = await self._laadpalen(k, afspraak, route.punten)
+                palen, plan = await self._laadpalen(k, afspraak, route.punten)
             except Exception:
                 _LOGGER.warning("Laadpalen voor de kaart mislukt", exc_info=True)
 
@@ -1616,6 +1617,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "drukte": samen,
             "meldingen": [{v: m.get(v) for v in velden} for m in op[:30]],
             "laadpalen": palen,
+            "laadplan": plan,
         }
 
     async def async_alternatief(self, afspraak: dict[str, Any], vervoer: str) -> dict[str, Any]:

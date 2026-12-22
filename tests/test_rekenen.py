@@ -644,7 +644,15 @@ def test_laadcheck():
 
     assert check([a()]) == [None]  # niets ingesteld
     ok = check([a()], (400, None))[0]
-    assert ok == {"status": "niet_nodig", "bereik": 400, "bron": "ingesteld", "heen": 150, "terug": 150, "over": 100}
+    assert ok == {
+        "status": "niet_nodig",
+        "bereik": 400,
+        "vol": 400,
+        "bron": "ingesteld",
+        "heen": 150,
+        "terug": 150,
+        "over": 100,
+    }
     assert check([a()], (320, None))[0]["status"] == "terugreis"  # 300 km kan net, maar niet met 10 % reserve
     assert check([a()], (160, None))[0]["status"] == "heenreis"
     # De sensor telt alleen vandaag; morgen een volle accu.

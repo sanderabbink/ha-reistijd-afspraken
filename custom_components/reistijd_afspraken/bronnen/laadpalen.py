@@ -44,6 +44,10 @@ MIN_GROF, MIN_FIJN, MIN_DOEL = 10, 4, 2
 GRENS_VAK = 0.02  # fijner, voor de open data: ook vlak over de grens zoeken
 BUITENLAND_MIN_KM = 10
 RESERVE = 0.1  # zelfde reserve als de laadcheck
+LADEN_TOT = 0.8  # onderweg laden tot 80 %
+ONBEKEND_VOL_KM = 250  # alleen een sensor met kilometers: hoe ver je met een volle accu komt is niet bekend
+OM_DE_KM = 200  # zonder actieradius: zo vaak een laadplek aanraden
+MAX_STOPS = 9
 
 
 class _Ruim(_Raster):
@@ -339,37 +343,85 @@ async def haal_tomtom_doel(sessie: aiohttp.ClientSession, sleutel: str, doel: Pu
     return lees_tomtom(await _tomtom(sessie, "GET", TOMTOM_DICHTBIJ_URL, params=params), 0)
 
 
+def _snelheid(kw: float) -> int:
+    return 2 if kw >= 150 else 1 if kw >= 100 else 0
+
+
+def _stops(
+    palen: Sequence[dict[str, Any]], bereik: float, etappe: float, einde: float, nu: bool
+) -> tuple[list[tuple[dict[str, Any], dict[str, Any] | None]], bool]:
+    """Laadstops op afstand: zo ver mogelijk rijden, maar altijd op tijd laden.
+
+    `bereik` is hoe ver je zonder laden komt, `etappe` hoe ver na elke stop. Geeft per stop de beste
+    plek en een alternatief, en of je er zo komt.
+    """
+    uit: list[tuple[dict[str, Any], dict[str, Any] | None]] = []
+    plek = 0.0
+    while bereik < einde and len(uit) < MAX_STOPS:
+        # In de laatste helft van wat je haalt: eerder laden kost een extra stop.
+        haalbaar = [p for p in palen if plek < p["km"] <= bereik]
+        keuze = [p for p in haalbaar if p["km"] >= plek + (bereik - plek) / 2] or haalbaar[-3:]
+        if not keuze:
+            return uit, False
+        eerste = nu and not uit  # hoeveel er nu vrij zijn zegt alleen iets over de eerste stop
+
+        def score(p: Mapping[str, Any], eerste: bool = eerste) -> tuple[Any, ...]:
+            return (not eerste or p["vrij"] != 0, (p["totaal"] or 4) >= 4, _snelheid(p["kw"]), p["km"])
+
+        stop = max(keuze, key=score)
+        # Het alternatief ligt ergens anders: is de stop vol of kapot, dan heb je daar iets aan.
+        ander = [p for p in keuze if abs(p["km"] - stop["km"]) >= 5]
+        uit.append((stop, max(ander, key=score) if ander else None))
+        plek = stop["km"]
+        bereik = plek + etappe
+    return uit, bereik >= einde
+
+
 def markeer(
     palen: Sequence[Mapping[str, Any]], laden: Mapping[str, Any] | None, km: float, terug: bool, nu: bool
-) -> list[dict[str, Any]]:
-    """Zet `tip` bij de plekken waar je het best kunt laden, als de laadcheck zegt dat het moet.
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """Kies de laadstops op afstand. Zet `stop` (1, 2, ...) en `tip` (ook de alternatieven en de
+    laadpalen bij de afspraak), en geeft het plan: {stops, compleet, om_de}.
 
-    Alleen plekken die je met deze accu haalt (met reserve). `nu`: je vertrekt zo, dus hoeveel er
-    nu vrij zijn telt mee in de keuze.
+    `nu`: je vertrekt zo, dus hoeveel er nu vrij zijn telt mee in de keuze.
     """
-    uit = [{**p, "tip": False} for p in palen]
-    if not laden or laden.get("status") not in ("heenreis", "terugreis"):
-        return uit
-    bereik, heen = float(laden["bereik"]) * (1 - RESERVE), float(laden.get("heen") or 0)
-    # Heen: wat je in deze reeks al gereden hebt gaat eraf. Terug: de hele heenreis.
-    bereik -= heen if terug else max(0.0, heen - km)
-    onderweg = [p for p in uit if not p["bij_doel"] and p["kw"] >= SNEL_KW]
-    if terug and bereik <= 0:
-        haalbaar, van, tot = onderweg, 0.0, km  # onderweg al geladen: hoe vol is dan niet bekend
+    uit = [{**p, "tip": False, "stop": None} for p in palen]
+    snel = sorted((p for p in uit if not p["bij_doel"] and p["kw"] >= SNEL_KW), key=lambda p: p["km"])
+    if not laden:
+        # Geen actieradius bekend: bij een lange rit om de zoveel kilometer.
+        if km <= OM_DE_KM:
+            return uit, None
+        stops, compleet = _stops(snel, OM_DE_KM, OM_DE_KM, km, nu)
+        om_de: int | None = OM_DE_KM
     else:
-        haalbaar, tot = [p for p in onderweg if p["km"] <= bereik], min(bereik, km)
-        van = tot * 0.4  # niet meteen na vertrek laden: dan past er nog weinig bij
-        haalbaar = [p for p in haalbaar if p["km"] >= van] or haalbaar[-2:]
+        status = laden.get("status")
+        if status not in ("heenreis", "terugreis"):
+            return uit, None
+        om_de = None
+        bereik, heen = float(laden["bereik"]) * (1 - RESERVE), float(laden.get("heen") or 0)
+        # Onderweg laad je tot zo'n 80 %: het laatste stuk gaat langzaam.
+        etappe = float(laden.get("vol") or max(bereik, ONBEKEND_VOL_KM)) * (LADEN_TOT - RESERVE)
+        # Heen: wat je in deze reeks al gereden hebt gaat eraf. Terug: de hele heenreis.
+        bereik -= heen if terug else max(0.0, heen - km)
+        if terug and (status == "heenreis" or bereik <= 0):
+            bereik = etappe  # onderweg of bij de afspraak geladen
+        stops, compleet = _stops(snel, bereik, etappe, km, nu)
+        if status == "terugreis" and not terug:
+            # De heenreis lukt: laden kan bij de afspraak, of onderweg op de tweede helft.
+            helft = [p for p in snel if km / 2 <= p["km"] <= bereik]
 
-    def beste(p: Mapping[str, Any]) -> tuple[Any, ...]:
-        return (not nu or p["vrij"] is None or p["vrij"] > 0, min(p["kw"], 300), p["totaal"] or 0)
+            def beste(p: Mapping[str, Any]) -> tuple[Any, ...]:
+                return (not nu or p["vrij"] != 0, (p["totaal"] or 4) >= 4, _snelheid(p["kw"]), p["km"])
 
-    bij_afspraak = laden["status"] == "terugreis" and not terug
-    for p in _verspreid(haalbaar, 2 if bij_afspraak else 4, van, tot, beste):
-        p["tip"] = True
-    if bij_afspraak:
-        for p in sorted(
-            (p for p in uit if p["bij_doel"]), key=lambda p: (nu and p["vrij"] == 0, p["kw"] < 7, p["lopen"] or 0)
-        )[:2]:
-            p["tip"] = True
-    return uit
+            for p in _verspreid(helft, 2, km / 2, km, beste):
+                p["tip"] = True
+        if not terug:
+            for p in sorted(
+                (p for p in uit if p["bij_doel"]), key=lambda p: (nu and p["vrij"] == 0, p["kw"] < 7, p["lopen"] or 0)
+            )[:2]:
+                p["tip"] = True
+    for i, (stop, ander) in enumerate(stops, 1):
+        stop["tip"], stop["stop"] = True, i
+        if ander:
+            ander["tip"] = True
+    return uit, {"stops": len(stops), "compleet": compleet, "om_de": om_de}
