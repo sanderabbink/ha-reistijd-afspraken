@@ -140,13 +140,35 @@ def test_laadstops_op_afstand():
 
 def test_laadstop_kiezen():
     laden = {"status": "heenreis", "bereik": 200, "vol": 400, "heen": 300}
-    # Liever een grote plek dan een losse paal, en liever snel dan net wat verder.
-    palen = [*_snelladers(150), *_snelladers(170, totaal=1), *_snelladers(175, kw=50)]
+    # Snel gaat voor groot en voor verder rijden, maar een losse paal met één laadpunt niet.
+    palen = [*_snelladers(150, totaal=2), *_snelladers(170, totaal=1), *_snelladers(175, kw=50, totaal=20)]
     assert _plan(laden, 300, palen=palen)[0] == [150]
+    # Even snel: dan de grotere plek.
+    assert _plan(laden, 300, palen=[*_snelladers(150), *_snelladers(170, totaal=2)])[0] == [150]
     # Vol telt alleen als je zo vertrekt.
     palen = [*_snelladers(150), *_snelladers(170, vrij=0)]
     assert _plan(laden, 300, palen=palen)[0] == [150]
     assert _plan(laden, 300, nu=False, palen=palen)[0] == [170]
+
+
+def test_snelste_bij_de_afspraak():
+    def bij(naam, kw, lopen, **x):
+        return {"naam": naam, "km": 200, "kw": kw, "totaal": 2, "vrij": 1, "bij_doel": True, "lopen": lopen, **x}
+
+    palen = [
+        bij("traag", 7, 20),
+        bij("snel", 150, 500),
+        bij("elf", 11, 90),
+        bij("tweede", 11, 200),
+        bij("vol", 300, 50, vrij=0),
+    ]
+    laden = {"status": "terugreis", "bereik": 250, "vol": 250, "heen": 200}
+
+    def gekozen(nu):
+        return {p["naam"] for p in lp.markeer(palen, laden, 200, False, nu)[0] if p["tip"]}
+
+    assert gekozen(True) == {"snel", "elf"}
+    assert gekozen(False) == {"snel", "vol"}  # pas later weg: of hij nu vol is zegt niets
 
 
 def test_zonder_actieradius_om_de_200_km():

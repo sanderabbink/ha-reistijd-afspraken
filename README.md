@@ -305,8 +305,10 @@ Moet je laden, dan kiest de kaart **laadstops op afstand**, genummerd langs de h
 
 - De eerste stop ligt binnen wat je met de accu van nu haalt, elke volgende binnen 70 % van je
   actieradius: je laadt onderweg tot 80 % en houdt 10 % over.
-- Hij rijdt zo ver mogelijk door en kiest liefst een plek met minstens vier laadpunten en 150 kW of
-  meer. Vertrek je binnen twee uur, dan gaat een plek die vrij is voor.
+- Van de plekken in de tweede helft van dat stuk kiest hij de **snelste**, en bij gelijke snelheid
+  een plek met minstens vier laadpunten en dan de verste. Een losse paal met één laadpunt komt
+  achteraan. Vertrek je binnen twee uur, dan gaat een plek die vrij is voor.
+- Ook bij je afspraak lichten de snelste laadpalen op, tot 600 meter lopen.
 - Bij elke stop licht ook een alternatief op, minstens 5 km verderop of eerder.
 - Haal je de afspraak wel maar de terugreis niet, dan zie je geen stops, maar goede plekken onderweg
   en bij je afspraak.

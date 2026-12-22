@@ -344,7 +344,14 @@ async def haal_tomtom_doel(sessie: aiohttp.ClientSession, sleutel: str, doel: Pu
 
 
 def _snelheid(kw: float) -> int:
-    return 2 if kw >= 150 else 1 if kw >= 100 else 0
+    """Klasse van een laadplek: binnen een klasse maakt het vermogen voor de meeste auto's weinig uit."""
+    return sum(kw >= grens for grens in (7, 11, 22, 50, 100, 150, 300))
+
+
+def _voorkeur(p: Mapping[str, Any], nu: bool) -> tuple[Any, ...]:
+    """Vrij, geen losse paal met één laadpunt, en dan zo snel mogelijk; daarna liever een grote plek."""
+    aantal = p["totaal"] or 4
+    return (not nu or p["vrij"] != 0, aantal >= 2, _snelheid(p["kw"]), aantal >= 4)
 
 
 def _stops(
@@ -366,7 +373,7 @@ def _stops(
         eerste = nu and not uit  # hoeveel er nu vrij zijn zegt alleen iets over de eerste stop
 
         def score(p: Mapping[str, Any], eerste: bool = eerste) -> tuple[Any, ...]:
-            return (not eerste or p["vrij"] != 0, (p["totaal"] or 4) >= 4, _snelheid(p["kw"]), p["km"])
+            return (*_voorkeur(p, eerste), p["km"])
 
         stop = max(keuze, key=score)
         # Het alternatief ligt ergens anders: is de stop vol of kapot, dan heb je daar iets aan.
@@ -411,14 +418,14 @@ def markeer(
             helft = [p for p in snel if km / 2 <= p["km"] <= bereik]
 
             def beste(p: Mapping[str, Any]) -> tuple[Any, ...]:
-                return (not nu or p["vrij"] != 0, (p["totaal"] or 4) >= 4, _snelheid(p["kw"]), p["km"])
+                return (*_voorkeur(p, nu), p["km"])
 
             for p in _verspreid(helft, 2, km / 2, km, beste):
                 p["tip"] = True
         if not terug:
-            for p in sorted(
-                (p for p in uit if p["bij_doel"]), key=lambda p: (nu and p["vrij"] == 0, p["kw"] < 7, p["lopen"] or 0)
-            )[:2]:
+            # Alles hier is te lopen, dus ook bij de afspraak gaat snel voor dichtbij.
+            bij_doel = [p for p in uit if p["bij_doel"]]
+            for p in sorted(bij_doel, key=lambda p: (*_voorkeur(p, nu), -(p["lopen"] or 0)), reverse=True)[:2]:
                 p["tip"] = True
     for i, (stop, ander) in enumerate(stops, 1):
         stop["tip"], stop["stop"] = True, i
