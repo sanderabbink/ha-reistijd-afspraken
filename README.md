@@ -296,6 +296,8 @@ alleen een sensor, dan rekent hij voor alle ritten met de stand van nu. Er blijf
 wordt apart bekeken; alleen bij *Afspraken achter elkaar* tellen de kilometers op. De tijd
 van het laden zelf zit er niet in.
 
+<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/laadstops.jpg" alt="Kaart met de rit naar Parijs, met twee genummerde laadstops en de gekozen plekken bij Laden" width="640">
+
 **Laadpalen op de kaart** (auto) zet je in hetzelfde blok aan; standaard staan ze uit. Je ziet dan
 snelladers (vanaf 50 kW) langs de route en gewone laadpalen op loopafstand van je afspraak. Tik erop
 voor de aanbieder, het vermogen en hoeveel er nu vrij zijn. Naast de kaart

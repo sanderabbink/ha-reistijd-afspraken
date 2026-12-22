@@ -142,9 +142,9 @@
       adres: "Musée du Louvre, Rue de Rivoli, 75001 Paris, France", naar: { lat: 48.8606, lon: 2.3376 },
       vertrek: iso(new Date(a.aankomst).getTime() - minuten * min) };
   }
-  // Laadcheck: elektrische auto (420 km) en e-bike (50 km).
+  // Laadcheck: elektrische auto (280 km) en e-bike (50 km).
   function metLaden(a) {
-    const { laden, ...b } = a, vol = { auto: 420, fiets: 50 }[a.vervoer || "auto"];
+    const { laden, ...b } = a, vol = { auto: 280, fiets: 50 }[a.vervoer || "auto"];
     if (!vol) return b;
     const heen = Math.round(a.km), terug = Math.round((a.terug && a.terug.km) || a.km), over = vol - heen - terug;
     return { ...b, laden: { status: heen > vol * 0.9 ? "heenreis" : heen + terug > vol * 0.9 ? "terugreis" : "niet_nodig",
