@@ -1,0 +1,26 @@
+name: Release
+
+# Hangt reistijd_afspraken.zip aan elke release. HACS installeert die zip (zip_release in hacs.json),
+# zodat GitHub de downloads per versie telt. Zonder de zip is een release niet te installeren.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip maken (de inhoud van de integratiemap, zonder bovenliggende map)
+        run: |
+          cd custom_components/reistijd_afspraken
+          zip -qr "$RUNNER_TEMP/reistijd_afspraken.zip" . -x '*__pycache__*'
+      - name: Zip aan de release toevoegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/reistijd_afspraken.zip" --clobber

@@ -2,5 +2,7 @@
   "name": "Reistijd naar afspraken",
   "homeassistant": "2026.11.0",
   "render_readme": true,
+  "zip_release": true,
+  "filename": "reistijd_afspraken.zip",
   "country": ["NL", "BE"]
 }
