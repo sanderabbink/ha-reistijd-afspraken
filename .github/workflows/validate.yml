@@ -28,4 +28,4 @@ jobs:
       - run: uvx ruff check .
       - run: uvx ruff format --check .
       - run: uv run --with pytest --with pytest-asyncio --with aiohttp pytest -q tests
-      - run: uv run --python 3.14 --with pytest-homeassistant-custom-component --with "habluetooth<10" pytest -q tests_ha -p no:cacheprovider
+      - run: uv run --python 3.14 --with "pytest-homeassistant[bluetooth]" pytest -q tests_ha -p no:cacheprovider -p no:respx

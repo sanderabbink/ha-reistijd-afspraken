@@ -18,9 +18,13 @@ from .geo import Punt, afstand_km
 
 DUITSLAND_URL = "https://services2.arcgis.com/jUpNdisbWqRpMo35/arcgis/rest/services/Ladesaeulen_in_Deutschland/FeatureServer/0/query"
 VLAANDEREN_URL = "https://geoserver.gis.cloud.mow.vlaanderen.be/geoserver/beleid/wfs"
-FRANKRIJK_URL = (
-    "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/mobilityref-france-irve-220/exports/json"
+FRANKRIJK_URL = "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/mobilityref-france-irve-220/records"
+# Losse rijen gaan per 100; gegroepeerd op dezelfde velden mogen het er 20.000 in één vraag zijn.
+FRANKRIJK_VELDEN = (
+    "nom_enseigne,nom_operateur,adresse_station,puissance_nominale,id_pdc_itinerance,condition_acces,"
+    "consolidated_latitude,consolidated_longitude"
 )
+FRANKRIJK_MAX = 20000
 
 # Ruwe kaders (zuid, noord, west, oost): te ruim kost hooguit een lege zoekvraag.
 KADERS = {
@@ -235,7 +239,7 @@ async def vlaanderen(
 
 def lees_frankrijk(data: Any) -> list[Rij]:
     uit: dict[str, Rij] = {}
-    for i, a in enumerate(data if isinstance(data, list) else []):
+    for i, a in enumerate((data or {}).get("results") or []):
         if "réserv" in str(a.get("condition_acces") or "").lower():
             continue  # alleen voor een bedrijf of bewoners
         rij = _rij(
@@ -272,9 +276,9 @@ async def frankrijk(
         delen.insert(0, f"(puissance_nominale>={snel_kw} and ({route}))")
     params = {
         "where": " or ".join(delen),
-        "select": "nom_enseigne,nom_operateur,adresse_station,puissance_nominale,id_pdc_itinerance,condition_acces,"
-        "consolidated_latitude,consolidated_longitude",
-        "limit": "5000",
+        "select": FRANKRIJK_VELDEN,
+        "group_by": FRANKRIJK_VELDEN,
+        "limit": str(FRANKRIJK_MAX),
     }
     return lees_frankrijk(await _json(sessie, "GET", FRANKRIJK_URL, params=params))
 

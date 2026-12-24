@@ -299,11 +299,11 @@ def test_frankrijk_lezen():
         "consolidated_longitude": 2.5,
     }
     rijen = eu.lees_frankrijk(
-        [rij, dict(rij), {**rij, "id_pdc_itinerance": "FR2"}, {**rij, "consolidated_latitude": None}]
+        {"results": [rij, dict(rij), {**rij, "id_pdc_itinerance": "FR2"}, {**rij, "consolidated_latitude": None}]}
     )
     assert [(r["naam"], r["adres"], r["kw"]) for r in rijen] == [("Izivia", "Aire A1", 150)] * 2
-    assert eu.lees_frankrijk([{**rij, "condition_acces": "Accès réservé"}]) == []
-    assert eu.lees_frankrijk({"error": 1}) == []
+    assert eu.lees_frankrijk({"results": [{**rij, "condition_acces": "Accès réservé"}]}) == []
+    assert eu.lees_frankrijk({"error_code": "X"}) == [] and eu.lees_frankrijk(None) == []
 
 
 def test_landen_en_vakken():
@@ -350,5 +350,7 @@ async def test_vragen_per_land(monkeypatch):
     vl, fr = vragen[0][2]["cql_filter"], vragen[1][2]["where"]
     assert vl.startswith("(maximaal_vermogen_kw>=50") and ") OR (longitude" not in vl.split("))")[-1]
     assert " or (consolidated_longitude>=2.33" in fr
+    # Zonder groeperen weigert de bron meer dan 100 rijen.
+    assert vragen[1][1].endswith("/records") and vragen[1][2]["group_by"] == vragen[1][2]["select"]
     vragen.clear()
     assert await eu.haal_land(None, "frankrijk", [(52.0, 5.0)], None, **maten) == [] and not vragen

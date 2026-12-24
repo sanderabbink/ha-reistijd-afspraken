@@ -1,13 +1,14 @@
-"""Tests tegen een echte Home Assistant (pytest-homeassistant-custom-component)."""
+"""Tests tegen een echte Home Assistant (pytest-homeassistant)."""
 
 from unittest.mock import patch
 
 import pytest
 
 
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """Elke test een eigen tijdelijke map, zodat er niets in de repo belandt."""
+    return hass_tmp_config_dir
 
 
 @pytest.fixture(autouse=True)
