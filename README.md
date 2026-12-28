@@ -74,11 +74,13 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
 
 ### In vier stappen
 
-1. **Downloaden.** Klik op de knop hieronder, of ga in Home Assistant naar *Marketplace* →
-   *Toevoegen via link* en plak `https://github.com/sanderabbink/ha-reistijd-afspraken`
-   (categorie *Integratie*). Klik op **Downloaden**.
+1. **Downloaden.** Ga in Home Assistant naar *Marketplace*, zoek **Reistijd naar afspraken** en
+   klik op **Downloaden**. Of open de integratie meteen met de knop hieronder.
 
    [![Toevoegen aan Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sanderabbink&repository=ha-reistijd-afspraken&category=integration)
+
+   Nog niet te vinden? Kies *Toevoegen via link*, plak
+   `https://github.com/sanderabbink/ha-reistijd-afspraken` en kies de categorie *Integratie*.
 
 2. **Herstart** Home Assistant.
 
@@ -927,8 +929,10 @@ day when going home in between makes no sense; the card shows when that gets tig
 minutes of margin lost). Turn the return trip
 off with *Terugreis*.
 
-1. Add this repository via the Marketplace (*Add via link*, category *Integration*), or
-   use the *Toevoegen aan Home Assistant* button above, and download it. Restart Home Assistant.
+1. Open the Marketplace in Home Assistant, search for **Reistijd naar afspraken** and download it,
+   or use the *Toevoegen aan Home Assistant* button above. Not listed yet? Choose *Add via link*,
+   enter `https://github.com/sanderabbink/ha-reistijd-afspraken` and pick the category
+   *Integration*. Restart Home Assistant.
 2. Add the integration (*Integratie instellen* button). A free TomTom key from
    [my.tomtom.com](https://my.tomtom.com) (with the **Routing API** and **Traffic API** enabled) is
    optional: with it you get expected traffic; without it the car route comes from Valhalla
