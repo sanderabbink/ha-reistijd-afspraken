@@ -23,11 +23,12 @@
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.6.1";
+const VERSIE = "1.6.2";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
-const MAPLIBRE_JS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js";
-const MAPLIBRE_CSS = "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css";
+// MapLibre komt mee met de integratie (map maplibre naast deze kaart), niet van een externe site.
+const MAPLIBRE_VERSIE = "5.24.2";
+const maplibreUrl = (naam) => new URL(`maplibre/${naam}?v=${MAPLIBRE_VERSIE}`, import.meta.url).href;
 
 const hm = (d) => new Date(d).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
 const dag = (d) => {
@@ -178,7 +179,7 @@ function laadMaplibre() {
   if (!maplibreBelofte) {
     maplibreBelofte = new Promise((ok, fout) => {
       const s = document.createElement("script");
-      s.src = MAPLIBRE_JS;
+      s.src = maplibreUrl("maplibre-gl.js");
       s.onload = () => (window.maplibregl ? ok(window.maplibregl) : fout(new Error("geen maplibre")));
       s.onerror = () => { maplibreBelofte = null; fout(new Error("maplibre niet te laden")); };
       document.head.appendChild(s);
@@ -867,7 +868,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
         const z = r.z, k = z.titel + "|" + z.start, bezig = this._bezig[k];
         return `<div class="item zonder">
           <div class="bol" style="background:rgba(127,127,127,.15)"><ha-icon icon="mdi:map-marker-question-outline" style="color:var(--secondary-text-color)"></ha-icon></div>
-          <div class="tekst"><div class="titel">${esc(z.titel)}</div><div class="sub">${dag(z.start)} ${z.hele_dag ? "hele dag" : hm(z.start)} · ${esc(z.locatie)}${this._fout[k] ? " · " + this._fout[k] : ""}</div></div>
+          <div class="tekst"><div class="titel">${esc(z.titel)}</div><div class="sub">${dag(z.start)} ${z.hele_dag ? "hele dag" : hm(z.start)} · ${esc(z.locatie)}${this._fout[k] ? " · " + esc(this._fout[k]) : ""}</div></div>
           <button class="bereken" data-z="${r.j}"${bezig ? " disabled" : ""}><ha-icon icon="mdi:map-search-outline"></ha-icon>${bezig ? "Bezig…" : "Route berekenen"}</button></div>`;
       }
       const a = r.a, m = this._modus(a), fiets = m !== "auto";
@@ -980,7 +981,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       if (c.z) {
         const k = c.z.titel + "|" + c.z.start;
         const tekst = this._bezig[k] ? "bezig…" : this._fout[k] || "route berekenen";
-        return `<button class="chip zonder" data-z="${c.j}" title="${esc(c.z.locatie)}">${esc(c.z.titel)}<small>${dag(c.z.start)} ${c.z.hele_dag ? "hele dag" : hm(c.z.start)} · ${tekst}</small></button>`;
+        return `<button class="chip zonder" data-z="${c.j}" title="${esc(c.z.locatie)}">${esc(c.z.titel)}<small>${dag(c.z.start)} ${c.z.hele_dag ? "hele dag" : hm(c.z.start)} · ${esc(tekst)}</small></button>`;
       }
       const a = c.a;
       const aan = gekozen && a.titel === gekozen.titel && a.start === gekozen.start;
@@ -1229,7 +1230,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
     if (meld.length) secties.push(this._meldRij(meld));
     if (!this._inPopup && flits.length) {
       secties.push(this._sectie("mdi:cctv", KLEUR[1], "Flitsers onderweg", `${flits.length}`,
-        flits.filter((f) => f.max).slice(0, 4).map((f) => (f.soort === "traject" ? "trajectcontrole " : "") + f.max + " km/u").join(" · ")));
+        flits.filter((f) => f.max).slice(0, 4).map((f) => (f.soort === "traject" ? "trajectcontrole " : "") + esc(f.max) + " km/u").join(" · ")));
     }
     const chips = (groot.length ? groot : wegen.slice(0, 5));
     info.innerHTML = `
@@ -1485,7 +1486,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
       ml = await laadMaplibre();
       if (!this.shadowRoot.querySelector("link[data-ml]")) {
         const l = document.createElement("link");
-        l.rel = "stylesheet"; l.href = MAPLIBRE_CSS; l.dataset.ml = "1";
+        l.rel = "stylesheet"; l.href = maplibreUrl("maplibre-gl.css"); l.dataset.ml = "1";
         this.shadowRoot.appendChild(l);
       }
     } catch (e) {

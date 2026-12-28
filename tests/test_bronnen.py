@@ -188,6 +188,14 @@ def test_flitsers():
     assert len(langs) == 1 and langs[0]["index"] == 15
 
 
+def test_flitser_alleen_gewone_snelheid():
+    """Iedereen kan OpenStreetMap bewerken: andere tekst dan een getal komt niet op de kaart."""
+    for goed in ("30", " 130 ", 80):
+        assert osm.snelheid(goed) == str(goed).strip()
+    for fout in ("<img src=x onerror=alert(1)>", "50 mph", "none", "80<b>", "1000", "٨٠", "80\n<", "", None):
+        assert osm.snelheid(fout) is None, fout
+
+
 def test_ritten():
     vensters = [(420, 540), (960, 1110)]
     nu = datetime(2026, 12, 10, 7, 59, tzinfo=TZ)

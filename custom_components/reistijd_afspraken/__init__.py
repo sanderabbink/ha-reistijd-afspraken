@@ -21,7 +21,15 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN, KAART_URL, SERVICE_HERBEREKENEN, SERVICE_POPUP_OPENEN, SERVICE_POPUP_SLUITEN, SIGNAAL_POPUP
+from .const import (
+    DOMAIN,
+    KAART_URL,
+    MAPLIBRE_URL,
+    SERVICE_HERBEREKENEN,
+    SERVICE_POPUP_OPENEN,
+    SERVICE_POPUP_SLUITEN,
+    SIGNAAL_POPUP,
+)
 from .coordinator import OpenData, ReistijdCoordinator
 from .ritten_volger import RittenVolger
 from .websocket_api import registreer_websocket
@@ -35,8 +43,14 @@ type ReistijdConfigEntry = ConfigEntry[ReistijdCoordinator]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Eenmalig: kaart serveren, websocket-commando's en de dienst."""
     hass.data.setdefault(DOMAIN, {})
-    pad = Path(__file__).parent / "frontend" / "reistijd-afspraken-card.js"
-    await hass.http.async_register_static_paths([StaticPathConfig(KAART_URL, str(pad), cache_headers=False)])
+    map_ = Path(__file__).parent / "frontend"
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(KAART_URL, str(map_ / "reistijd-afspraken-card.js"), cache_headers=False),
+            # De kaart zet de versie van MapLibre in het adres, dus de browser mag dit bewaren.
+            StaticPathConfig(MAPLIBRE_URL, str(map_ / "maplibre"), cache_headers=True),
+        ]
+    )
     if "frontend" in hass.config.components:  # in tests (en zonder UI) is er geen frontend
         # Versie in het adres, zodat browsers en de app na een update de nieuwe kaart ophalen.
         versie = (await async_get_integration(hass, DOMAIN)).version

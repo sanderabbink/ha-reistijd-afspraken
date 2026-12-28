@@ -302,7 +302,9 @@ async def zoek_wereld(
                 return treffer
             beantwoord = True
         except (TimeoutError, aiohttp.ClientError, ValueError) as err:
-            _LOGGER.debug("TomTom Search kon %r niet opzoeken: %s", adres, err)
+            # Nooit de fout zelf: daar staat het adres van de vraag in, met de sleutel.
+            reden = f"HTTP {err.status}" if isinstance(err, aiohttp.ClientResponseError) else type(err).__name__
+            _LOGGER.debug("TomTom Search kon %r niet opzoeken: %s", adres, reden)
     if alleen_postcode and (treffer := await nominatim(alleen_postcode)):
         return {**treffer, "grof": True}
     if not beantwoord:

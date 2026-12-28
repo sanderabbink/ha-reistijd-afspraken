@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -22,6 +23,12 @@ out center tags;
 """
 
 
+def snelheid(waarde: Any) -> str | None:
+    """Alleen een gewoon getal: iedereen kan OpenStreetMap bewerken, dus andere tekst gaat niet mee."""
+    tekst = str(waarde or "").strip()
+    return tekst if re.fullmatch(r"[0-9]{1,3}", tekst) else None
+
+
 def lees_flitsers(data: Any) -> list[dict[str, Any]]:
     """Overpass-antwoord naar [{lat, lon, soort, max}]."""
     uit: list[dict[str, Any]] = []
@@ -40,7 +47,7 @@ def lees_flitsers(data: Any) -> list[dict[str, Any]]:
                 "lat": round(float(lat), 6),
                 "lon": round(float(lon), 6),
                 "soort": soort,
-                "max": tags.get("maxspeed"),
+                "max": snelheid(tags.get("maxspeed")),
             }
         )
     return uit

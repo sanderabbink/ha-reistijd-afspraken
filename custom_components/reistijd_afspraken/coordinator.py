@@ -191,7 +191,8 @@ class OpenData:
             self.trajecten = ndw.trajecten_uit_lijst(data.get("trajecten", []))
             self.trajecten_datum = data.get("datum")
         if data := await self._store_flits.async_load():
-            self.flitsers = data.get("flitsers", [])
+            # Ook wat al bewaard was controleren: dat kan van voor deze controle zijn.
+            self.flitsers = [{**f, "max": osm.snelheid(f.get("max"))} for f in data.get("flitsers", [])]
             self.flitsers_datum = data.get("datum")
 
     async def autobahn_meldingen(self, route: tomtom.Route) -> list[dict[str, Any]]:

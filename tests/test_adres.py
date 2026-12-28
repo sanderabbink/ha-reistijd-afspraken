@@ -1,7 +1,12 @@
+import logging
 from unittest.mock import AsyncMock
 
+import aiohttp
 import pytest
+from aiohttp.client_reqrep import RequestInfo
 from bronnen import adres, pdok
+from multidict import CIMultiDict, CIMultiDictProxy
+from yarl import URL
 
 ARNHEM = {"lat": 51.98, "lon": 5.90, "naam": "Zijpendaalseweg 24A, 6814CL Arnhem", "plaatsen": ["Arnhem", "Arnhem"]}
 SLUIS = {"lat": 51.3, "lon": 3.4, "naam": "1 Novemberstraat, Sluis", "plaatsen": ["Sluis", "Sluis"]}
@@ -282,3 +287,18 @@ def test_den_haag_heet_in_pdok_s_gravenhage():
 def test_naam_klopt_niet_via_lidwoorden():
     assert not adres.naam_klopt("Feestzaal Den Bosch, Vught", {"naam": "Denekamperstraat 3, Vught"})
     assert adres.naam_klopt("St. Jansstraat 4, Haarlem", {"naam": "Sint Jansstraat 4, Haarlem"})
+
+
+@pytest.mark.parametrize("status", [429, 500])
+async def test_tomtom_sleutel_niet_in_logboek(monkeypatch, caplog, status):
+    """De fout van aiohttp noemt het hele adres van de vraag, met de sleutel."""
+    url = URL("https://api.tomtom.com/search/2/search/x.json?key=GEHEIM")
+    fout = aiohttp.ClientResponseError(
+        RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url), (), status=status, message="x"
+    )
+    assert "GEHEIM" in str(fout)
+    monkeypatch.setattr(adres, "_nominatim", AsyncMock(return_value=None))
+    monkeypatch.setattr(adres, "_tomtom", AsyncMock(side_effect=fout))
+    with caplog.at_level(logging.DEBUG):
+        await adres.zoek_wereld(None, "Stadhuis, Brussel", tomtom_sleutel="GEHEIM")
+    assert f"HTTP {status}" in caplog.text and "GEHEIM" not in caplog.text

@@ -1023,6 +1023,22 @@ async def test_diagnose_zonder_privegegevens(hass: HomeAssistant, basis):
     for prive in (SLEUTEL, "Tellegenlaan", "Dorpsstraat", "Kerstdiner", str(NAAR["lat"]), str(THUIS[0])):
         assert prive not in tekst, prive
     assert diag["afspraken"][0]["minuten"] > 0  # de rest blijft bruikbaar
+    # Afspraken achter elkaar noemen de titel ook onder vanaf en door_naar; persoon en agenda's zijn namen.
+    entry.runtime_data.data["afspraken"][0] |= {"vanaf": "Klant A", "door_naar": "Klant B"}
+    tekst = str(await async_get_config_entry_diagnostics(hass, entry))
+    for prive in ("Klant A", "Klant B", "person.sander", "calendar.prive", "calendar.werk"):
+        assert prive not in tekst, prive
+
+
+async def test_maplibre_komt_mee(hass: HomeAssistant, basis, hass_client):
+    """De kaartsoftware komt van Home Assistant zelf, niet van een externe site."""
+    await _installeer(hass)
+    client = await hass_client()
+    for naam in ("maplibre-gl.js", "maplibre-gl.css", "LICENSE.txt"):
+        resp = await client.get(f"/{DOMAIN}/maplibre/{naam}")
+        assert resp.status == 200 and len(await resp.read()) > 1000, naam
+    kaart = await (await client.get(f"/{DOMAIN}/reistijd-afspraken-card.js")).text()
+    assert "unpkg.com" not in kaart
 
 
 async def test_andere_persoon_in_opties_en_opruimen(hass: HomeAssistant, basis):

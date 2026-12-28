@@ -84,3 +84,4 @@ SERVICE_POPUP_SLUITEN = "popup_sluiten"
 SIGNAAL_POPUP = f"{DOMAIN}_popup"  # dispatcher: kaarten die meeluisteren openen hun popup
 
 KAART_URL = f"/{DOMAIN}/reistijd-afspraken-card.js"
+MAPLIBRE_URL = f"/{DOMAIN}/maplibre"  # naast de kaart: die zoekt de bestanden daar

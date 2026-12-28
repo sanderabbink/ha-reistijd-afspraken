@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p _site
           cp docs/demo/* _site/
-          cp custom_components/reistijd_afspraken/frontend/reistijd-afspraken-card.js _site/
+          cp -r custom_components/reistijd_afspraken/frontend/* _site/
           cp custom_components/reistijd_afspraken/brand/icon@2x.png _site/icon.png
           V=$(python3 -c "import json;print(json.load(open('custom_components/reistijd_afspraken/manifest.json'))['version'])")
           sed -i "s/__VERSIE__/$V-${GITHUB_SHA::7}/" _site/dashboard.html
