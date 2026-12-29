@@ -724,3 +724,51 @@ def test_zonder_laadtijd_na_doorrijden():
     assert b["krap"] == 30 and b["vertrek"] == "2026-12-16T12:10:00+01:00"
     c = rekenen.zonder_laadtijd(b)
     assert (c["vertrek"], c["aankomst"], c["minuten"]) == (a["vertrek"], a["aankomst"], 60)
+
+
+def test_naar_huis_tijden():
+    ma = datetime(2026, 12, 14, 8, 0, tzinfo=TZ)  # maandag
+    werk = range(5)
+    assert rekenen.binnen_tijden(ma, werk, "08:00:00", "18:00:00")
+    assert not rekenen.binnen_tijden(ma - timedelta(minutes=1), werk, "08:00:00", "18:00:00")
+    assert not rekenen.binnen_tijden(ma.replace(hour=18), werk, "08:00:00", "18:00:00")
+    assert not rekenen.binnen_tijden(ma + timedelta(days=5), werk, "08:00:00", "18:00:00")  # zaterdag
+    # Nachtdienst: de vroege zaterdag hoort bij vrijdag, de vroege maandag bij zondag.
+    za = datetime(2026, 12, 19, 3, 0, tzinfo=TZ)
+    assert rekenen.binnen_tijden(za, werk, "22:00:00", "06:00:00")
+    assert not rekenen.binnen_tijden(za + timedelta(days=2), werk, "22:00:00", "06:00:00")
+
+
+@pytest.mark.parametrize(
+    ("reis", "uit"),
+    [
+        ({"minuten": 42, "minuten_rustig": 30, "bron": "TomTom"}, (12, 40)),
+        ({"minuten": 57, "minuten_rustig": 30, "bron": "TomTom", "pauze_extra": 15}, (12, 40)),
+        ({"minuten": 29, "minuten_rustig": 30, "bron": "TomTom"}, (0, 0)),
+        # Zonder TomTom: alleen iets zeggen als er gemeten is.
+        ({"minuten": 30, "minuten_rustig": 30, "bron": "Valhalla", "ndw_km": 0}, (None, None)),
+        ({"minuten": 36, "minuten_rustig": 30, "bron": "Valhalla", "ndw_km": 9}, (6, 20)),
+        ({"minuten": 80, "minuten_rustig": None, "bron": "Valhalla"}, (None, None)),  # fiets
+    ],
+)
+def test_vertraging(reis, uit):
+    assert rekenen.vertraging(reis) == uit
+
+
+def test_meld_vertraging():
+    def reeks(waarden, grens_min, grens_pct=0, rustig=40):
+        gemeld, uit = None, []
+        for m in waarden:
+            gemeld, soort = rekenen.meld_vertraging(gemeld, m, round(m / rustig * 100), grens_min, grens_pct)
+            uit.append(soort)
+        return uit
+
+    # Eén melding, ook als het rond de grens schommelt; daarna alleen als het duidelijk erger is.
+    assert reeks([9, 10, 9, 11, 19, 20, 25, 6, 4, 10], 10) == [
+        None, "vertraging", None, None, None, "erger", None, None, "voorbij", "vertraging",
+    ]  # fmt: skip
+    # Beide grenzen: allebei nodig. 12 min op 40 is 30 %.
+    assert reeks([12, 20], 10, 50) == [None, "vertraging"]
+    # Alleen een percentage, of niets: dan nooit op minuten.
+    assert reeks([7, 8], 0, 20) == [None, "vertraging"]
+    assert reeks([90], 0, 0) == [None]

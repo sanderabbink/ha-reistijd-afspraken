@@ -26,6 +26,7 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   - [Met de fiets of het OV](#met-de-fiets-of-het-ov)
   - [Agenda-items zonder route](#agenda-items-zonder-route)
   - [Terugreis](#terugreis)
+  - [Nu naar huis](#nu-naar-huis)
   - [Afspraken achter elkaar](#afspraken-achter-elkaar)
   - [Laden met een elektrische auto of fiets](#laden-met-een-elektrische-auto-of-fiets)
   - [Navigeren](#navigeren)
@@ -51,6 +52,8 @@ voorbeeldgegevens, waarin je alle opties kunt uitproberen en de YAML kunt kopië
   volgens de dienstregeling.
 - 🏠 **Ook de terugreis**: na een afspraak met een eindtijd zie je wanneer je terug vertrekt en hoe
   laat je thuis bent. Op de kaart wissel je tussen heen en terug.
+- 🏡 **Nu naar huis** (optioneel): de reistijd naar huis vanaf waar je bent, ook met een lege agenda, met
+  een melding bij vertraging.
 - 🧭 **Navigeren**: open de rit met één knop in Google Maps, Apple Kaarten of Waze, met je laadstops erbij.
 - 🔁 **Afspraken achter elkaar**: per agenda in te stellen. Rijd je van de ene afspraak door naar de
   volgende, dan rekent de integratie vanaf de vorige afspraak en zie je meteen of het krap wordt.
@@ -229,6 +232,29 @@ route naar huis met drukte, meldingen en flitsers.
   integratie rekent hem dan uit. Zo kost het alleen TomTom-verzoeken als je ernaar kijkt.
   Afspraken zonder eindtijd en hele-dagafspraken krijgen geen terugreis.
 - Niet nodig? Zet onder *Meer instellingen* **Terugreis** uit.
+
+### Nu naar huis
+
+Hoe laat ben je thuis als je nu vertrekt? Zet onder *Configureren → Nu naar huis* de berekening aan, en
+de integratie houdt dat bij vanaf de plek waar je bent, ook als er niets in je agenda staat. Dit staat
+standaard uit.
+
+*Vanaf v1.7, nu nog als bètaversie.*
+
+- **Wanneer**: op de dagen en tijden die je kiest (standaard ma t/m vr, 08:00–18:00), zolang je niet
+  thuis bent. Is je locatie onbekend, dan rekent hij niet.
+- **Hoe vaak**: standaard elk kwartier. Elke keer is één TomTom-verzoek, dus ongeveer 40 op een werkdag.
+- **Op de kaart**: een regel *Naar huis · als je nu vertrekt · 12 min vertraging*, bovenaan de lijst en
+  buiten `max_items` om. Tik erop voor de route met files en meldingen. Bij een lege agenda toont de
+  kaart meteen deze route.
+- **Vertraging** is hoeveel langer je erover doet dan op een lege weg. Een file die er elke dag staat
+  telt dus ook mee.
+- **Melding**: komt de vertraging boven je grens (standaard 10 minuten), dan volgt een event. De
+  blueprint [Vertraging naar huis](#kant-en-klaar-blueprints) maakt er een melding op je telefoon van.
+  Je kunt ook een percentage invullen; staan ze er allebei, dan moeten ze allebei gehaald zijn.
+- **Zonder TomTom-sleutel** is er alleen vertraging bekend waar NDW of het Verkeerscentrum meet. Anders
+  zegt de kaart *verkeer onbekend* en komt er geen melding.
+- Met de fiets of het OV zie je alleen de reistijd, zonder vertraging of melding.
 
 ### Afspraken achter elkaar
 
@@ -462,6 +488,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
 | `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`, en bij afspraken achter elkaar `vanaf` en `krap`. |
 | `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
+| `sensor.reistijd_naar_huis` | Alleen met [Nu naar huis](#nu-naar-huis) aan: reistijd (min) naar huis als je nu vertrekt, met de attributen `vertraging` (min), `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer` en `bijgewerkt`. *Onbekend* als je thuis bent of buiten je ingestelde tijden. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
 - De agenda wordt **elke minuut** gelezen (lokaal, zonder TomTom). Een nieuwe of verplaatste afspraak
@@ -488,6 +515,10 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
   `vorig_vertrek`, `vorige_minuten`, `verschil` (minuten) en `richting` (`eerder` of `later`). Het
   aantal minuten stel je in onder *Meer instellingen* (0 = uit). Kleine verschuivingen tellen op.
   Verandert je startpunt (je bent al onderweg of ergens anders), dan komt er geen event.
+- Event **`reistijd_afspraken_naar_huis`** (met [Nu naar huis](#nu-naar-huis) aan) als de vertraging naar
+  huis boven je grens komt, met `soort`: `vertraging` (de eerste keer), `erger` (duidelijk meer dan bij
+  de vorige melding) of `voorbij` (minder dan de helft van je grens over). Verder `minuten`,
+  `vertraging`, `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `naar` en `persoon`.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
 
 <details>
@@ -518,6 +549,7 @@ Kies je telefoon, sla op en klaar. Klik op de knop om een blueprint in je eigen 
 | **Bijna weg** | Melding een aantal minuten voor vertrek, en op de vertrektijd zelf. Met een knop die de route opent. Kan ook alleen als je thuis bent, en met eigen extra acties. | [![Importeren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fsanderabbink%2Fha-reistijd-afspraken%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Freistijd_afspraken%2Fvertrekmelding.yaml) |
 | **Vertrektijd verschoven** | Melding als je in de laatste 2 uur eerder (of later) weg moet, bijvoorbeeld door een file. | [![Importeren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fsanderabbink%2Fha-reistijd-afspraken%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Freistijd_afspraken%2Fvertrektijd_verschoven.yaml) |
 | **'s Avonds laden** | Kijkt elke avond of je de volgende afspraak haalt zonder te laden, en waarschuwt anders. | [![Importeren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fsanderabbink%2Fha-reistijd-afspraken%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Freistijd_afspraken%2Fladen_avond_tevoren.yaml) |
+| **Vertraging naar huis** | Melding als de reis naar huis vanaf waar je bent langer duurt, bijvoorbeeld door een file. Zet eerst [Nu naar huis](#nu-naar-huis) aan. | [![Importeren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fsanderabbink%2Fha-reistijd-afspraken%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Freistijd_afspraken%2Fvertraging_naar_huis.yaml) |
 
 Ze werken met een telefoon met de Home Assistant-app. Gebruikt een tweede persoon de integratie ook,
 kies dan de vertreksensor van die persoon.
@@ -871,6 +903,8 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   departement MOW (Vlaanderen) of Opendatasoft (Frankrijk). De eerste 3 kilometer rond je huis gaan
   nooit mee. In de grensstreek kan er een stukje Nederland bij zitten. Met een TomTom-sleutel gaat
   het buitenlandse stuk ook naar TomTom.
+- Staat **Nu naar huis** aan, dan gaat binnen je ingestelde tijden steeds je huidige plek (en je huis)
+  naar TomTom, of zonder sleutel naar Valhalla. Ben je thuis, dan gaat er niets.
 - Tik je op **Navigeer**, dan gaan je bestemming en de laadstops naar de app die je kiest (Google,
   Apple of Waze). De knop *Route openen* in de melding van de blueprint stuurt het adres naar Google.
 - NDW en OpenStreetMap krijgen niets van jou: de integratie downloadt hun open data in zijn geheel.
@@ -919,8 +953,11 @@ charging. Charging points along the route can be shown on the map, with numbered
 stops spaced so that you can always reach the next one. If you have to charge on the way, the
 estimated charging time makes you leave earlier (attribute `laadtijd`; set your car's charging power
 or turn it off under *Laden*). The **Navigeer** button opens the trip in Google Maps, Apple Maps or
-Waze, including the charging stops (not in Waze). Three [blueprints](#kant-en-klaar-blueprints) send
-notifications: time to leave, departure moved, and charge tonight.
+Waze, including the charging stops (not in Waze). Four [blueprints](#kant-en-klaar-blueprints) send
+notifications: time to leave, departure moved, charge tonight, and a delay on the way home.
+Optionally, *Nu naar huis* (Home now) keeps track of the travel time home from where you are, also with
+an empty calendar: pick the days and times, see it on the card and in `sensor.reistijd_naar_huis`, and
+get a notification when the delay passes your limit.
 For appointments with an end time it also calculates the trip back home (when to leave, when you
 are home; attributes `thuis` and `terug_minuten`), with a *Heen/Terug* switch on the map for every
 appointment with an end time (later ones are calculated when you open them). With *Afspraken achter

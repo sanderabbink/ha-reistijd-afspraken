@@ -20,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .bronnen import rekenen, tomtom
 from .const import (
+    AUTO,
     CONF_AGENDAS,
     CONF_API_KEY,
     CONF_AUTO_BEREIK,
@@ -40,6 +41,14 @@ from .const import (
     CONF_LAADVERMOGEN,
     CONF_MARGE,
     CONF_MARGE_ENTITEIT,
+    CONF_NAAR_HUIS,
+    CONF_NAAR_HUIS_DAGEN,
+    CONF_NAAR_HUIS_INTERVAL,
+    CONF_NAAR_HUIS_PERCENTAGE,
+    CONF_NAAR_HUIS_TOT,
+    CONF_NAAR_HUIS_VAN,
+    CONF_NAAR_HUIS_VERTRAGING,
+    CONF_NAAR_HUIS_VERVOER,
     CONF_NDW,
     CONF_OV,
     CONF_OV_AGENDAS,
@@ -64,10 +73,17 @@ from .const import (
     STANDAARD_INTERVAL,
     STANDAARD_LAADVERMOGEN,
     STANDAARD_MARGE,
+    STANDAARD_NAAR_HUIS_INTERVAL,
+    STANDAARD_NAAR_HUIS_TOT,
+    STANDAARD_NAAR_HUIS_VAN,
+    STANDAARD_NAAR_HUIS_VERTRAGING,
     STANDAARD_OV,
     STANDAARD_SPITSTIJDEN,
     STANDAARD_UITSLUITEN,
     STANDAARD_VERSCHUIVING,
+    VERVOER,
+    WEEKDAGEN,
+    WERKDAGEN,
 )
 
 _WACHTWOORD = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
@@ -109,6 +125,7 @@ def _getal(minimum: int, maximum: int, eenheid: str) -> selector.NumberSelector:
 # Velden per inklapbaar blok; wat niet in een blok staat, staat bovenaan (het minimum om te beginnen).
 WERK = "werk"
 LADEN = "laden"
+NAAR_HUIS = "naar_huis"
 EXTRA = "extra"
 BLOKKEN = {
     WERK: (CONF_WERK_AGENDAS, CONF_GEEN_WERK),
@@ -120,6 +137,16 @@ BLOKKEN = {
         CONF_LAADPALEN,
         CONF_FIETS_BEREIK,
         CONF_FIETS_BEREIK_SENSOR,
+    ),
+    NAAR_HUIS: (
+        CONF_NAAR_HUIS,
+        CONF_NAAR_HUIS_DAGEN,
+        CONF_NAAR_HUIS_VAN,
+        CONF_NAAR_HUIS_TOT,
+        CONF_NAAR_HUIS_INTERVAL,
+        CONF_NAAR_HUIS_VERTRAGING,
+        CONF_NAAR_HUIS_PERCENTAGE,
+        CONF_NAAR_HUIS_VERVOER,
     ),
     EXTRA: (
         CONF_TOMTOM,
@@ -196,6 +223,32 @@ def _instellingen_schema(
         vol.Optional(CONF_FIETS_BEREIK, description=voorstel(CONF_FIETS_BEREIK)): _getal(0, 500, "km"),
         vol.Optional(CONF_FIETS_BEREIK_SENSOR, description=voorstel(CONF_FIETS_BEREIK_SENSOR)): _entiteit(meters),
     }
+    naar_huis = {
+        vol.Required(CONF_NAAR_HUIS, default=huidig.get(CONF_NAAR_HUIS, False)): selector.BooleanSelector(),
+        vol.Required(CONF_NAAR_HUIS_DAGEN, default=huidig.get(CONF_NAAR_HUIS_DAGEN, WERKDAGEN)): (
+            selector.SelectSelector(
+                selector.SelectSelectorConfig(options=WEEKDAGEN, translation_key="dagen", multiple=True)
+            )
+        ),
+        vol.Required(
+            CONF_NAAR_HUIS_VAN, default=huidig.get(CONF_NAAR_HUIS_VAN, STANDAARD_NAAR_HUIS_VAN)
+        ): selector.TimeSelector(),
+        vol.Required(
+            CONF_NAAR_HUIS_TOT, default=huidig.get(CONF_NAAR_HUIS_TOT, STANDAARD_NAAR_HUIS_TOT)
+        ): selector.TimeSelector(),
+        vol.Required(
+            CONF_NAAR_HUIS_INTERVAL, default=huidig.get(CONF_NAAR_HUIS_INTERVAL, STANDAARD_NAAR_HUIS_INTERVAL)
+        ): _getal(5, 60, "min"),
+        vol.Required(
+            CONF_NAAR_HUIS_VERTRAGING, default=huidig.get(CONF_NAAR_HUIS_VERTRAGING, STANDAARD_NAAR_HUIS_VERTRAGING)
+        ): _getal(0, 120, "min"),
+        vol.Optional(CONF_NAAR_HUIS_PERCENTAGE, description=voorstel(CONF_NAAR_HUIS_PERCENTAGE)): _getal(0, 200, "%"),
+        vol.Required(CONF_NAAR_HUIS_VERVOER, default=huidig.get(CONF_NAAR_HUIS_VERVOER, AUTO)): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=VERVOER, translation_key="vervoer", mode=selector.SelectSelectorMode.DROPDOWN
+            )
+        ),
+    }
     extra: dict[Any, Any] = {
         vol.Required(CONF_TOMTOM, default=huidig.get(CONF_TOMTOM, True)): selector.BooleanSelector(),
         vol.Required(CONF_PAUZES, default=huidig.get(CONF_PAUZES, True)): selector.BooleanSelector(),
@@ -246,6 +299,7 @@ def _instellingen_schema(
             **basis,
             vol.Required(WERK): section(vol.Schema(werk), {"collapsed": not werk_open}),
             vol.Optional(LADEN): section(vol.Schema(laden), {"collapsed": not laden_open}),
+            vol.Optional(NAAR_HUIS): section(vol.Schema(naar_huis), {"collapsed": not huidig.get(CONF_NAAR_HUIS)}),
             vol.Required(EXTRA): section(vol.Schema(extra), {"collapsed": True}),
         }
     )
@@ -259,6 +313,10 @@ def _controleer(hass: HomeAssistant, invoer: dict[str, Any]) -> dict[str, str]:
         rekenen.parse_spitstijden(invoer.get(CONF_SPITSTIJDEN, ""))
     except ValueError:
         fouten["base"] = "spitstijden"
+    if invoer.get(CONF_NAAR_HUIS) and not invoer.get(CONF_NAAR_HUIS_DAGEN):
+        fouten["base"] = "naar_huis_dagen"
+    elif invoer.get(CONF_NAAR_HUIS) and invoer.get(CONF_NAAR_HUIS_VAN) == invoer.get(CONF_NAAR_HUIS_TOT):
+        fouten["base"] = "naar_huis_tijden"
     # Een accu in % zegt pas iets met de actieradius bij een volle accu erbij.
     for km, sensor in ((CONF_AUTO_BEREIK, CONF_AUTO_BEREIK_SENSOR), (CONF_FIETS_BEREIK, CONF_FIETS_BEREIK_SENSOR)):
         st = hass.states.get(invoer[sensor]) if invoer.get(sensor) else None
@@ -277,6 +335,9 @@ def _schoon(invoer: dict[str, Any]) -> dict[str, Any]:
         CONF_AUTO_BEREIK,
         CONF_LAADVERMOGEN,
         CONF_FIETS_BEREIK,
+        CONF_NAAR_HUIS_INTERVAL,
+        CONF_NAAR_HUIS_VERTRAGING,
+        CONF_NAAR_HUIS_PERCENTAGE,
     ):
         if k in uit:
             uit[k] = int(uit[k])

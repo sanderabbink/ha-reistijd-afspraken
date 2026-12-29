@@ -812,3 +812,53 @@ def volgende(afspraken: Iterable[Mapping[str, Any]], nu: datetime) -> dict[str, 
         if start is not None and start > nu:
             return dict(a)
     return None
+
+
+# ---------- Nu naar huis ----------
+
+
+def binnen_tijden(nu: datetime, dagen: Iterable[int], van: str, tot: str) -> bool:
+    """Ligt dit moment op een gekozen dag (0 = maandag) tussen de tijden? Loopt het venster over
+    middernacht (22:00-06:00), dan hoort de nacht bij de dag waarop het begon."""
+    begin, eind, tijd = time.fromisoformat(van), time.fromisoformat(tot), nu.time()
+    dagen = set(dagen)
+    if begin < eind:
+        return nu.weekday() in dagen and begin <= tijd < eind
+    return (nu.weekday() in dagen and tijd >= begin) or ((nu.weekday() - 1) % 7 in dagen and tijd < eind)
+
+
+def vertraging(reis: Mapping[str, Any]) -> tuple[int | None, int | None]:
+    """Minuten en procenten langer dan op een lege weg; (None, None) als dat niet te zeggen is.
+    Pauzes en het laden tellen niet mee: dat is geen vertraging."""
+    rustig = reis.get("minuten_rustig")
+    # Zonder TomTom weten we alleen iets van het verkeer waar het gemeten wordt.
+    onbekend = reis.get("bron") != BRON and not reis.get("ndw_km")
+    if not rustig or onbekend:
+        return None, None
+    minuten = max(0, reis["minuten"] - int(reis.get("pauze_extra") or 0) - int(reis.get("laadtijd") or 0) - rustig)
+    return minuten, round(minuten / rustig * 100)
+
+
+def meld_vertraging(
+    gemeld: int | None, minuten: int, procent: int | None, grens_min: int, grens_pct: int
+) -> tuple[int | None, str | None]:
+    """Moet er iets gemeld worden? Geeft (vertraging bij de laatste melding, soort).
+
+    Zijn beide grenzen ingevuld, dan moeten ze allebei gehaald zijn; 0 = die grens telt niet mee.
+    Na een melding volgt pas weer een als het duidelijk erger is, en 'voorbij' als er minder dan de
+    helft van de grens over is (anders blijft het heen en weer gaan rond de grens)."""
+    if grens_min <= 0 and grens_pct <= 0:
+        return None, None
+
+    def boven(deel: float) -> bool:
+        return (grens_min <= 0 or minuten >= grens_min * deel) and (
+            grens_pct <= 0 or (procent or 0) >= grens_pct * deel
+        )
+
+    if gemeld is None:
+        return (minuten, "vertraging") if boven(1) else (None, None)
+    if not boven(0.5):
+        return None, "voorbij"
+    if boven(1) and minuten >= gemeld + max(5, grens_min):
+        return minuten, "erger"
+    return gemeld, None

@@ -1,0 +1,86 @@
+blueprint:
+  name: "Reistijd: melding bij vertraging naar huis"
+  description: >-
+    Een melding als de reis naar huis vanaf waar je nu bent langer duurt dan normaal, bijvoorbeeld
+    door een file. Je krijgt er pas weer een als het duidelijk erger wordt. Zet eerst Nu naar huis
+    aan bij de integratie; daar stel je ook de dagen, tijden en de grens in.
+    Hoort bij de integratie Reistijd naar afspraken.
+  domain: automation
+  author: sanderabbink
+  source_url: https://github.com/sanderabbink/ha-reistijd-afspraken/blob/main/blueprints/automation/reistijd_afspraken/vertraging_naar_huis.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    telefoon:
+      name: Telefoon
+      description: Een telefoon of tablet met de Home Assistant-app.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    naar_huis:
+      name: Sensor naar huis
+      description: De sensor 'Reistijd naar huis' van Reistijd naar afspraken.
+      default: sensor.reistijd_naar_huis
+      selector:
+        entity:
+          filter:
+            - integration: reistijd_afspraken
+              device_class: duration
+    voorbij:
+      name: Ook melden als de vertraging voorbij is
+      default: false
+      selector:
+        boolean:
+    routeknop:
+      name: Knop met de route
+      description: Zet onder de melding een knop die de route in Google Maps opent.
+      default: true
+      selector:
+        boolean:
+    extra_acties:
+      name: Extra acties
+      description: Wat er verder nog moet gebeuren, bijvoorbeeld een bericht op een speaker.
+      default: []
+      selector:
+        action:
+
+mode: queued
+max: 5
+
+triggers:
+  - trigger: event
+    event_type: reistijd_afspraken_naar_huis
+
+variables:
+  naar_huis: !input naar_huis
+  voorbij: !input voorbij
+  routeknop: !input routeknop
+  reis: "{{ trigger.event.data }}"
+
+conditions:
+  # Bij meer personen: alleen de reis die bij de gekozen sensor hoort.
+  - condition: template
+    value_template: >-
+      {{ trigger.event.data.config_entry_id == config_entry_id(naar_huis)
+         and (voorbij or trigger.event.data.soort != 'voorbij') }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input telefoon
+    title: >-
+      {% if reis.soort == 'voorbij' %}De weg naar huis is weer vrij
+      {%- else %}Naar huis: {{ reis.vertraging }} min {{ 'vertraging, het wordt drukker' if reis.soort == 'erger' else 'vertraging' }}{% endif %}
+    message: >-
+      Vertrek je nu, dan ben je om {{ reis.thuis | as_timestamp | timestamp_custom('%H:%M') }} thuis
+      ({{ reis.minuten }} min{{ ' via ' ~ reis.route if reis.route else '' }}).
+    data:
+      tag: reistijd-naar-huis
+      actions: >-
+        {{ [{'action': 'URI', 'title': 'Route openen',
+             'uri': 'https://www.google.com/maps/dir/?api=1&destination=' ~ reis.naar.lat ~ ',' ~ reis.naar.lon
+                    ~ '&travelmode=driving'}]
+           if routeknop else [] }}
+  - choose: []
+    default: !input extra_acties

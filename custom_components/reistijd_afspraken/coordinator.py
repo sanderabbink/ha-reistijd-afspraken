@@ -114,6 +114,7 @@ from .const import (
     STANDAARD_UITSLUITEN,
     STANDAARD_VERSCHUIVING,
 )
+from .naar_huis import NaarHuis
 
 if TYPE_CHECKING:
     from .ritten_volger import RittenVolger
@@ -549,6 +550,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._handtekening: set[tuple[str, str, str, str]] | None = None
         self._gelezen: set[tuple[str, str, str, str]] | None = None
         self._rondeslot = asyncio.Lock()
+        self.naar_huis = NaarHuis(self)
 
     # ---------- opslag ----------
 
@@ -559,6 +561,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._geo = data.get("geo", {})
             self._nacht = data.get("nacht", {})
             self._handmatig = set(data.get("handmatig", []))
+            self.naar_huis.laden(data.get("naar_huis"))
 
     def _opslag(self) -> dict[str, Any]:
         afspraken = (self.data or {}).get("afspraken", self._vorige)
@@ -571,7 +574,11 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "geo": {k: v for k, v in self._geo.items() if v.get("t", "") >= grens},
             "nacht": {k: v for k, v in self._nacht.items() if v.get("t", "") >= nacht_grens},
             "handmatig": sorted(self._handmatig),
+            "naar_huis": self.naar_huis.opslag(),
         }
+
+    def bewaar_straks(self) -> None:
+        self._store.async_delay_save(self._opslag, 5)
 
     async def async_opslaan_nu(self) -> None:
         await self._store.async_save(self._opslag())
@@ -580,6 +587,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _opt(self, sleutel_: str, standaard: Any = None) -> Any:
         return self.entry.options.get(sleutel_, standaard)
+
+    optie = _opt  # voor de andere onderdelen van de integratie
 
     def thuis(self) -> tuple[float, float] | None:
         st = self.hass.states.get(self._opt(CONF_THUIS, "zone.home"))
@@ -632,8 +641,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Dienst: alles opnieuw berekenen, ook wat nog hergebruikt mocht worden."""
         self._forceer = True
         await self.async_refresh()
+        await self.naar_huis.async_tik(forceer=True)
 
-    async def _vraag_route(
+    async def vraag_route(
         self,
         van: tuple[float, float],
         naar: tuple[float, float],
@@ -1132,7 +1142,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vervoer = vervoer or a.get("vervoer", AUTO)
         van = (a["naar"]["lat"], a["naar"]["lon"])
         # TomTom rekent vooruit vanaf de vertrektijd; is die al (bijna) nu, dan het verkeer van nu.
-        route = await self._vraag_route(
+        route = await self.vraag_route(
             van,
             thuis,
             vervoer,
@@ -1199,6 +1209,9 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if regen := fietsweer.regen_tijdens(vertrek, datetime.fromisoformat(terug["thuis"]), radar, verwachting):
             terug["regen"] = regen
         return terug
+
+    async def fietsweer_terug(self, terug: dict[str, Any], route: tomtom.Route, nu: datetime) -> dict[str, Any]:
+        return await self._fietsweer_terug(terug, route, await self._weer(), nu)
 
     async def async_terug_kaart(self, afspraak: dict[str, Any], vervoer: str | None = None) -> dict[str, Any] | None:
         """De terugreis voor de kaart (de wissel Heen/Terug): als afspraak met route en meldingen.
@@ -1426,7 +1439,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vervoer = k.get("vervoer", AUTO)
         fiets = vervoer != AUTO  # fiets of OV: geen verkeer, NDW of flitsers
         try:
-            route = await self._vraag_route(
+            route = await self.vraag_route(
                 van,
                 (punt["lat"], punt["lon"]),
                 vervoer,
@@ -1682,7 +1695,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         tijd, route = self._alt.get(k, (0.0, None))
         max_leeftijd = ALT_FIETS_MAX_LEEFTIJD if vervoer == FIETS else ALT_AUTO_MAX_LEEFTIJD
         if route is None or time.monotonic() - tijd > max_leeftijd:
-            route = await self._vraag_route(
+            route = await self.vraag_route(
                 (van["lat"], van["lon"]),
                 (naar["lat"], naar["lon"]),
                 vervoer,
@@ -1744,7 +1757,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hier = self.huidige_plek()
         if afspraak is None or hier is None:
             return None
-        route = await self._vraag_route(
+        route = await self.vraag_route(
             hier, (afspraak["naar"]["lat"], afspraak["naar"]["lon"]), vervoer or afspraak.get("vervoer", AUTO)
         )
         nu = dt_util.now()

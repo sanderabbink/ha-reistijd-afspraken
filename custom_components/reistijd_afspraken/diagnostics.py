@@ -54,6 +54,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Reistij
             "data": dict(entry.data),
             "opties": dict(entry.options),
             "afspraken": (c.data or {}).get("afspraken", []),
+            "naar_huis": c.naar_huis.reis,
             "ritten": c.ritten.ritten,
             "spitsfactor": c.ritten.spitsfactor,
             "ndw_trajecten": len(c.opendata.trajecten),

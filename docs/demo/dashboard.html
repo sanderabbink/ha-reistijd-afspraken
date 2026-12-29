@@ -87,6 +87,13 @@
       km: 28.7, route: "A28", marge: 10, van: { lat: 52.0907, lon: 5.1214 }, naar: { lat: 52.1561, lon: 5.3878 }, adres,
       straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"],
       aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), eind: iso(start + 90 * min), ...x });
+    // Lege agenda, op het werk in Amersfoort: alleen de reis naar huis (optie Nu naar huis).
+    if (moment === "naar_huis") {
+      const { titel, start, eind, locatie, adres, marge, terug, ...m } = metTerug(maak("", nu, "", 41, {}), 0);
+      const huis = { ...terug, titel: "Naar huis", naar_huis: true, richting: "terug", vertrek: iso(nu), thuis: iso(nu + 41 * min), aankomst: iso(nu + 41 * min),
+        minuten: 41, minuten_tomtom: 41, spits_extra: 0, voorspeld: false, live: true, vertraging: 12, percentage: 41, berekend: iso(nu) };
+      return { afspraken: [], zonder: [], zonderAdres: [], huis, maak };
+    }
     const tennis = rond(s1 + (27 * 60 - 30) * min);
     const opDag = (dagen, uur) => { const d = new Date(nu + dagen * 864e5); d.setHours(uur, 0, 0, 0); return d.getTime(); };
     return {
@@ -180,10 +187,10 @@
     $("voorbeeld").appendChild(kaart);
     const data = afspraken(s.moment);
     const maakHass = () => ({
-      states: { "sensor.reistijd_volgende_afspraak": { state: String(data.afspraken[0].minuten),
-        attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], zonder_adres: [...data.zonderAdres], persoon: "person.demo" } },
+      states: { "sensor.reistijd_volgende_afspraak": { state: data.afspraken.length ? String(data.afspraken[0].minuten) : "unknown",
+        attributes: { afspraken: [...data.afspraken], zonder_route: [...data.zonder], zonder_adres: [...data.zonderAdres], persoon: "person.demo", naar_huis: data.huis || null } },
         // Voorbeeldpersoon met een getekende avatar (geen echte foto), net onderweg.
-        "person.demo": { state: "home", attributes: { latitude: 52.0907, longitude: 5.1214, entity_picture: AVATAR } } },
+        "person.demo": { state: data.huis ? "not_home" : "home", attributes: { latitude: data.huis ? 52.1561 : 52.0907, longitude: data.huis ? 5.3878 : 5.1214, entity_picture: AVATAR } } },
       themes: { darkMode: s.thema === "donker" },
       locale: { language: s.taal },
       callWS,
@@ -202,6 +209,23 @@
         data.afspraken.sort((x, y) => new Date(x.start) - new Date(y.start));
         kaart.hass = maakHass();
         return { afspraak: a };
+      }
+      if (m.type.endsWith("/naar_huis")) {
+        const vv = m.vervoer || "auto", andere = vv === "fiets" ? fietsroute : vv === "ov" ? ovroute : null, r = structuredClone(route), n = r.punten.length - 1;
+        // Dezelfde weg andersom, met de files en meldingen op hun gespiegelde plek.
+        const om = (l) => l.map((x) => ({ ...x, van: n - x.tot, tot: n - x.van }));
+        const nu = Date.now();
+        const h = andere ? { ...data.huis, vervoer: vv, minuten: andere.minuten, km: andere.km, minuten_rustig: null, vertraging: null, percentage: null,
+          straten: andere.straten || andere.lijnen, bron: vv === "fiets" ? "Valhalla" : "Transitous", vertrek: iso(nu), thuis: iso(nu + andere.minuten * min), aankomst: iso(nu + andere.minuten * min) } : data.huis;
+        if (vv === "ov") {
+          // De reis van het voorbeeld andersom: delen, haltes en plekken op de lijn omgedraaid.
+          const eind = ovroute.punten.length - 1, duurOv = ovroute.minuten;
+          h.delen = [...ovroute.delen].reverse().map(({ m0, m1, richting, ...d }) => ({ ...d, van: d.naar, naar: d.van, begin: eind - d.eind, eind: eind - d.begin,
+            vertrek: iso(nu + (duurOv - m1) * min), aankomst: iso(nu + (duurOv - m0) * min) }));
+        }
+        return andere ? { afspraak: h, punten: [...andere.punten].reverse(), secties: [], ndw: [], meldingen: [], flitsers: [], drukte: { stukken: [], wegen: {}, nacht: false } }
+          : { ...r, afspraak: h, punten: [...r.punten].reverse(), secties: om(r.secties), ndw: om(r.ndw), meldingen: om(r.meldingen),
+            drukte: { ...r.drukte, stukken: om(r.drukte.stukken) } };
       }
       if (!m.type.endsWith("/route")) return null;
       let a = data.afspraken.find((x) => x.titel === m.titel && x.start === m.start) || data.afspraken[0];

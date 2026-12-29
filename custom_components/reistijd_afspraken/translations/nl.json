@@ -61,6 +61,30 @@
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
             }
           },
+          "naar_huis": {
+            "name": "Nu naar huis",
+            "description": "Optioneel: hoe laat je thuis bent als je nu vertrekt, vanaf waar je bent. Ook zonder afspraak.",
+            "data": {
+              "naar_huis_aan": "Reistijd naar huis berekenen",
+              "naar_huis_dagen": "Dagen",
+              "naar_huis_van": "Vanaf",
+              "naar_huis_tot": "Tot",
+              "naar_huis_interval": "Berekenen elke",
+              "naar_huis_vertraging": "Melden vanaf vertraging",
+              "naar_huis_percentage": "Melden vanaf percentage",
+              "naar_huis_vervoer": "Vervoer"
+            },
+            "data_description": {
+              "naar_huis_aan": "Binnen de dagen en tijden hieronder, zolang je niet thuis bent. Je locatie komt van de persoon hierboven. Je krijgt er een sensor bij, en een regel op de kaart.",
+              "naar_huis_dagen": "Op deze dagen.",
+              "naar_huis_van": "Bijvoorbeeld het begin van je werkdag.",
+              "naar_huis_tot": "Daarna wordt er niet meer gerekend. Een tijd voor 'Vanaf' loopt door tot de volgende ochtend.",
+              "naar_huis_interval": "Elke keer is één verzoek aan TomTom. Vaker rekenen ziet een file eerder.",
+              "naar_huis_vertraging": "Zoveel minuten langer dan op een lege weg. Dan komt er een event, voor de blueprint 'Vertraging naar huis' of je eigen automatisering. 0 = niet op minuten letten.",
+              "naar_huis_percentage": "Zoveel procent langer dan op een lege weg. Leeg = niet op percentage letten. Vul je beide in, dan moeten ze allebei gehaald zijn.",
+              "naar_huis_vervoer": "Vertraging en meldingen zijn er alleen voor de auto. Zonder TomTom-sleutel is alleen vertraging bekend waar het verkeer gemeten wordt."
+            }
+          },
           "extra": {
             "name": "Meer instellingen",
             "description": "Spits, regen, NDW, flitsers en hoe vaak er gerekend wordt.",
@@ -139,7 +163,9 @@
       "cannot_connect": "TomTom is niet bereikbaar. Probeer het later opnieuw.",
       "geen_agendas": "Kies minstens één agenda.",
       "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30 (onder Meer instellingen).",
-      "bereik_nodig": "Deze sensor geeft een accupercentage. Vul dan ook de actieradius bij een volle accu in."
+      "bereik_nodig": "Deze sensor geeft een accupercentage. Vul dan ook de actieradius bij een volle accu in.",
+      "naar_huis_dagen": "Kies minstens één dag bij Nu naar huis.",
+      "naar_huis_tijden": "Kies bij Nu naar huis twee verschillende tijden."
     },
     "abort": {
       "already_configured": "Voor deze persoon is de integratie al ingesteld.",
@@ -199,6 +225,30 @@
               "fiets_bereik_sensor": "Zoals bij de auto. Heeft je fiets een sensor per ondersteuningsstand, kies dan de stand waarin je meestal rijdt."
             }
           },
+          "naar_huis": {
+            "name": "Nu naar huis",
+            "description": "Optioneel: hoe laat je thuis bent als je nu vertrekt, vanaf waar je bent. Ook zonder afspraak.",
+            "data": {
+              "naar_huis_aan": "Reistijd naar huis berekenen",
+              "naar_huis_dagen": "Dagen",
+              "naar_huis_van": "Vanaf",
+              "naar_huis_tot": "Tot",
+              "naar_huis_interval": "Berekenen elke",
+              "naar_huis_vertraging": "Melden vanaf vertraging",
+              "naar_huis_percentage": "Melden vanaf percentage",
+              "naar_huis_vervoer": "Vervoer"
+            },
+            "data_description": {
+              "naar_huis_aan": "Binnen de dagen en tijden hieronder, zolang je niet thuis bent. Je locatie komt van de persoon hierboven. Je krijgt er een sensor bij, en een regel op de kaart.",
+              "naar_huis_dagen": "Op deze dagen.",
+              "naar_huis_van": "Bijvoorbeeld het begin van je werkdag.",
+              "naar_huis_tot": "Daarna wordt er niet meer gerekend. Een tijd voor 'Vanaf' loopt door tot de volgende ochtend.",
+              "naar_huis_interval": "Elke keer is één verzoek aan TomTom. Vaker rekenen ziet een file eerder.",
+              "naar_huis_vertraging": "Zoveel minuten langer dan op een lege weg. Dan komt er een event, voor de blueprint 'Vertraging naar huis' of je eigen automatisering. 0 = niet op minuten letten.",
+              "naar_huis_percentage": "Zoveel procent langer dan op een lege weg. Leeg = niet op percentage letten. Vul je beide in, dan moeten ze allebei gehaald zijn.",
+              "naar_huis_vervoer": "Vertraging en meldingen zijn er alleen voor de auto. Zonder TomTom-sleutel is alleen vertraging bekend waar het verkeer gemeten wordt."
+            }
+          },
           "extra": {
             "name": "Meer instellingen",
             "description": "Spits, regen, NDW, flitsers en hoe vaak er gerekend wordt.",
@@ -256,7 +306,9 @@
       "geen_agendas": "Kies minstens één agenda.",
       "spitstijden": "Schrijf spitstijden als 07:00-09:00, 16:00-18:30 (onder Meer instellingen).",
       "persoon_bestaat": "Voor deze persoon is de integratie al ingesteld.",
-      "bereik_nodig": "Deze sensor geeft een accupercentage. Vul dan ook de actieradius bij een volle accu in."
+      "bereik_nodig": "Deze sensor geeft een accupercentage. Vul dan ook de actieradius bij een volle accu in.",
+      "naar_huis_dagen": "Kies minstens één dag bij Nu naar huis.",
+      "naar_huis_tijden": "Kies bij Nu naar huis twee verschillende tijden."
     }
   },
   "entity": {
@@ -289,6 +341,9 @@
             "name": "Lopende rit"
           }
         }
+      },
+      "naar_huis": {
+        "name": "Reistijd naar huis"
       }
     },
     "binary_sensor": {
@@ -349,6 +404,24 @@
         "gewoon": "Gewone fiets",
         "e-bike": "E-bike",
         "racefiets": "Racefiets"
+      }
+    },
+    "dagen": {
+      "options": {
+        "ma": "Maandag",
+        "di": "Dinsdag",
+        "wo": "Woensdag",
+        "do": "Donderdag",
+        "vr": "Vrijdag",
+        "za": "Zaterdag",
+        "zo": "Zondag"
+      }
+    },
+    "vervoer": {
+      "options": {
+        "auto": "Auto",
+        "fiets": "Fiets",
+        "ov": "Openbaar vervoer"
       }
     }
   }

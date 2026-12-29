@@ -61,6 +61,30 @@
               "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."
             }
           },
+          "naar_huis": {
+            "name": "Home now",
+            "description": "Optional: when you get home if you leave now, from where you are. Also without an appointment.",
+            "data": {
+              "naar_huis_aan": "Calculate the travel time home",
+              "naar_huis_dagen": "Days",
+              "naar_huis_van": "From",
+              "naar_huis_tot": "Until",
+              "naar_huis_interval": "Calculate every",
+              "naar_huis_vertraging": "Notify from delay",
+              "naar_huis_percentage": "Notify from percentage",
+              "naar_huis_vervoer": "Travel mode"
+            },
+            "data_description": {
+              "naar_huis_aan": "Within the days and times below, while you are not at home. Your location comes from the person above. This adds a sensor, and a row on the card.",
+              "naar_huis_dagen": "On these days.",
+              "naar_huis_van": "For example the start of your working day.",
+              "naar_huis_tot": "After this it stops calculating. A time before 'From' runs until the next morning.",
+              "naar_huis_interval": "Each time is one request to TomTom. Calculating more often spots a traffic jam sooner.",
+              "naar_huis_vertraging": "This many minutes longer than on an empty road. An event follows, for the blueprint 'Vertraging naar huis' or your own automation. 0 = ignore minutes.",
+              "naar_huis_percentage": "This many percent longer than on an empty road. Empty = ignore the percentage. If you fill in both, both must be reached.",
+              "naar_huis_vervoer": "Delays and notifications are only available for the car. Without a TomTom key a delay is only known where traffic is measured."
+            }
+          },
           "extra": {
             "name": "More settings",
             "description": "Rush hour, rain, NDW, speed cameras and how often to recalculate.",
@@ -139,7 +163,9 @@
       "cannot_connect": "TomTom cannot be reached. Try again later.",
       "geen_agendas": "Choose at least one calendar.",
       "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings).",
-      "bereik_nodig": "This sensor gives a battery percentage. Enter the range on a full battery too."
+      "bereik_nodig": "This sensor gives a battery percentage. Enter the range on a full battery too.",
+      "naar_huis_dagen": "Choose at least one day under Home now.",
+      "naar_huis_tijden": "Choose two different times under Home now."
     },
     "abort": {
       "already_configured": "The integration is already set up for this person.",
@@ -199,6 +225,30 @@
               "fiets_bereik_sensor": "Same as for the car. If your bicycle has a sensor per assist mode, pick the mode you use most."
             }
           },
+          "naar_huis": {
+            "name": "Home now",
+            "description": "Optional: when you get home if you leave now, from where you are. Also without an appointment.",
+            "data": {
+              "naar_huis_aan": "Calculate the travel time home",
+              "naar_huis_dagen": "Days",
+              "naar_huis_van": "From",
+              "naar_huis_tot": "Until",
+              "naar_huis_interval": "Calculate every",
+              "naar_huis_vertraging": "Notify from delay",
+              "naar_huis_percentage": "Notify from percentage",
+              "naar_huis_vervoer": "Travel mode"
+            },
+            "data_description": {
+              "naar_huis_aan": "Within the days and times below, while you are not at home. Your location comes from the person above. This adds a sensor, and a row on the card.",
+              "naar_huis_dagen": "On these days.",
+              "naar_huis_van": "For example the start of your working day.",
+              "naar_huis_tot": "After this it stops calculating. A time before 'From' runs until the next morning.",
+              "naar_huis_interval": "Each time is one request to TomTom. Calculating more often spots a traffic jam sooner.",
+              "naar_huis_vertraging": "This many minutes longer than on an empty road. An event follows, for the blueprint 'Vertraging naar huis' or your own automation. 0 = ignore minutes.",
+              "naar_huis_percentage": "This many percent longer than on an empty road. Empty = ignore the percentage. If you fill in both, both must be reached.",
+              "naar_huis_vervoer": "Delays and notifications are only available for the car. Without a TomTom key a delay is only known where traffic is measured."
+            }
+          },
           "extra": {
             "name": "More settings",
             "description": "Rush hour, rain, NDW, speed cameras and how often to recalculate.",
@@ -256,7 +306,9 @@
       "geen_agendas": "Choose at least one calendar.",
       "spitstijden": "Write rush hours as 07:00-09:00, 16:00-18:30 (under More settings).",
       "persoon_bestaat": "The integration is already set up for this person.",
-      "bereik_nodig": "This sensor gives a battery percentage. Enter the range on a full battery too."
+      "bereik_nodig": "This sensor gives a battery percentage. Enter the range on a full battery too.",
+      "naar_huis_dagen": "Choose at least one day under Home now.",
+      "naar_huis_tijden": "Choose two different times under Home now."
     }
   },
   "entity": {
@@ -289,6 +341,9 @@
             "name": "Current ride"
           }
         }
+      },
+      "naar_huis": {
+        "name": "Travel time home"
       }
     },
     "binary_sensor": {
@@ -349,6 +404,24 @@
         "gewoon": "Regular bike",
         "e-bike": "E-bike",
         "racefiets": "Road bike"
+      }
+    },
+    "dagen": {
+      "options": {
+        "ma": "Monday",
+        "di": "Tuesday",
+        "wo": "Wednesday",
+        "do": "Thursday",
+        "vr": "Friday",
+        "za": "Saturday",
+        "zo": "Sunday"
+      }
+    },
+    "vervoer": {
+      "options": {
+        "auto": "Car",
+        "fiets": "Bicycle",
+        "ov": "Public transport"
       }
     }
   }

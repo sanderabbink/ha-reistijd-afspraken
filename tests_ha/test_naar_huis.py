@@ -1,0 +1,198 @@
+"""Nu naar huis: de reistijd vanaf waar je bent, ook met een lege agenda."""
+
+from datetime import timedelta
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import async_capture_events, async_fire_time_changed
+
+from custom_components.reistijd_afspraken.bronnen.tomtom import TomTomFout
+from custom_components.reistijd_afspraken.const import EVENT_NAAR_HUIS
+
+from .test_integratie import CC, NAAR, OPTIES, THUIS, _blokken, _installeer, _route, basis  # noqa: F401
+from .test_laadtijd_blueprints import _automatisering, meldingen, telefoon  # noqa: F401
+
+WERK = (52.2, 5.9)
+AAN = {
+    "naar_huis_aan": True,
+    "naar_huis_dagen": ["ma", "di", "wo", "do", "vr"],
+    "naar_huis_van": "08:00:00",
+    "naar_huis_tot": "18:00:00",
+    "naar_huis_interval": 15,
+    "naar_huis_vertraging": 10,
+    "naar_huis_vervoer": "auto",
+}
+SENSOR = "sensor.reistijd_naar_huis"
+
+
+def _plek(hass, plek, staat="not_home"):
+    hass.states.async_set("person.sander", staat, {"latitude": plek[0], "longitude": plek[1]} if plek else {})
+
+
+@pytest.fixture
+async def op_werk(hass: HomeAssistant, basis):  # noqa: F811
+    _plek(hass, WERK)
+    return basis
+
+
+async def _later(hass, freezer, verder, **route):
+    """Zoveel minuten verder; geeft de TomTom-vragen vanaf het werk terug."""
+    freezer.tick(timedelta(minutes=verder))
+    fout = route.pop("fout", None)
+    tt = AsyncMock(side_effect=fout) if fout else AsyncMock(return_value=_route(**route))
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", tt),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done(wait_background_tasks=True)
+    return [c for c in tt.call_args_list if c.args[2] == WERK and c.args[3] == THUIS]
+
+
+async def test_standaard_uit(hass: HomeAssistant, op_werk):
+    _, tt, _ = await _installeer(hass)
+    assert hass.states.get(SENSOR) is None
+    assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["naar_huis"] is None
+    assert not [c for c in tt.call_args_list if c.args[2] == WERK]
+
+
+async def test_reistijd_naar_huis_met_lege_agenda(hass: HomeAssistant, op_werk, freezer):
+    with patch(f"{CC}.coordinator.ReistijdCoordinator._lees_kandidaten", AsyncMock(return_value=[])):
+        await _installeer(hass, {**OPTIES, **AAN})
+        assert hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"] == []
+        st = hass.states.get(SENSOR)
+        assert st.state == "32"
+        assert (st.attributes["vertraging"], st.attributes["percentage"]) == (7, 28)
+        assert st.attributes["thuis"] == "2026-12-14T12:32:00+01:00"
+        assert not {"van", "naar", "latitude"} & set(st.attributes)  # je locatie staat er niet in
+
+        # Pas na een kwartier weer een vraag aan TomTom.
+        assert await _later(hass, freezer, 5) == []
+        assert len(await _later(hass, freezer, 10, minuten=40)) == 1
+        assert hass.states.get(SENSOR).state == "40"
+
+        # Eén mislukte keer: de vorige blijft staan; blijft het mislukken, dan liever niets.
+        await _later(hass, freezer, 15, fout=TomTomFout("storing"))
+        assert hass.states.get(SENSOR).state == "40"
+        await _later(hass, freezer, 15, fout=TomTomFout("storing"))
+        await _later(hass, freezer, 15, fout=TomTomFout("storing"))
+        assert hass.states.get(SENSOR).state == "unknown"
+
+
+async def test_thuis_onbekend_en_buiten_tijden(hass: HomeAssistant, op_werk, freezer):
+    await _installeer(hass, {**OPTIES, **AAN})
+    assert hass.states.get(SENSOR).state == "32"
+    _plek(hass, THUIS, "home")
+    await _later(hass, freezer, 1)
+    assert hass.states.get(SENSOR).state == "unknown"
+    # Weer weg: meteen rekenen, niet eerst een kwartier wachten.
+    _plek(hass, WERK)
+    assert len(await _later(hass, freezer, 1)) == 1
+    assert hass.states.get(SENSOR).state == "32"
+    _plek(hass, None)
+    await _later(hass, freezer, 1)
+    assert hass.states.get(SENSOR).state == "unknown"
+    _plek(hass, WERK)
+    await _later(hass, freezer, 1)
+    assert hass.states.get(SENSOR).state == "32"
+    # Na 18:00 niet meer.
+    assert await _later(hass, freezer, 6 * 60) == []
+    assert hass.states.get(SENSOR).state == "unknown"
+
+
+async def test_event_eenmaal_en_niet_opnieuw_na_herladen(hass: HomeAssistant, op_werk, freezer):
+    events = async_capture_events(hass, EVENT_NAAR_HUIS)
+    entry, _, _ = await _installeer(hass, {**OPTIES, **AAN})
+    assert events == []  # 7 minuten is onder de grens
+    await _later(hass, freezer, 15, minuten=37)
+    await _later(hass, freezer, 15, minuten=38)
+    assert [(e.data["soort"], e.data["vertraging"]) for e in events] == [("vertraging", 12)]
+    assert events[0].data["persoon"] == "person.sander" and events[0].data["route"]
+
+    # Herstart met dezelfde file: niet nog eens melden.
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route(minuten=38))):
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get(SENSOR).state == "38" and len(events) == 1
+    await _later(hass, freezer, 15, minuten=50)
+    await _later(hass, freezer, 15, minuten=26)
+    assert [e.data["soort"] for e in events] == ["vertraging", "erger", "voorbij"]
+
+
+async def test_route_op_de_kaart(hass: HomeAssistant, op_werk, hass_ws_client):
+    entry, _, _ = await _installeer(hass, {**OPTIES, **AAN})
+    ws = await hass_ws_client(hass)
+    with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())):
+        await ws.send_json_auto_id({"type": "reistijd_afspraken/naar_huis", "entry_id": entry.entry_id})
+        uit = (await ws.receive_json())["result"]
+    assert uit["afspraak"]["naar_huis"] and uit["afspraak"]["naar"]["lat"] == round(THUIS[0], 5)
+    assert len(uit["punten"]) == 37 and uit["secties"] and "drukte" in uit
+    assert "voortgang" not in uit
+    # Met de fiets: zelfde punten, geen vertraging.
+    fiets = _route(minuten=95, rustig=95)
+    fiets.bron = "Valhalla"
+    with (
+        patch(f"{CC}.coordinator.valhalla.bereken_fietsroute", AsyncMock(return_value=fiets)) as vh,
+        patch(f"{CC}.coordinator.ReistijdCoordinator._buienradar", AsyncMock(return_value=[])),
+    ):
+        for _ in range(2):
+            await ws.send_json_auto_id({"type": "reistijd_afspraken/naar_huis", "vervoer": "fiets"})
+            uit = (await ws.receive_json())["result"]
+    assert uit["afspraak"]["vervoer"] == "fiets" and uit["afspraak"]["vertraging"] is None
+    assert vh.await_count == 1
+    # Thuis is er geen reis.
+    _plek(hass, THUIS, "home")
+    await entry.runtime_data.naar_huis.async_tik()
+    await ws.send_json_auto_id({"type": "reistijd_afspraken/naar_huis"})
+    assert (await ws.receive_json())["error"]["code"] == "niet_gevonden"
+
+
+async def test_instellen_en_weer_uitzetten(hass: HomeAssistant, op_werk):
+    entry, _, _ = await _installeer(hass)
+
+    async def zet(**naar_huis):
+        res = await hass.config_entries.options.async_init(entry.entry_id)
+        with patch(f"{CC}.coordinator.tomtom.bereken_route", AsyncMock(return_value=_route())):
+            res = await hass.config_entries.options.async_configure(
+                res["flow_id"], {**_blokken(OPTIES), "naar_huis": {**AAN, **naar_huis}}
+            )
+            await hass.async_block_till_done()
+        return res
+
+    assert (await zet(naar_huis_dagen=[]))["errors"] == {"base": "naar_huis_dagen"}
+    assert (await zet(naar_huis_tot="08:00:00"))["errors"] == {"base": "naar_huis_tijden"}
+    assert (await zet(naar_huis_percentage=25.0))["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {**OPTIES, **AAN, "naar_huis_percentage": 25}
+    assert hass.states.get(SENSOR).state == "32"
+    # Uitgezet: de sensor verdwijnt helemaal.
+    await zet(naar_huis_aan=False)
+    assert hass.states.get(SENSOR) is None and er.async_get(hass).async_get(SENSOR) is None
+
+
+async def test_diagnose(hass: HomeAssistant, op_werk):
+    from custom_components.reistijd_afspraken.diagnostics import async_get_config_entry_diagnostics
+
+    entry, _, _ = await _installeer(hass, {**OPTIES, **AAN})
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["naar_huis"]["minuten"] == 32
+    for prive in (str(WERK[1]), str(THUIS[0]), "Dorpsstraat"):
+        assert prive not in str(diag), prive
+
+
+async def test_blueprint(hass: HomeAssistant, op_werk, freezer, meldingen, telefoon):  # noqa: F811
+    entry, _, _ = await _installeer(hass, {**OPTIES, **AAN})
+    await _automatisering(hass, "vertraging_naar_huis", {"telefoon": telefoon.id})
+    await _later(hass, freezer, 15, minuten=37)
+    await _later(hass, freezer, 15, minuten=26)  # voorbij: standaard geen melding
+    assert [m["title"] for m in meldingen] == ["Naar huis: 12 min vertraging"]
+    assert meldingen[0]["message"].startswith("Vertrek je nu, dan ben je om 12:52 thuis (37 min via ")
+    uri = meldingen[0]["data"]["actions"][0]["uri"]
+    assert f"destination={THUIS[0]},{THUIS[1]}&" in uri
+    # Een andere persoon met de integratie: niet voor deze telefoon.
+    hass.bus.async_fire(EVENT_NAAR_HUIS, {"soort": "vertraging", "config_entry_id": "ander"})
+    await hass.async_block_till_done()
+    assert len(meldingen) == 1 and entry.entry_id

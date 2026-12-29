@@ -12,6 +12,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -31,13 +32,19 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(
-        [
-            ReistijdSensor(coordinator),
-            VertrekSensor(coordinator),
-            RitErvaringSensor(coordinator),
-        ]
-    )
+    entiteiten: list[SensorEntity] = [
+        ReistijdSensor(coordinator),
+        VertrekSensor(coordinator),
+        RitErvaringSensor(coordinator),
+    ]
+    if coordinator.naar_huis.aan:
+        entiteiten.append(NaarHuisSensor(coordinator))
+    else:
+        # Uitgezet: geen lege sensor laten staan.
+        register = er.async_get(hass)
+        if oud := register.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_naar_huis"):
+            register.async_remove(oud)
+    async_add_entities(entiteiten)
 
 
 class _Basis(CoordinatorEntity[ReistijdCoordinator]):
@@ -73,7 +80,7 @@ class ReistijdSensor(_Basis, SensorEntity):
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_state_class = SensorStateClass.MEASUREMENT
     # De lijst is groot en verandert elke paar minuten: niet in de database.
-    _unrecorded_attributes = frozenset({"afspraken", "zonder_route", "zonder_adres"})
+    _unrecorded_attributes = frozenset({"afspraken", "zonder_route", "zonder_adres", "naar_huis"})
 
     def __init__(self, coordinator: ReistijdCoordinator) -> None:
         super().__init__(coordinator, "volgende_afspraak")
@@ -93,6 +100,8 @@ class ReistijdSensor(_Basis, SensorEntity):
             "zonder_route": data.get("zonder_route", []),
             # Agenda-items zonder adres (optie): als vermelding in de lijst van de kaart.
             "zonder_adres": data.get("zonder_adres", []),
+            # Nu naar huis (optie): None als het uit staat, je thuis bent of buiten de ingestelde tijden.
+            "naar_huis": self.coordinator.naar_huis.reis,
             # Voor de kaart: de foto van deze persoon op het startpunt.
             "persoon": self.coordinator.entry.options.get(CONF_PERSOON),
             # Voor de kaart: zo vraagt hij de route bij de goede persoon op (gedeelde agenda's).
@@ -134,6 +143,31 @@ class VertrekSensor(_Basis, SensorEntity):
             "terug_vertrek": terug.get("vertrek"),
             "thuis": terug.get("thuis"),
             "terug_minuten": terug.get("minuten"),
+        }
+
+
+class NaarHuisSensor(_Basis, SensorEntity):
+    """Hoe lang je er nu over doet naar huis, vanaf waar je bent (optie Nu naar huis)."""
+
+    _attr_icon = "mdi:home-import-outline"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: ReistijdCoordinator) -> None:
+        super().__init__(coordinator, "naar_huis")
+
+    @property
+    def native_value(self) -> int | None:
+        reis = self.coordinator.naar_huis.reis
+        return reis["minuten"] if reis else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        reis = self.coordinator.naar_huis.reis or {}
+        return {
+            **{k: reis.get(k) for k in ("vertraging", "percentage", "vertrek", "thuis", "km", "route", "vervoer")},
+            "bijgewerkt": reis.get("berekend"),
         }
 
 

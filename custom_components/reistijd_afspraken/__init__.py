@@ -130,6 +130,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ReistijdConfigEntry) -> 
     entry.async_on_unload(entry.add_update_listener(_opties_gewijzigd))
     # Elke minuut in de agenda kijken: nieuwe afspraken meteen tonen, de route volgt later.
     entry.async_on_unload(async_track_time_interval(hass, coordinator.async_kijk_agenda, timedelta(minutes=1)))
+    if coordinator.naar_huis.aan:
+        entry.async_on_unload(async_track_time_interval(hass, coordinator.naar_huis.async_tik, timedelta(minutes=1)))
+
+        async def _naar_huis_begin(_hass: HomeAssistant) -> None:
+            await coordinator.naar_huis.async_tik()
+
+        entry.async_on_unload(async_at_started(hass, _naar_huis_begin))
 
     if not hass.is_running:
         # Agenda's (bijv. Google) zijn pas na het opstarten beschikbaar: dan meteen opnieuw rekenen.
