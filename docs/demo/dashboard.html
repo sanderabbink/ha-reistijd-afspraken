@@ -88,10 +88,10 @@
       straten: ["Domplein", "Biltstraat", "Waterlinieweg", "A28", "Hogeweg", "Flierbeeksingel"],
       aankomst: iso(start - 10 * min), vertrek: iso(start - (minuten + 10) * min), eind: iso(start + 90 * min), ...x });
     // Lege agenda, op het werk in Amersfoort: alleen de reis naar huis (optie Nu naar huis).
-    if (moment === "naar_huis") {
+    if (moment === "naar_huis" || moment === "omweg") {
       const { titel, start, eind, locatie, adres, marge, terug, ...m } = metTerug(maak("", nu, "", 41, {}), 0);
       const huis = { ...terug, titel: "Naar huis", naar_huis: true, richting: "terug", vertrek: iso(nu), thuis: iso(nu + 41 * min), aankomst: iso(nu + 41 * min),
-        minuten: 41, minuten_tomtom: 41, spits_extra: 0, voorspeld: false, live: true, vertraging: 12, percentage: 41, berekend: iso(nu) };
+        minuten: 41, minuten_tomtom: 41, spits_extra: 0, voorspeld: false, live: true, vertraging: 12, percentage: 41, berekend: iso(nu), ...(moment === "omweg" ? { minuten_normaal: 24, normale_route: "A27; A1", omweg: 5, vertraging: 17, percentage: 71 } : {}) };
       return { afspraken: [], zonder: [], zonderAdres: [], huis, maak };
     }
     const tennis = rond(s1 + (27 * 60 - 30) * min);

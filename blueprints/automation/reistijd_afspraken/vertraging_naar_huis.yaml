@@ -75,6 +75,8 @@ actions:
     message: >-
       Vertrek je nu, dan ben je om {{ reis.thuis | as_timestamp | timestamp_custom('%H:%M') }} thuis
       ({{ reis.minuten }} min{{ ' via ' ~ reis.route if reis.route else '' }}).
+      {{- ' Omrijden is nu sneller' ~ (' dan via ' ~ reis.normale_route if reis.normale_route else ' dan je gewone route') ~ '.'
+          if reis.get('omweg') else '' }}
     data:
       tag: reistijd-naar-huis
       actions: >-

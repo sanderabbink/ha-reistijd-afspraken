@@ -8,10 +8,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import async_capture_events, async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events, async_fire_time_changed
 
 from custom_components.reistijd_afspraken.bronnen.tomtom import TomTomFout
-from custom_components.reistijd_afspraken.const import EVENT_NAAR_HUIS
+from custom_components.reistijd_afspraken.const import DOMAIN, EVENT_NAAR_HUIS
 
 from .test_integratie import CC, NAAR, OPTIES, THUIS, _blokken, _installeer, _route, basis  # noqa: F401
 from .test_laadtijd_blueprints import _automatisering, meldingen, telefoon  # noqa: F401
@@ -50,7 +50,7 @@ async def _later(hass, freezer, verder, **route):
     ):
         async_fire_time_changed(hass, dt_util.utcnow())
         await hass.async_block_till_done(wait_background_tasks=True)
-    return [c for c in tt.call_args_list if c.args[2] == WERK and c.args[3] == THUIS]
+    return [c for c in tt.call_args_list if c.args[2] == WERK and c.args[3] == THUIS and c.kwargs.get("verkeer", True)]
 
 
 async def test_standaard_uit(hass: HomeAssistant, op_werk):
@@ -196,3 +196,51 @@ async def test_blueprint(hass: HomeAssistant, op_werk, freezer, meldingen, telef
     hass.bus.async_fire(EVENT_NAAR_HUIS, {"soort": "vertraging", "config_entry_id": "ander"})
     await hass.async_block_till_done()
     assert len(meldingen) == 1 and entry.entry_id
+
+
+async def test_omrijden_telt_als_vertraging(hass: HomeAssistant, op_werk, freezer, meldingen, telefoon):  # noqa: F811
+    """TomTom stuurt je om een file heen: 45 rustige minuten in plaats van de gewone 30."""
+    om, gewoon = _route(minuten=45, rustig=45), _route(minuten=33, rustig=30)
+    om.wegen, gewoon.wegen = ["A27"], ["A28", "A12"]
+    normaal = []
+
+    async def tt(_s, _k, van, _naar, *, verkeer=True, **kw):
+        if verkeer:
+            return om
+        normaal.append((van, kw["vertrek"]))
+        if len(normaal) == 1:
+            raise TomTomFout("storing")
+        return gewoon
+
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", tt),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+        patch(f"{CC}.coordinator.ReistijdCoordinator._lees_kandidaten", AsyncMock(return_value=[])),
+    ):
+        entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "x"}, options={**OPTIES, **AAN}, unique_id="p")
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await _automatisering(hass, "vertraging_naar_huis", {"telefoon": telefoon.id})
+        # De normale route lukte niet: dan gewoon zonder die vergelijking.
+        st = hass.states.get(SENSOR)
+        assert (st.state, st.attributes["vertraging"], st.attributes["omweg"]) == ("45", 0, 0)
+
+        async def verder():
+            freezer.tick(timedelta(minutes=15))
+            async_fire_time_changed(hass, dt_util.utcnow())
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+        await verder()
+        st = hass.states.get(SENSOR)
+        assert (st.attributes["vertraging"], st.attributes["percentage"], st.attributes["omweg"]) == (15, 50, 15)
+        assert (st.attributes["route"], st.attributes["normale_route"]) == ("A27", "A28; A12")
+        assert meldingen[0]["title"] == "Naar huis: 15 min vertraging"
+        assert meldingen[0]["message"].endswith("(45 min via A27). Omrijden is nu sneller dan via A28; A12.")
+        # De eerstvolgende zondagochtend, en per plek maar één keer gevraagd.
+        assert normaal[1][1].isoformat() == "2026-12-20T08:00:00+01:00"
+        await verder()
+        assert len(normaal) == 2
+        _plek(hass, (WERK[0] + 0.02, WERK[1]))
+        await verder()
+        assert len(normaal) == 3

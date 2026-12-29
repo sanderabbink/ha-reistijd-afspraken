@@ -80,8 +80,8 @@
               "naar_huis_van": "Bijvoorbeeld het begin van je werkdag.",
               "naar_huis_tot": "Daarna wordt er niet meer gerekend. Een tijd voor 'Vanaf' loopt door tot de volgende ochtend.",
               "naar_huis_interval": "Elke keer is één verzoek aan TomTom. Vaker rekenen ziet een file eerder.",
-              "naar_huis_vertraging": "Zoveel minuten langer dan op een lege weg. Dan komt er een event, voor de blueprint 'Vertraging naar huis' of je eigen automatisering. 0 = niet op minuten letten.",
-              "naar_huis_percentage": "Zoveel procent langer dan op een lege weg. Leeg = niet op percentage letten. Vul je beide in, dan moeten ze allebei gehaald zijn.",
+              "naar_huis_vertraging": "Zoveel minuten langer dan je snelste route op een lege weg. Dan komt er een event, voor de blueprint 'Vertraging naar huis' of je eigen automatisering. 0 = niet op minuten letten.",
+              "naar_huis_percentage": "Zoveel procent langer dan je snelste route op een lege weg. Leeg = niet op percentage letten. Vul je beide in, dan moeten ze allebei gehaald zijn.",
               "naar_huis_vervoer": "Vertraging en meldingen zijn er alleen voor de auto. Zonder TomTom-sleutel is alleen vertraging bekend waar het verkeer gemeten wordt."
             }
           },
@@ -244,8 +244,8 @@
               "naar_huis_van": "Bijvoorbeeld het begin van je werkdag.",
               "naar_huis_tot": "Daarna wordt er niet meer gerekend. Een tijd voor 'Vanaf' loopt door tot de volgende ochtend.",
               "naar_huis_interval": "Elke keer is één verzoek aan TomTom. Vaker rekenen ziet een file eerder.",
-              "naar_huis_vertraging": "Zoveel minuten langer dan op een lege weg. Dan komt er een event, voor de blueprint 'Vertraging naar huis' of je eigen automatisering. 0 = niet op minuten letten.",
-              "naar_huis_percentage": "Zoveel procent langer dan op een lege weg. Leeg = niet op percentage letten. Vul je beide in, dan moeten ze allebei gehaald zijn.",
+              "naar_huis_vertraging": "Zoveel minuten langer dan je snelste route op een lege weg. Dan komt er een event, voor de blueprint 'Vertraging naar huis' of je eigen automatisering. 0 = niet op minuten letten.",
+              "naar_huis_percentage": "Zoveel procent langer dan je snelste route op een lege weg. Leeg = niet op percentage letten. Vul je beide in, dan moeten ze allebei gehaald zijn.",
               "naar_huis_vervoer": "Vertraging en meldingen zijn er alleen voor de auto. Zonder TomTom-sleutel is alleen vertraging bekend waar het verkeer gemeten wordt."
             }
           },

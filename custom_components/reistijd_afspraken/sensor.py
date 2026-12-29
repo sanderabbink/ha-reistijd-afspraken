@@ -167,6 +167,8 @@ class NaarHuisSensor(_Basis, SensorEntity):
         reis = self.coordinator.naar_huis.reis or {}
         return {
             **{k: reis.get(k) for k in ("vertraging", "percentage", "vertrek", "thuis", "km", "route", "vervoer")},
+            "omweg": reis.get("omweg", 0) if reis else None,
+            "normale_route": reis.get("normale_route"),
             "bijgewerkt": reis.get("berekend"),
         }
 

@@ -142,6 +142,7 @@ async def bereken_route(
     aankomst: datetime | None = None,
     vertrek: datetime | None = None,
     vervoer: str = "auto",
+    verkeer: bool = True,
     taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
@@ -152,7 +153,7 @@ async def bereken_route(
     params = {
         "key": sleutel,
         # Voor de fiets geen verkeer: files gelden niet voor fietsers.
-        "traffic": "false" if fiets else "true",
+        "traffic": "false" if fiets or not verkeer else "true",
         "travelMode": "bicycle" if fiets else "car",
         "routeType": "fastest",
         "computeTravelTimeFor": "all",

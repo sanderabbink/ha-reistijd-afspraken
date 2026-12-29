@@ -80,8 +80,8 @@
               "naar_huis_van": "For example the start of your working day.",
               "naar_huis_tot": "After this it stops calculating. A time before 'From' runs until the next morning.",
               "naar_huis_interval": "Each time is one request to TomTom. Calculating more often spots a traffic jam sooner.",
-              "naar_huis_vertraging": "This many minutes longer than on an empty road. An event follows, for the blueprint 'Vertraging naar huis' or your own automation. 0 = ignore minutes.",
-              "naar_huis_percentage": "This many percent longer than on an empty road. Empty = ignore the percentage. If you fill in both, both must be reached.",
+              "naar_huis_vertraging": "This many minutes longer than your fastest route on an empty road. An event follows, for the blueprint 'Vertraging naar huis' or your own automation. 0 = ignore minutes.",
+              "naar_huis_percentage": "This many percent longer than your fastest route on an empty road. Empty = ignore the percentage. If you fill in both, both must be reached.",
               "naar_huis_vervoer": "Delays and notifications are only available for the car. Without a TomTom key a delay is only known where traffic is measured."
             }
           },
@@ -244,8 +244,8 @@
               "naar_huis_van": "For example the start of your working day.",
               "naar_huis_tot": "After this it stops calculating. A time before 'From' runs until the next morning.",
               "naar_huis_interval": "Each time is one request to TomTom. Calculating more often spots a traffic jam sooner.",
-              "naar_huis_vertraging": "This many minutes longer than on an empty road. An event follows, for the blueprint 'Vertraging naar huis' or your own automation. 0 = ignore minutes.",
-              "naar_huis_percentage": "This many percent longer than on an empty road. Empty = ignore the percentage. If you fill in both, both must be reached.",
+              "naar_huis_vertraging": "This many minutes longer than your fastest route on an empty road. An event follows, for the blueprint 'Vertraging naar huis' or your own automation. 0 = ignore minutes.",
+              "naar_huis_percentage": "This many percent longer than your fastest route on an empty road. Empty = ignore the percentage. If you fill in both, both must be reached.",
               "naar_huis_vervoer": "Delays and notifications are only available for the car. Without a TomTom key a delay is only known where traffic is measured."
             }
           },

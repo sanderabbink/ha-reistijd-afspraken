@@ -745,6 +745,9 @@ def test_naar_huis_tijden():
         ({"minuten": 42, "minuten_rustig": 30, "bron": "TomTom"}, (12, 40)),
         ({"minuten": 57, "minuten_rustig": 30, "bron": "TomTom", "pauze_extra": 15}, (12, 40)),
         ({"minuten": 29, "minuten_rustig": 30, "bron": "TomTom"}, (0, 0)),
+        # Omrijden over een rustige weg is ook vertraging; een langzamere gewone route telt niet.
+        ({"minuten": 45, "minuten_rustig": 45, "minuten_normaal": 30, "bron": "TomTom"}, (15, 50)),
+        ({"minuten": 42, "minuten_rustig": 30, "minuten_normaal": 33, "bron": "TomTom"}, (12, 40)),
         # Zonder TomTom: alleen iets zeggen als er gemeten is.
         ({"minuten": 30, "minuten_rustig": 30, "bron": "Valhalla", "ndw_km": 0}, (None, None)),
         ({"minuten": 36, "minuten_rustig": 30, "bron": "Valhalla", "ndw_km": 9}, (6, 20)),

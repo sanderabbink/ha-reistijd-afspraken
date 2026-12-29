@@ -244,11 +244,14 @@ standaard uit.
 - **Wanneer**: op de dagen en tijden die je kiest (standaard ma t/m vr, 08:00–18:00), zolang je niet
   thuis bent. Is je locatie onbekend, dan rekent hij niet.
 - **Hoe vaak**: standaard elk kwartier. Elke keer is één TomTom-verzoek, dus ongeveer 40 op een werkdag.
-- **Op de kaart**: een regel *Naar huis · als je nu vertrekt · 12 min vertraging*, bovenaan de lijst en
+  Per vertrekplek komt er eens per week één bij voor je normale route; onderweg is dat er elke keer één.
+- **Op de kaart**: een regel *Naar huis · 12 min vertraging · thuis om 17:26*, bovenaan de lijst en
   buiten `max_items` om. Tik erop voor de route met files en meldingen. Bij een lege agenda toont de
   kaart meteen deze route.
-- **Vertraging** is hoeveel langer je erover doet dan op een lege weg. Een file die er elke dag staat
-  telt dus ook mee.
+- **Vertraging** is hoeveel langer je erover doet dan via je snelste route op een lege weg. Een file die
+  er elke dag staat telt dus ook mee.
+- **Omrijden**: met een TomTom-sleutel krijg je steeds de snelste route met het verkeer van nu. Is
+  omrijden sneller dan de file, dan zie je *omrijden via A27*, en telt de extra tijd mee als vertraging.
 - **Melding**: komt de vertraging boven je grens (standaard 10 minuten), dan volgt een event. De
   blueprint [Vertraging naar huis](#kant-en-klaar-blueprints) maakt er een melding op je telefoon van.
   Je kunt ook een percentage invullen; staan ze er allebei, dan moeten ze allebei gehaald zijn.
@@ -488,7 +491,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
 | `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`, en bij afspraken achter elkaar `vanaf` en `krap`. |
 | `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
-| `sensor.reistijd_naar_huis` | Alleen met [Nu naar huis](#nu-naar-huis) aan: reistijd (min) naar huis als je nu vertrekt, met de attributen `vertraging` (min), `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer` en `bijgewerkt`. *Onbekend* als je thuis bent of buiten je ingestelde tijden. |
+| `sensor.reistijd_naar_huis` | Alleen met [Nu naar huis](#nu-naar-huis) aan: reistijd (min) naar huis als je nu vertrekt, met de attributen `vertraging` (min), `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `omweg` (min omrijden), `normale_route` en `bijgewerkt`. *Onbekend* als je thuis bent of buiten je ingestelde tijden. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
 - De agenda wordt **elke minuut** gelezen (lokaal, zonder TomTom). Een nieuwe of verplaatste afspraak
@@ -518,7 +521,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 - Event **`reistijd_afspraken_naar_huis`** (met [Nu naar huis](#nu-naar-huis) aan) als de vertraging naar
   huis boven je grens komt, met `soort`: `vertraging` (de eerste keer), `erger` (duidelijk meer dan bij
   de vorige melding) of `voorbij` (minder dan de helft van je grens over). Verder `minuten`,
-  `vertraging`, `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `naar` en `persoon`.
+  `vertraging`, `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `omweg`, `normale_route`, `naar` en `persoon`.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
 
 <details>

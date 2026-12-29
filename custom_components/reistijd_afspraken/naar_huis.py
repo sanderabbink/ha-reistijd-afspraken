@@ -49,6 +49,9 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 TITEL = "Naar huis"
 THUIS_KM = 0.3  # zo dichtbij ben je thuis (net als bij adressen dicht bij huis)
+NORMAAL_KM = 0.5  # binnen deze afstand geldt dezelfde normale route
+NORMAAL_MAX_LEEFTIJD = timedelta(days=7)
+OMWEG_MIN = 3  # minuten; kleinere verschillen zijn afronding of een blokje om
 ALT_MAX_LEEFTIJD = 300  # s; ander vervoer, gekozen op de kaart
 
 
@@ -62,6 +65,8 @@ class NaarHuis:
         self._poging: datetime | None = None  # laatste keer dat we een route vroegen (ook als dat mislukte)
         self._gemeld: int | None = None  # vertraging bij de laatste melding; None: niets gemeld
         self._alt: dict[str, tuple[float, dict[str, Any], dict[str, Any]]] = {}
+        # Per vertrekplek de snelste route op een lege weg: (van, naar, wanneer gevraagd, minuten, route).
+        self._normaal: list[tuple[tuple[float, float], tuple[float, float], datetime, int, str]] = []
         self._slot = asyncio.Lock()
 
     # ---------- opslag: na een herstart niet nog eens hetzelfde melden ----------
@@ -140,6 +145,31 @@ class NaarHuis:
 
     # ---------- rekenen ----------
 
+    async def _normale_route(
+        self, hier: tuple[float, float], thuis: tuple[float, float], nu: datetime
+    ) -> tuple[int, str] | None:
+        """Minuten en wegen van je snelste route als het nergens druk is. TomTom stuurt je om een file
+        heen; zonder deze vergelijking zou dat omrijden niet als vertraging tellen."""
+        self._normaal = [n for n in self._normaal if nu - n[2] < NORMAAL_MAX_LEEFTIJD]
+        for van, naar, _, minuten, wegen in self._normaal:
+            if naar == thuis and afstand_km(van, hier) <= NORMAAL_KM:
+                return minuten, wegen
+        # Ook zonder live verkeer rekent TomTom met de gewone drukte op dat tijdstip. Zondagochtend is
+        # het rustig, en varen de meeste veren wel.
+        lokaal = dt_util.as_local(nu)
+        zondag = (lokaal + timedelta(days=(6 - lokaal.weekday()) or 7)).replace(
+            hour=8, minute=0, second=0, microsecond=0
+        )
+        try:
+            route = await self._c.normale_route(hier, thuis, zondag)
+        except tomtom.TomTomFout as err:
+            _LOGGER.debug("Geen normale route naar huis: %s", err)
+            return None
+        minuten = route.rustig or route.minuten
+        wegen = tomtom.grote_wegen(route.wegen)
+        self._normaal = [*self._normaal[-19:], (hier, thuis, nu, minuten, wegen)]
+        return minuten, wegen
+
     async def _bereken(
         self, hier: tuple[float, float], thuis: tuple[float, float], vervoer: str, nu: datetime
     ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -171,6 +201,11 @@ class NaarHuis:
         }
         if vervoer == FIETS:
             reis = await c.fietsweer_terug(reis, route, nu)
+        if vervoer == AUTO and route.bron == rekenen.BRON and reis["minuten_rustig"]:
+            normaal = await self._normale_route(hier, thuis, nu)
+            if normaal and reis["minuten_rustig"] - normaal[0] >= OMWEG_MIN:
+                reis["minuten_normaal"], reis["normale_route"] = normaal
+                reis["omweg"] = reis["minuten_rustig"] - normaal[0]
         reis["vertraging"], reis["percentage"] = rekenen.vertraging(reis)
         reis["aankomst"] = reis["thuis"]
         details = {
@@ -201,6 +236,7 @@ class NaarHuis:
             return
         self._c.bewaar_straks()
         velden = ("minuten", "vertraging", "percentage", "vertrek", "thuis", "km", "route", "vervoer", "naar")
+        velden += ("omweg", "normale_route")
         self._c.hass.bus.async_fire(
             EVENT_NAAR_HUIS,
             {

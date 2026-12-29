@@ -23,7 +23,7 @@
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.7.0-beta.1";
+const VERSIE = "1.7.0-beta.2";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 // MapLibre komt mee met de integratie (map maplibre naast deze kaart), niet van een externe site.
@@ -165,7 +165,8 @@ const zelfdeAdres = (agenda, gevonden) => {
 
 const drukte = (a) => {
   // Pauzes en laden zijn geen drukte.
-  const n = a.minuten_rustig, x = n ? a.minuten - n - stilstand(a) : 0, f = n ? x / n : 0;
+  // Naar huis: vergeleken met je gewone route, zodat omrijden voor een file meetelt.
+  const n = a.minuten_normaal || a.minuten_rustig, x = n ? a.minuten - n - stilstand(a) : 0, f = n ? x / n : 0;
   if (!n) return null;
   if (x >= 25 || f >= 0.6) return { k: KLEUR[3], t: "Erg druk", x };
   if (x >= 10 || f >= 0.25) return { k: KLEUR[2], t: "Druk", x };
@@ -953,13 +954,19 @@ class ReistijdAfsprakenCard extends HTMLElement {
     return r.vertraging >= 1 ? `${duur(r.vertraging)} vertraging` : "geen vertraging";
   }
 
+  // TomTom stuurt je om: "omrijden via A27" (of zonder wegnummer als dat niets zegt).
+  _omweg(r) {
+    if (!r.omweg) return "";
+    return r.route && r.route !== r.normale_route ? "omrijden via " + r.route.split("; ").join(", ") : "omrijden is nu sneller";
+  }
+
   _huisRij(r) {
     const dr = r.vervoer === "auto" && r.vertraging != null ? drukte(r) : null;
     const kl = r.vervoer !== "auto" ? VERVOER[r.vervoer].k : dr ? dr.k : KLEUR[0];
-    const extra = this._vertraging(r);
+    const extra = [this._vertraging(r), this._omweg(r)].filter(Boolean).map(esc).join(" · ");
     return `<button class="item naarhuis">
       <div class="bol" style="background:${kl}26"><ha-icon icon="mdi:home-import-outline" style="color:${kl}"></ha-icon></div>
-      <div class="tekst"><div class="titel">Naar huis</div><div class="sub">als je nu vertrekt${extra ? " · " + extra : ""}</div></div>
+      <div class="tekst"><div class="titel">Naar huis</div><div class="sub" style="white-space:normal">${extra || "als je nu vertrekt"}</div></div>
       <div class="rechts"><div class="min">${duur(r.minuten)}</div><div class="sub">thuis om ${hm(r.thuis)}</div></div>
       <ha-icon class="pijl" icon="mdi:chevron-right"></ha-icon></button>`;
   }
@@ -1283,11 +1290,12 @@ class ReistijdAfsprakenCard extends HTMLElement {
     } else if (dr) {
       const tt = a.minuten_tomtom != null ? a.minuten_tomtom - a.minuten_rustig : 0, rg = a.regen_extra || 0;
       const marge = a.minuten_tomtom != null ? a.minuten - a.minuten_tomtom - rg - stilstand(a) : 0, stuk = [];
+      if (a.omweg) stuk.push(`${a.omweg} min omrijden`);
       if (tt > 0) stuk.push(tt + (a.verkeer_geschat ? " min drukte (geschat)" : " min verkeer"));
       if (marge > 0) stuk.push(marge + " min " + ((a.ndw_extra || 0) > 0 && a.ndw_extra >= (a.spits_extra || 0) ? "extra volgens " + meetbron(a) : "extra marge"));
       if (rg > 0) stuk.push(rg + " min regenmarge");
       secties.push(this._sectie("mdi:traffic-light", dr.k, "Verkeer", this._pil(dr.t + (dr.x >= 3 ? ` · +${duur(dr.x)}` : ""), dr.k),
-        [`normaal ${duur(a.minuten_rustig)}` + (stuk.length ? "" : ", als het rustig is op de weg"),
+        [`normaal ${duur(a.minuten_normaal || a.minuten_rustig)}` + (a.omweg && a.normale_route ? ` via ${esc(a.normale_route.split("; ").join(", "))}` : "") + (stuk.length ? "" : ", als het rustig is op de weg"),
           stuk.length ? stuk.join(" + ") : "",
           a.ndw_km ? `${meetbron(a)} ${meetbron(a).includes(" en ") ? "meten" : "meet"} ${a.ndw_km} km` : ""]));
     }

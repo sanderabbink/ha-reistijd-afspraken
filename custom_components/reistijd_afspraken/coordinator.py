@@ -694,6 +694,17 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             sessie, sleutel_tt, van, naar, aankomst=aankomst, vertrek=vertrek, vervoer=vervoer, taal=self.taal()
         )
 
+    async def normale_route(
+        self, van: tuple[float, float], naar: tuple[float, float], vertrek: datetime
+    ) -> tomtom.Route:
+        """De snelste autoroute zonder het verkeer van nu (alleen met TomTom-sleutel)."""
+        sleutel_tt = self.tomtom_sleutel()
+        if not sleutel_tt:
+            raise tomtom.TomTomFout("geen TomTom-sleutel")
+        return await tomtom.bereken_route(
+            async_get_clientsession(self.hass), sleutel_tt, van, naar, vertrek=vertrek, verkeer=False, taal=self.taal()
+        )
+
     def taal(self) -> str:
         """Taal voor TomTom, Valhalla en Nominatim, uit de instellingen van Home Assistant."""
         return taalcode(self.hass.config.language)

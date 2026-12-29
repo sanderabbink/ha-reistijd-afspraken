@@ -828,13 +828,15 @@ def binnen_tijden(nu: datetime, dagen: Iterable[int], van: str, tot: str) -> boo
 
 
 def vertraging(reis: Mapping[str, Any]) -> tuple[int | None, int | None]:
-    """Minuten en procenten langer dan op een lege weg; (None, None) als dat niet te zeggen is.
+    """Minuten en procenten langer dan je snelste route op een lege weg; (None, None) als dat niet te
+    zeggen is. Omrijden voor een file telt dus mee: `minuten_normaal` hoort bij de gewone route.
     Pauzes en het laden tellen niet mee: dat is geen vertraging."""
     rustig = reis.get("minuten_rustig")
     # Zonder TomTom weten we alleen iets van het verkeer waar het gemeten wordt.
     onbekend = reis.get("bron") != BRON and not reis.get("ndw_km")
     if not rustig or onbekend:
         return None, None
+    rustig = min(rustig, reis.get("minuten_normaal") or rustig)
     minuten = max(0, reis["minuten"] - int(reis.get("pauze_extra") or 0) - int(reis.get("laadtijd") or 0) - rustig)
     return minuten, round(minuten / rustig * 100)
 
