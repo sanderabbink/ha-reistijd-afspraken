@@ -23,7 +23,7 @@
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.7.0-beta.3";
+const VERSIE = "1.7.0";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 // MapLibre komt mee met de integratie (map maplibre naast deze kaart), niet van een externe site.

@@ -29,3 +29,8 @@ lijstweergave van de playground om 07:30, met de twee voorbeelditems zonder adre
 
 `docs/laadstops.jpg` (2560 × 1280) komt op dezelfde manier uit `laadstops.html`: de rit naar Parijs
 om 07:30, met de laadpalen uit `docs/demo/laadpalen.json` en een actieradius van 280 km.
+
+## Nu naar huis
+
+`docs/naar-huis.jpg` (2560 × 1280) komt op dezelfde manier uit `naar-huis.html`: de reis naar huis om
+16:45, met de playground op het moment `omweg`.

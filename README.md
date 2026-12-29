@@ -239,7 +239,7 @@ Hoe laat ben je thuis als je nu vertrekt? Zet onder *Configureren → Nu naar hu
 de integratie houdt dat bij vanaf de plek waar je bent, ook als er niets in je agenda staat. Dit staat
 standaard uit.
 
-*Vanaf v1.7, nu nog als bètaversie.*
+<img src="https://raw.githubusercontent.com/sanderabbink/ha-reistijd-afspraken/main/docs/naar-huis.jpg" alt="Kaart met de reis naar huis als je nu vertrekt: thuis om 17:26, 17 minuten vertraging door omrijden en verkeer" width="640">
 
 - **Wanneer**: op de dagen en tijden die je kiest (standaard ma t/m vr, 08:00–18:00), zolang je niet
   thuis bent. Is je locatie onbekend, dan rekent hij niet.
