@@ -506,3 +506,62 @@ async def test_tomtom_onverwacht_antwoord_is_tomtomfout(aiohttp_server_fixture):
                 pass
             else:
                 raise AssertionError(f"verwachtte TomTomFout bij {pad}")
+
+
+def test_veer_herkennen():
+    import copy
+
+    from bronnen import valhalla
+
+    assert tomtom.lees_route(TT).veer is False
+    met = copy.deepcopy(TT)
+    met["routes"][0]["sections"].append({"sectionType": "FERRY", "startPointIndex": 1, "endPointIndex": 2})
+    r = tomtom.lees_route(met)
+    assert r.veer and len(r.secties) == 1  # het veer is geen file
+    trip = {"summary": {"time": 1500, "length": 2.7, "has_ferry": True}}
+    trip["legs"] = [{"shape": _polyline([(51.919, 4.256), (51.905, 4.248)]), "maneuvers": []}]
+    assert valhalla.lees_route({"trip": trip}).veer
+    trip["summary"]["has_ferry"] = False
+    assert not valhalla.lees_route({"trip": trip}).veer
+
+
+async def test_veren_vermijden_in_de_vraag(aiohttp_server_fixture):
+    import json
+
+    import aiohttp
+    from bronnen import valhalla
+
+    server_url, monkey = aiohttp_server_fixture
+    monkey.setattr(tomtom, "ROUTE_URL", server_url + "/ok/{van}:{naar}/json")
+    async with aiohttp.ClientSession() as s:
+        for zonder in (False, True):
+            r = await tomtom.bereken_route(
+                s, "k", (52, 6), (52.1, 6.1), aankomst=datetime(2026, 12, 18, 16, 50, tzinfo=TZ), zonder_veren=zonder
+            )
+            assert r.zonder_veren is zonder
+            assert monkey.vraag.getall("sectionType") == ["traffic", "ferry"]
+            assert monkey.vraag.getall("avoid", []) == (["ferries"] if zonder else [])
+    vragen = []
+
+    async def vang(_sessie, vraag, _timeout):
+        vragen.append(json.loads(json.dumps(vraag))["costing_options"])
+        return tomtom.Route(10, 10, 5.0, [])
+
+    monkey.setattr(valhalla, "_vraag", vang)
+    assert (await valhalla.bereken_fietsroute(None, (52, 6), (52.1, 6.1), zonder_veren=True)).zonder_veren
+    await valhalla.bereken_autoroute(None, (52, 6), (52.1, 6.1), zonder_veren=True)
+    await valhalla.bereken_autoroute(None, (52, 6), (52.1, 6.1))
+    assert vragen[0]["bicycle"]["use_ferry"] == 0 and vragen[1:] == [{"auto": {"use_ferry": 0}}, {"auto": {}}]
+
+
+async def test_veer_onvermijdelijk(monkeypatch):
+    """Naar een eiland: dan de gewone route met het veer, niet een omweg naar een ander veer."""
+    from bronnen import valhalla
+
+    async def vraag(_sessie, vraag, _timeout):
+        om = "use_ferry" in vraag["costing_options"]["auto"]
+        return tomtom.Route(72 if om else 43, 43, 15.0, [], veer=True)
+
+    monkeypatch.setattr(valhalla, "_vraag", vraag)
+    r = await valhalla.bereken_autoroute(None, (52.955, 4.76), (53.055, 4.797), zonder_veren=True)
+    assert (r.minuten, r.veer, r.zonder_veren) == (43, True, True)

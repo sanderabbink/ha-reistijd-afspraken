@@ -30,6 +30,7 @@ CONF_RITTEN_IMPORT = "ritten_importeren_van"
 CONF_FIETS = "fiets_woorden"
 CONF_OV = "ov_woorden"
 CONF_FIETSTYPE = "fiets_type"
+CONF_VEREN_VERMIJDEN = "veren_vermijden"  # liever omrijden dan met een veer
 CONF_TERUGREIS = "terugreis"  # na de afspraak: de reis terug naar huis
 CONF_ZONDER_ADRES = "zonder_adres"  # agenda-items zonder adres als vermelding in de lijst
 CONF_VERSCHUIVING = "verschuiving_min"  # event als de vertrektijd zoveel minuten verschuift (0: uit)
@@ -91,7 +92,19 @@ RITTEN_BEWAREN = 50
 
 EVENT_RIT_GELOGD = f"{DOMAIN}_rit_gelogd"
 EVENT_VERTREKKEN = f"{DOMAIN}_vertrekken"  # op de vertrektijd, eenmaal per afspraak
-EVENT_VELDEN = ("titel", "start", "vertrek", "aankomst", "locatie", "adres", "minuten", "route", "vervoer", "laadtijd")
+EVENT_VELDEN = (
+    "titel",
+    "start",
+    "vertrek",
+    "aankomst",
+    "locatie",
+    "adres",
+    "minuten",
+    "route",
+    "vervoer",
+    "laadtijd",
+    "veer",
+)
 EVENT_VERSCHOVEN = f"{DOMAIN}_vertrek_verschoven"  # de vertrektijd is eerder of later geworden
 EVENT_NAAR_HUIS = f"{DOMAIN}_naar_huis"  # de vertraging naar huis komt boven je grens, wordt erger of is voorbij
 SERVICE_HERBEREKENEN = "herberekenen"

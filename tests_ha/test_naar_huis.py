@@ -244,3 +244,65 @@ async def test_omrijden_telt_als_vertraging(hass: HomeAssistant, op_werk, freeze
         _plek(hass, (WERK[0] + 0.02, WERK[1]))
         await verder()
         assert len(normaal) == 3
+
+
+async def test_veer_en_veren_vermijden(hass: HomeAssistant, op_werk, meldingen, telefoon):  # noqa: F811
+    """Een veer staat in de sensoren en meldingen; omzetten rekent bewaarde routes opnieuw."""
+
+    async def tt(*_a, zonder_veren=False, **_kw):
+        route = _route(minuten=60 if zonder_veren else 40)
+        route.veer, route.zonder_veren = not zonder_veren, zonder_veren
+        return route
+
+    def eerste():
+        return hass.states.get("sensor.reistijd_volgende_afspraak").attributes["afspraken"][0]
+
+    entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "x"}, options={**OPTIES, **AAN}, unique_id="p")
+    entry.add_to_hass(hass)
+    await _automatisering(hass, "vertraging_naar_huis", {"telefoon": telefoon.id})
+    with (
+        patch(f"{CC}.coordinator.tomtom.bereken_route", tt),
+        patch(f"{CC}.coordinator.pdok.zoek_adres", AsyncMock(return_value=NAAR)),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        a = eerste()
+        assert a["veer"] and "zonder_veren" not in a
+        assert hass.states.get("sensor.reistijd_vertrek").attributes["veer"] is True
+        assert hass.states.get(SENSOR).attributes["veer"] is True
+
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "veren_vermijden": True})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        b = eerste()
+        assert "veer" not in b and b["zonder_veren"] and b["minuten"] > a["minuten"]
+        assert hass.states.get("sensor.reistijd_vertrek").attributes["veer"] is False
+        assert hass.states.get(SENSOR).attributes["veer"] is False
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "veren_vermijden": False})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert eerste()["veer"]
+    hass.bus.async_fire(
+        EVENT_NAAR_HUIS,
+        {
+            "soort": "vertraging", "config_entry_id": entry.entry_id, "vertraging": 15, "minuten": 40, "route": "N57",
+            "thuis": "2026-12-14T12:40:00+01:00", "naar": {"lat": 1, "lon": 2}, "veer": True,
+        },
+    )  # fmt: skip
+    await hass.async_block_till_done()
+    assert "(40 min via N57, met veer)." in meldingen[-1]["message"]
+
+
+async def test_vertrekmelding_noemt_het_veer(hass: HomeAssistant, op_werk, meldingen, telefoon):  # noqa: F811
+    entry, _, _ = await _installeer(hass)
+    await _automatisering(hass, "vertrekmelding", {"telefoon": telefoon.id})
+    gegevens = {
+        "titel": "Eiland", "adres": "Den Burg", "vervoer": "auto", "minuten": 90,
+        "vertrek": "2026-12-14T12:00:00+01:00", "persoon": "person.sander", "config_entry_id": entry.entry_id,
+    }  # fmt: skip
+    for extra in ({"veer": True}, {"veer": None}, {}):
+        hass.bus.async_fire("reistijd_afspraken_vertrekken", {**gegevens, **extra})
+        await hass.async_block_till_done()
+    assert [m["message"] for m in meldingen] == [
+        "Rijden: 90 min met een veer naar Den Burg",
+        "Rijden: 90 min naar Den Burg",
+        "Rijden: 90 min naar Den Burg",
+    ]

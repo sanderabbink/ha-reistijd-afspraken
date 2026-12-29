@@ -606,6 +606,8 @@ def bouw_afspraak(
         **({"delen": route.delen} if vervoer == "ov" else {}),
         **({"verkeer_geschat": True} if geschat else {}),
         **({"pauze_extra": pauze} if pauze else {}),
+        **({"veer": True} if route.veer else {}),
+        **({"zonder_veren": True} if route.zonder_veren else {}),
     }
 
 
@@ -695,6 +697,8 @@ def bouw_terug(
         **({"delen": route.delen} if vervoer == "ov" else {}),
         **({"verkeer_geschat": True} if geschat else {}),
         **({"pauze_extra": pauze} if pauze else {}),
+        **({"veer": True} if route.veer else {}),
+        **({"zonder_veren": True} if route.zonder_veren else {}),
     }
 
 

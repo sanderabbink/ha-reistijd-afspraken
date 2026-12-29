@@ -489,9 +489,9 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 | Entiteit | Inhoud |
 |---|---|
 | `sensor.reistijd_volgende_afspraak` | Rijtijd (min) naar de volgende afspraak. Attribuut `afspraken` met per afspraak o.a. titel, start, adres, minuten, km, route, vertrek, aankomst en vervoer; attribuut `zonder_route` met agenda-items met een adres maar zonder route (met de reden). |
-| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`, en bij afspraken achter elkaar `vanaf` en `krap`. |
+| `sensor.reistijd_vertrek` | Tijdstip waarop je weg moet voor de volgende afspraak, met de attributen titel, start, adres, minuten, route en vervoer, voor de terugreis `terug_vertrek`, `thuis` en `terug_minuten`, bij afspraken achter elkaar `vanaf` en `krap`, en `veer` als je onderweg een veer neemt. |
 | `binary_sensor.reistijd_tijd_om_te_vertrekken` | **Aan** van de vertrektijd tot het begin van de afspraak, met de attributen titel, start, vertrek, aankomst, locatie, adres, minuten, route en vervoer. Gaat ook aan als de vertrektijd door drukte opeens al voorbij is. |
-| `sensor.reistijd_naar_huis` | Alleen met [Nu naar huis](#nu-naar-huis) aan: reistijd (min) naar huis als je nu vertrekt, met de attributen `vertraging` (min), `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `omweg` (min omrijden), `normale_route` en `bijgewerkt`. *Onbekend* als je thuis bent of buiten je ingestelde tijden. |
+| `sensor.reistijd_naar_huis` | Alleen met [Nu naar huis](#nu-naar-huis) aan: reistijd (min) naar huis als je nu vertrekt, met de attributen `vertraging` (min), `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `omweg` (min omrijden), `normale_route`, `veer` en `bijgewerkt`. *Onbekend* als je thuis bent of buiten je ingestelde tijden. |
 | `sensor.reistijd_rit_ervaring` | Aantal gemeten ritten, met de geleerde `spitsfactor`. |
 
 - De agenda wordt **elke minuut** gelezen (lokaal, zonder TomTom). Een nieuwe of verplaatste afspraak
@@ -521,7 +521,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 - Event **`reistijd_afspraken_naar_huis`** (met [Nu naar huis](#nu-naar-huis) aan) als de vertraging naar
   huis boven je grens komt, met `soort`: `vertraging` (de eerste keer), `erger` (duidelijk meer dan bij
   de vorige melding) of `voorbij` (minder dan de helft van je grens over). Verder `minuten`,
-  `vertraging`, `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `omweg`, `normale_route`, `naar` en `persoon`.
+  `vertraging`, `percentage`, `vertrek`, `thuis`, `km`, `route`, `vervoer`, `omweg`, `normale_route`, `veer`, `naar` en `persoon`.
 - Event **`reistijd_afspraken_rit_gelogd`** bij elke gemeten rit.
 
 <details>
@@ -529,7 +529,7 @@ gebruikt hij de kaart van Home Assistant zelf, en anders OpenFreeMap.
 
 
 titel, start, locatie, minuten, minuten_tomtom, minuten_rustig, spits_extra, ndw_extra, ndw_km,
-regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, marge_extra, laden, laadtijd, bron,
+regen_extra, km, route, straten, van, naar, adres, aankomst, vertrek, vanaf_huis, marge, marge_extra, laden, laadtijd, veer, bron,
 berekend, voorspeld, vervoer (`auto`, `fiets` of `ov`), `verkeer_geschat` (alleen zonder TomTom, als
 de spits geschat is); met het OV ook `delen` (soort, lijn, richting,
 van, naar, vertrek, aankomst). Met de fiets ook `wind` (kmh, bft, van, tegen, extra), `wind_extra`
@@ -878,6 +878,11 @@ gelden alleen in Nederland; daarbuiten tellen ze niet mee.
   pauze mee (niet als je daarna al aankomt); de kaart zegt hoeveel. Wil je dat niet, zet dan onder
   *Meer instellingen* **Pauzes meetellen** uit. Lange tijden staan in uren en
   minuten (*18 u 39 min*, *2 dagen 3 u*).
+- **Veren**: een veer telt mee als dat de snelste route is, met de auto en de fiets. De kaart zegt dan
+  *Veer: op je route*. Kijk zelf of het vaart, want wachttijd en vaartijden zitten er misschien niet
+  (goed) in. Liever niet? Zet onder *Meer instellingen* **Veren vermijden** aan. Is er geen andere weg,
+  zoals naar Texel, dan krijg je toch de route met het veer. Bij fietsritten van meer dan 150 km
+  werkt vermijden niet. (Vanaf v1.7, nu nog als bètaversie.)
 - Adressen die met een oudere versie (voor 1.0) zijn opgezocht, worden één keer opnieuw opgezocht.
   Teksten van TomTom-meldingen volgen de taal van Home Assistant.
 
@@ -947,7 +952,8 @@ the Flemish Verkeerscentrum, GIPOD (roadworks in all Flemish streets), Trafirout
 your route and driving direction. On Flemish motorways the measured speeds of the Verkeerscentrum
 loop detectors add congestion and extra minutes, like NDW does in the Netherlands, also without
 TomTom. Long drives get a 15-minute break per 2 hours (can be turned
-off with *Pauzes meetellen*). A binary sensor and an event tell you when it is time to leave.
+off with *Pauzes meetellen*). Ferries are used when that is fastest and shown on the card; avoid them
+with *Veren vermijden*. A binary sensor and an event tell you when it is time to leave.
 The event `reistijd_afspraken_vertrek_verschoven` fires when traffic moves your departure by 5 minutes
 or more (adjustable) in the last 2 hours before you leave. Put `+15` in an appointment's title to
 arrive 15 minutes earlier, for example to park and walk. Optionally enter the range of your electric

@@ -139,6 +139,8 @@ class VertrekSensor(_Basis, SensorEntity):
             "bereik_over": (v.get("laden") or {}).get("over"),
             # Minuten laden onderweg, al verwerkt in de vertrektijd.
             "laadtijd": v.get("laadtijd"),
+            # Gaat een stuk van de route met een veer?
+            "veer": bool(v.get("veer")),
             # De terugreis na deze afspraak (als de agenda een eindtijd heeft).
             "terug_vertrek": terug.get("vertrek"),
             "thuis": terug.get("thuis"),
@@ -169,6 +171,7 @@ class NaarHuisSensor(_Basis, SensorEntity):
             **{k: reis.get(k) for k in ("vertraging", "percentage", "vertrek", "thuis", "km", "route", "vervoer")},
             "omweg": reis.get("omweg", 0) if reis else None,
             "normale_route": reis.get("normale_route"),
+            "veer": bool(reis.get("veer")),
             "bijgewerkt": reis.get("berekend"),
         }
 

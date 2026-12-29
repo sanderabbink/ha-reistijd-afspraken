@@ -48,6 +48,8 @@ class Route:
     vertrek: datetime | None = None
     aankomst: datetime | None = None
     delen: list[dict[str, Any]] = field(default_factory=list)
+    veer: bool = False  # een stuk van de route gaat met een veer
+    zonder_veren: bool = False  # gevraagd om veren te vermijden (lukt niet altijd, bijv. naar Texel)
 
     def weg_bij_index(self, index: int) -> str:
         """Wegnummer (A12, N317) of straat op routepunt `index`."""
@@ -123,7 +125,8 @@ def lees_route(data: Any) -> Route | None:
         for x in rt.get("sections", []) or []
         if x.get("sectionType") == "TRAFFIC"
     ]
-    return Route(minuten, rustig, km, wegen[:12], punten, voortgang, secties, wegnummers)
+    veer = any(x.get("sectionType") == "FERRY" for x in rt.get("sections", []) or [])
+    return Route(minuten, rustig, km, wegen[:12], punten, voortgang, secties, wegnummers, veer=veer)
 
 
 def grote_wegen(wegen: list[str], aantal: int = 3) -> str:
@@ -143,6 +146,7 @@ async def bereken_route(
     vertrek: datetime | None = None,
     vervoer: str = "auto",
     verkeer: bool = True,
+    zonder_veren: bool = False,
     taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
@@ -150,7 +154,7 @@ async def bereken_route(
     (departAt), anders vertrek nu."""
     url = ROUTE_URL.format(van=f"{van[0]:.6f},{van[1]:.6f}", naar=f"{naar[0]:.6f},{naar[1]:.6f}")
     fiets = vervoer == "fiets"
-    params = {
+    params: dict[str, Any] = {
         "key": sleutel,
         # Voor de fiets geen verkeer: files gelden niet voor fietsers.
         "traffic": "false" if fiets or not verkeer else "true",
@@ -162,8 +166,9 @@ async def bereken_route(
         "extendedRouteRepresentation": "travelTime",
         "routeRepresentation": "polyline",
     }
-    if not fiets:
-        params["sectionType"] = "traffic"
+    params["sectionType"] = ["ferry"] if fiets else ["traffic", "ferry"]
+    if zonder_veren:
+        params["avoid"] = "ferries"
     if aankomst is not None:
         params["arriveAt"] = aankomst.isoformat(timespec="seconds")
     elif vertrek is not None:
@@ -190,4 +195,5 @@ async def bereken_route(
         raise TomTomFout("TomTom gaf een onverwacht antwoord") from None
     if route is None:
         raise TomTomFout("TomTom gaf geen route")
+    route.zonder_veren = zonder_veren
     return route

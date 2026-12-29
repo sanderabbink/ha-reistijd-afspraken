@@ -45,8 +45,10 @@ def lees_route(data: Any, snelheid: float) -> Route | None:
     wegnummers: list[tuple[int, str]] = []
     voortgang: list[tuple[int, int]] = []
     gereden = 0.0
+    veer = False
     for been in route.get("legs") or []:
         for stap in been.get("steps") or []:
+            veer = veer or stap.get("mode") == "ferry"
             # Laatste routepunt waar deze stap al begonnen is.
             i = max(0, min(len(punten) - 1, bisect.bisect_right(bij, gereden / schaal) - 1))
             voortgang.append((i, round(gereden / snelheid * 3600)))
@@ -61,7 +63,7 @@ def lees_route(data: Any, snelheid: float) -> Route | None:
     sec = km / snelheid * 3600
     voortgang.append((len(punten) - 1, round(sec)))
     minuten = max(1, round(sec / 60))
-    return Route(minuten, minuten, round(km, 1), wegen, punten, voortgang, [], wegnummers, bron=BRON)
+    return Route(minuten, minuten, round(km, 1), wegen, punten, voortgang, [], wegnummers, bron=BRON, veer=veer)
 
 
 async def bereken_fietsroute(

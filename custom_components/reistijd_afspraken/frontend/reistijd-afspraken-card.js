@@ -23,7 +23,7 @@
  *                      fills the popup (map left, details right), like the card's own popup
  */
 
-const VERSIE = "1.7.0-beta.2";
+const VERSIE = "1.7.0-beta.3";
 const DOMEIN = "reistijd_afspraken";
 const KLEUR = ["#5b8def", "#d8b45a", "#d98e4a", "#c96b6b", "#8e3b3b"];
 // MapLibre komt mee met de integratie (map maplibre naast deze kaart), niet van een externe site.
@@ -963,7 +963,7 @@ class ReistijdAfsprakenCard extends HTMLElement {
   _huisRij(r) {
     const dr = r.vervoer === "auto" && r.vertraging != null ? drukte(r) : null;
     const kl = r.vervoer !== "auto" ? VERVOER[r.vervoer].k : dr ? dr.k : KLEUR[0];
-    const extra = [this._vertraging(r), this._omweg(r)].filter(Boolean).map(esc).join(" · ");
+    const extra = [this._vertraging(r), this._omweg(r), r.veer ? "met veer" : ""].filter(Boolean).map(esc).join(" · ");
     return `<button class="item naarhuis">
       <div class="bol" style="background:${kl}26"><ha-icon icon="mdi:home-import-outline" style="color:${kl}"></ha-icon></div>
       <div class="tekst"><div class="titel">Naar huis</div><div class="sub" style="white-space:normal">${extra || "als je nu vertrekt"}</div></div>
@@ -1298,6 +1298,10 @@ class ReistijdAfsprakenCard extends HTMLElement {
         [`normaal ${duur(a.minuten_normaal || a.minuten_rustig)}` + (a.omweg && a.normale_route ? ` via ${esc(a.normale_route.split("; ").join(", "))}` : "") + (stuk.length ? "" : ", als het rustig is op de weg"),
           stuk.length ? stuk.join(" + ") : "",
           a.ndw_km ? `${meetbron(a)} ${meetbron(a).includes(" en ") ? "meten" : "meet"} ${a.ndw_km} km` : ""]));
+    }
+    if (a.veer) {
+      secties.push(this._sectie("mdi:ferry", "#1b9aaa", "Veer", this._pil("Op je route", "#1b9aaa"),
+        ["kijk of het vaart: wachten telt misschien niet mee", a.zonder_veren ? "geen route zonder veer gevonden" : ""]));
     }
     const plan = d && d.laadplan;
     if (a.laden || plan) {

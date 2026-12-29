@@ -236,7 +236,7 @@ class NaarHuis:
             return
         self._c.bewaar_straks()
         velden = ("minuten", "vertraging", "percentage", "vertrek", "thuis", "km", "route", "vervoer", "naar")
-        velden += ("omweg", "normale_route")
+        velden += ("omweg", "normale_route", "veer")
         self._c.hass.bus.async_fire(
             EVENT_NAAR_HUIS,
             {

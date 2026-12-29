@@ -60,6 +60,7 @@ from .const import (
     CONF_THUIS,
     CONF_TOMTOM,
     CONF_UITSLUITEN,
+    CONF_VEREN_VERMIJDEN,
     CONF_VERSCHUIVING,
     CONF_WEER,
     CONF_WERK_AGENDAS,
@@ -152,6 +153,7 @@ BLOKKEN = {
         CONF_TOMTOM,
         CONF_PAUZES,
         CONF_TERUGREIS,
+        CONF_VEREN_VERMIJDEN,
         CONF_ZONDER_ADRES,
         CONF_VERSCHUIVING,
         CONF_MARGE_ENTITEIT,
@@ -253,6 +255,7 @@ def _instellingen_schema(
         vol.Required(CONF_TOMTOM, default=huidig.get(CONF_TOMTOM, True)): selector.BooleanSelector(),
         vol.Required(CONF_PAUZES, default=huidig.get(CONF_PAUZES, True)): selector.BooleanSelector(),
         vol.Required(CONF_TERUGREIS, default=huidig.get(CONF_TERUGREIS, True)): selector.BooleanSelector(),
+        vol.Required(CONF_VEREN_VERMIJDEN, default=huidig.get(CONF_VEREN_VERMIJDEN, False)): selector.BooleanSelector(),
         vol.Required(CONF_ZONDER_ADRES, default=huidig.get(CONF_ZONDER_ADRES, False)): selector.BooleanSelector(),
         vol.Required(CONF_VERSCHUIVING, default=huidig.get(CONF_VERSCHUIVING, STANDAARD_VERSCHUIVING)): _getal(
             0, 60, "min"

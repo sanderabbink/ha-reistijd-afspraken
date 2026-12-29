@@ -85,7 +85,13 @@ def lees_route(data: Any) -> Route | None:
                 wegen.append(naam)
     voortgang.append((len(punten) - 1, round(sec)))
     minuten = max(1, round(sec / 60))
-    return Route(minuten, minuten, round(km, 1), wegen, punten, voortgang, [], wegnummers, bron=BRON)
+    veer = bool(trip.get("summary", {}).get("has_ferry"))
+    return Route(minuten, minuten, round(km, 1), wegen, punten, voortgang, [], wegnummers, bron=BRON, veer=veer)
+
+
+def _veren(zonder: bool) -> dict[str, float]:
+    """0 = liever omrijden; is er geen andere weg (Texel), dan komt er toch een veer in de route."""
+    return {"use_ferry": 0.0} if zonder else {}
 
 
 async def bereken_fietsroute(
@@ -94,6 +100,7 @@ async def bereken_fietsroute(
     naar: tuple[float, float],
     *,
     fietstype: str = "gewoon",
+    zonder_veren: bool = False,
     taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
@@ -101,12 +108,12 @@ async def bereken_fietsroute(
     vraag = {
         "locations": [{"lat": van[0], "lon": van[1]}, {"lat": naar[0], "lon": naar[1]}],
         "costing": "bicycle",
-        "costing_options": {"bicycle": {"bicycle_type": soort, "cycling_speed": snelheid}},
+        "costing_options": {"bicycle": {"bicycle_type": soort, "cycling_speed": snelheid, **_veren(zonder_veren)}},
         "directions_type": "maneuvers",
         "language": taal,
         "units": "kilometers",
     }
-    return await _vraag(sessie, vraag, timeout)
+    return await _vraag_veren(sessie, vraag, zonder_veren, timeout)
 
 
 async def bereken_autoroute(
@@ -114,6 +121,7 @@ async def bereken_autoroute(
     van: tuple[float, float],
     naar: tuple[float, float],
     *,
+    zonder_veren: bool = False,
     taal: str = "nl-NL",
     timeout: float = 20,
 ) -> Route:
@@ -121,11 +129,23 @@ async def bereken_autoroute(
     vraag = {
         "locations": [{"lat": van[0], "lon": van[1]}, {"lat": naar[0], "lon": naar[1]}],
         "costing": "auto",
+        "costing_options": {"auto": _veren(zonder_veren)},
         "directions_type": "maneuvers",
         "language": taal,
         "units": "kilometers",
     }
-    return await _vraag(sessie, vraag, timeout)
+    return await _vraag_veren(sessie, vraag, zonder_veren, timeout)
+
+
+async def _vraag_veren(sessie: aiohttp.ClientSession, vraag: dict[str, Any], zonder: bool, timeout: float) -> Route:
+    route = await _vraag(sessie, vraag, timeout)
+    if zonder and route.veer:
+        # Zonder veer kom je er niet. Valhalla rijdt dan soms ver om voor een ander veer: neem de gewone route.
+        for opties in vraag["costing_options"].values():
+            opties.pop("use_ferry", None)
+        route = await _vraag(sessie, vraag, timeout)
+    route.zonder_veren = zonder
+    return route
 
 
 async def _vraag(sessie: aiohttp.ClientSession, vraag: dict[str, Any], timeout: float) -> Route:

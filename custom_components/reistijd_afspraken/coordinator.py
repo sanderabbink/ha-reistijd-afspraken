@@ -91,6 +91,7 @@ from .const import (
     CONF_THUIS,
     CONF_TOMTOM,
     CONF_UITSLUITEN,
+    CONF_VEREN_VERMIJDEN,
     CONF_VERSCHUIVING,
     CONF_WEER,
     CONF_WERK_AGENDAS,
@@ -656,6 +657,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Fouten komen als TomTomFout terug."""
         sessie = async_get_clientsession(self.hass)
         sleutel_tt = self.tomtom_sleutel()
+        zonder_veren = self.zonder_veren()
         if vervoer == OV:
             try:
                 return await transitous.bereken_ov(sessie, van, naar, aankomst=aankomst, vertrek=vertrek)
@@ -670,15 +672,21 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             route = None
             try:
                 if vervoer == FIETS:
-                    route = await valhalla.bereken_fietsroute(sessie, van, naar, fietstype=fietstype, taal=self.taal())
+                    route = await valhalla.bereken_fietsroute(
+                        sessie, van, naar, fietstype=fietstype, zonder_veren=zonder_veren, taal=self.taal()
+                    )
                 else:
-                    route = await valhalla.bereken_autoroute(sessie, van, naar, taal=self.taal())
+                    route = await valhalla.bereken_autoroute(
+                        sessie, van, naar, zonder_veren=zonder_veren, taal=self.taal()
+                    )
             except valhalla.ValhallaFout as err:
                 fout = str(err)
                 if vervoer == FIETS and err.te_ver:
                     # Langer dan Valhalla rekent (150 km): OSRM, ook over fietspaden, zonder sleutel.
                     try:
                         route = await osrm.bereken_fietsroute(sessie, van, naar, fietstype=fietstype)
+                        # OSRM kan het niet; wel onthouden, anders rekenen we elke ronde opnieuw.
+                        route.zonder_veren = zonder_veren
                     except osrm.OsrmFout as err_osrm:
                         fout = f"{err}; {err_osrm}"
                 if route is None:
@@ -691,7 +699,15 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._valhalla[k] = (time.monotonic(), route)
                 return route
         return await tomtom.bereken_route(
-            sessie, sleutel_tt, van, naar, aankomst=aankomst, vertrek=vertrek, vervoer=vervoer, taal=self.taal()
+            sessie,
+            sleutel_tt,
+            van,
+            naar,
+            aankomst=aankomst,
+            vertrek=vertrek,
+            vervoer=vervoer,
+            zonder_veren=zonder_veren,
+            taal=self.taal(),
         )
 
     async def normale_route(
@@ -702,8 +718,22 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not sleutel_tt:
             raise tomtom.TomTomFout("geen TomTom-sleutel")
         return await tomtom.bereken_route(
-            async_get_clientsession(self.hass), sleutel_tt, van, naar, vertrek=vertrek, verkeer=False, taal=self.taal()
+            async_get_clientsession(self.hass),
+            sleutel_tt,
+            van,
+            naar,
+            vertrek=vertrek,
+            verkeer=False,
+            zonder_veren=self.zonder_veren(),
+            taal=self.taal(),
         )
+
+    def zonder_veren(self) -> bool:
+        return bool(self._opt(CONF_VEREN_VERMIJDEN, False))
+
+    def _veren_anders(self, reis: dict[str, Any]) -> bool:
+        """Is 'Veren vermijden' omgezet sinds deze route berekend is?"""
+        return reis.get("vervoer", AUTO) != OV and bool(reis.get("zonder_veren")) != self.zonder_veren()
 
     def taal(self) -> str:
         """Taal voor TomTom, Valhalla en Nominatim, uit de instellingen van Home Assistant."""
@@ -986,6 +1016,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and not andere_bron
                 and not marge_anders
                 and not pauzes_anders
+                and not (vorig is not None and self._veren_anders(vorig))
                 and not keten_anders
                 and rekenen.mag_hergebruiken(vorig, nu)
             ):
@@ -1127,7 +1158,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             eind = datetime.fromisoformat(a["eind"])
             vertrek = rekenen.terug_vertrek(eind, nu)
-            if not forceer and not rekenen.terug_nodig(a.get("terug"), vertrek, nu):
+            veren_anders = bool(a.get("terug")) and self._veren_anders(a["terug"])
+            if not forceer and not veren_anders and not rekenen.terug_nodig(a.get("terug"), vertrek, nu):
                 continue
             try:
                 terug = await self._bereken_terug(a, eind, vertrek, nu, thuis, vensters, factor, verwachting)
@@ -1520,6 +1552,8 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if van.get("lat") is None or naar.get("lat") is None:
             return None
         k = f"{van['lat']:.3f},{van['lon']:.3f}>{naar['lat']:.3f},{naar['lon']:.3f}"
+        if self.zonder_veren():
+            k += "|zonder veren"
         if (n := self._nacht.get(k)) is not None:
             return [(float(a), float(b)) for a, b in n["curve"]] or None
         if not self.tomtom_sleutel():
@@ -1535,6 +1569,7 @@ class ReistijdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 (van["lat"], van["lon"]),
                 (naar["lat"], naar["lon"]),
                 vertrek=nacht,
+                zonder_veren=self.zonder_veren(),
                 taal=self.taal(),
             )
         except tomtom.TomTomFout as err:

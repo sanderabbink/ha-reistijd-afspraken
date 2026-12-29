@@ -22,6 +22,7 @@ async def aiohttp_server_fixture(monkeypatch):
 
     async def ok(request):
         assert "arriveAt" in request.query and "key" in request.query
+        monkeypatch.vraag = request.query
         return web.Response(text=json.dumps(TT), content_type="application/json")
 
     async def html(request):

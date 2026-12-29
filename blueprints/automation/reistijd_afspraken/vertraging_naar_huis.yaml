@@ -74,7 +74,7 @@ actions:
       {%- else %}Naar huis: {{ reis.vertraging }} min {{ 'vertraging, het wordt drukker' if reis.soort == 'erger' else 'vertraging' }}{% endif %}
     message: >-
       Vertrek je nu, dan ben je om {{ reis.thuis | as_timestamp | timestamp_custom('%H:%M') }} thuis
-      ({{ reis.minuten }} min{{ ' via ' ~ reis.route if reis.route else '' }}).
+      ({{ reis.minuten }} min{{ ' via ' ~ reis.route if reis.route else '' }}{{ ', met veer' if reis.get('veer') else '' }}).
       {{- ' Omrijden is nu sneller' ~ (' dan via ' ~ reis.normale_route if reis.normale_route else ' dan je gewone route') ~ '.'
           if reis.get('omweg') else '' }}
     data:

@@ -90,6 +90,7 @@ variables:
   vervoer: "{{ trigger.event.data.vervoer if trigger.id == 'nu' else state_attr(vertrek, 'vervoer') }}"
   minuten: "{{ (trigger.event.data.minuten if trigger.id == 'nu' else state_attr(vertrek, 'minuten')) | int(0) }}"
   laadtijd: "{{ (trigger.event.data.get('laadtijd') if trigger.id == 'nu' else state_attr(vertrek, 'laadtijd')) | int(0) }}"
+  veer: "{{ (trigger.event.data.get('veer') if trigger.id == 'nu' else state_attr(vertrek, 'veer')) | bool(false) }}"
   tijd: "{{ (trigger.event.data.vertrek if trigger.id == 'nu' else states(vertrek)) | as_timestamp | timestamp_custom('%H:%M') }}"
 
 conditions:
@@ -110,7 +111,7 @@ actions:
       {%- else %}Om {{ tijd }} weg naar {{ titel }}{% endif %}
     message: >-
       {{ {'fiets': 'Fietsen', 'ov': 'Met het OV'}.get(vervoer, 'Rijden') }}: {{ minuten }} min
-      {%- if laadtijd > 0 %} (met {{ laadtijd }} min laden){% endif %} naar {{ adres }}
+      {%- if laadtijd > 0 %} (met {{ laadtijd }} min laden){% endif %}{% if veer %} met een veer{% endif %} naar {{ adres }}
     data:
       tag: "reistijd-{{ titel | slugify }}"
       actions: >-
